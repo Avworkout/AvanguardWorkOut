@@ -1,0 +1,141 @@
+/* ====================================================================
+   AVANGUARD PT v3.1 — CLIENT FETCH API (/api/*) CON HEADER x-admin-code
+   ==================================================================== */
+
+const SESSION_CODE_KEY = 'avanguard_pt_admin_code';
+
+export function getStoredAdminCode() {
+    try {
+        return sessionStorage.getItem(SESSION_CODE_KEY) || '';
+    } catch (_) {
+        return '';
+    }
+}
+
+export function setStoredAdminCode(code) {
+    try {
+        if (code) sessionStorage.setItem(SESSION_CODE_KEY, String(code).trim());
+        else sessionStorage.removeItem(SESSION_CODE_KEY);
+    } catch (_) {}
+}
+
+export function clearStoredAdminCode() {
+    try {
+        sessionStorage.removeItem(SESSION_CODE_KEY);
+    } catch (_) {}
+}
+
+export async function apiRequest(path, { method = 'GET', body = undefined, adminCode = null } = {}) {
+    const code = adminCode !== null ? adminCode : getStoredAdminCode();
+    const headers = {
+        'Content-Type': 'application/json',
+    };
+    if (code) {
+        headers['x-admin-code'] = code;
+    }
+
+    const opts = { method, headers };
+    if (body !== undefined) {
+        opts.body = typeof body === 'string' ? body : JSON.stringify(body);
+    }
+
+    const res = await fetch(path, opts);
+    let data = null;
+    try {
+        data = await res.json();
+    } catch (_) {
+        data = null;
+    }
+
+    if (!res.ok) {
+        const err = new Error(data?.error || `Errore richiesta (${res.status})`);
+        err.status = res.status;
+        err.data = data;
+        throw err;
+    }
+
+    return data;
+}
+
+export const api = {
+    // Auth
+    checkSession: () => apiRequest('/api/auth', { method: 'GET' }),
+    login: (adminCode) => apiRequest('/api/auth', {
+        method: 'POST',
+        body: { action: 'login', admin_code: adminCode },
+        adminCode: '',
+    }),
+    registerTrainer: ({ name, admin_code, setup_secret }) => apiRequest('/api/auth', {
+        method: 'POST',
+        body: { action: 'register', name, admin_code, setup_secret },
+        adminCode: '',
+    }),
+
+    // Dashboard & Search
+    getDashboard: (q = '') => {
+        const qs = q ? `?q=${encodeURIComponent(q)}` : '';
+        return apiRequest(`/api/dashboard${qs}`);
+    },
+
+    // Clients
+    getClients: (params = {}) => {
+        const sp = new URLSearchParams();
+        if (params.channel && params.channel !== 'all') sp.set('channel', params.channel);
+        if (params.payment) sp.set('payment', params.payment);
+        if (params.q) sp.set('q', params.q);
+        const qs = sp.toString() ? `?${sp.toString()}` : '';
+        return apiRequest(`/api/clients${qs}`);
+    },
+    createClient: (payload) => apiRequest('/api/clients', { method: 'POST', body: payload }),
+    updateClient: (payload) => apiRequest('/api/clients', { method: 'PATCH', body: payload }),
+    deleteClient: (id) => apiRequest(`/api/clients?id=${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+    // Workout Plans
+    getPlans: (clientId = '') => {
+        const qs = clientId ? `?client_id=${encodeURIComponent(clientId)}` : '';
+        return apiRequest(`/api/plans${qs}`);
+    },
+    createPlan: (payload) => apiRequest('/api/plans', { method: 'POST', body: payload }),
+    updatePlan: (payload) => apiRequest('/api/plans', { method: 'PATCH', body: payload }),
+    deletePlan: (id) => apiRequest(`/api/plans?id=${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+    // Shifts (Supershift)
+    getShifts: (month) => {
+        const qs = month ? `?month=${encodeURIComponent(month)}` : '';
+        return apiRequest(`/api/shifts${qs}`);
+    },
+    createShiftTemplate: (payload) => apiRequest('/api/shifts', {
+        method: 'POST',
+        body: { entity: 'template', ...payload },
+    }),
+    updateShiftTemplate: (payload) => apiRequest('/api/shifts', {
+        method: 'PATCH',
+        body: { entity: 'template', ...payload },
+    }),
+    deleteShiftTemplate: (id) => apiRequest(`/api/shifts?entity=template&id=${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+    }),
+    createShiftEntry: (payload) => apiRequest('/api/shifts', {
+        method: 'POST',
+        body: { entity: 'entry', ...payload },
+    }),
+    rotateShifts: (payload) => apiRequest('/api/shifts', {
+        method: 'POST',
+        body: { entity: 'entry', action: 'rotate', ...payload },
+    }),
+    deleteShiftEntry: (id) => apiRequest(`/api/shifts?entity=entry&id=${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+    }),
+
+    // Custom Exercises
+    getCustomExercises: (muscle = '') => {
+        const qs = muscle && muscle !== 'all' ? `?muscle=${encodeURIComponent(muscle)}` : '';
+        return apiRequest(`/api/exercises${qs}`);
+    },
+    createCustomExercise: (payload) => apiRequest('/api/exercises', { method: 'POST', body: payload }),
+    updateCustomExercise: (payload) => apiRequest('/api/exercises', { method: 'PATCH', body: payload }),
+    deleteCustomExercise: (id) => apiRequest(`/api/exercises?id=${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+    // AI PDF / Photo parser
+    parsePdfWithAi: (files) => apiRequest('/api/parse-pdf', { method: 'POST', body: { files } }),
+};

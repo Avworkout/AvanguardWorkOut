@@ -1,0 +1,160 @@
+/* ====================================================================
+   AVANGUARD PT v3.1 — DESIGN TOKENS (Dark Floating Glassmorphism)
+   Charcoal profondo, vetro traslucido, accent giallo opaco PT + cremisi
+   ==================================================================== */
+
+:root,
+[data-theme="dark"] {
+    --bg: #0b0d12;
+    --bg-deep: #07090d;
+    --surface: #12151d;
+    --surface-2: #181c26;
+    --surface-3: #212634;
+
+    /* Glassmorphism panels */
+    --glass-bg: rgba(20, 24, 33, 0.64);
+    --glass-bg-strong: rgba(18, 22, 31, 0.84);
+    --glass-sheen: linear-gradient(
+        165deg,
+        rgba(255, 255, 255, 0.055) 0%,
+        rgba(255, 255, 255, 0.014) 48%,
+        rgba(255, 255, 255, 0.004) 100%
+    );
+    --glass-border: rgba(255, 255, 255, 0.09);
+    --glass-border-strong: rgba(255, 255, 255, 0.16);
+    --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.11), inset 0 -1px 0 rgba(255, 255, 255, 0.02);
+    --shadow-panel: 0 16px 38px rgba(0, 0, 0, 0.42);
+    --shadow-float: 0 22px 52px rgba(0, 0, 0, 0.58);
+
+    /* Typography */
+    --text: #f3f5f8;
+    --text-muted: #98a2b3;
+    --text-dim: #667085;
+
+    /* Accents (giallo opaco PT + rosso cremisi solo per muscolo attivo) */
+    --amber: #e2b83b;
+    --amber-hover: #ecc64f;
+    --amber-soft: rgba(226, 184, 59, 0.14);
+    --amber-border: rgba(226, 184, 59, 0.34);
+    --amber-contrast: #12141a;
+
+    --crimson: #e13b4a;
+    --crimson-bright: #ff4757;
+    --crimson-soft: rgba(225, 59, 74, 0.16);
+    --crimson-border: rgba(255, 71, 87, 0.48);
+    --crimson-glow: rgba(255, 59, 74, 0.58);
+
+    /* Semantic badges */
+    --ok: #22c55e;
+    --ok-soft: rgba(34, 197, 94, 0.14);
+    --warn: #f59e0b;
+    --warn-soft: rgba(245, 158, 11, 0.15);
+    --danger: #ef4444;
+    --danger-soft: rgba(239, 68, 68, 0.14);
+    --info: #60a5fa;
+    --info-soft: rgba(96, 165, 250, 0.14);
+
+    /* Radii & Spacing */
+    --radius-sm: 10px;
+    --radius-md: 14px;
+    --radius-lg: 18px;
+    --radius-xl: 22px;
+    --radius-pill: 999px;
+
+    /* Shell Metrics */
+    --topbar-h: 64px;
+    --dock-w: 62px;
+    --stage-gap: 16px;
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+    margin: 0;
+    padding: 0;
+    min-height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    font-size: 14px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+}
+
+/* Atmosfera charcoal profonda con luce morbida dietro il canvas centrale */
+body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    background:
+        radial-gradient(52% 48% at 38% 36%, rgba(148, 163, 184, 0.08) 0%, transparent 70%),
+        radial-gradient(46% 42% at 86% 14%, rgba(226, 184, 59, 0.055) 0%, transparent 68%),
+        radial-gradient(55% 46% at 14% 92%, rgba(96, 165, 250, 0.05) 0%, transparent 70%),
+        linear-gradient(160deg, #0d1017 0%, #090b10 55%, #07080c 100%);
+}
+
+button,
+input,
+select,
+textarea {
+    font-family: inherit;
+    color: inherit;
+}
+
+.hidden {
+    display: none !important;
+}
+
+.w-full {
+    width: 100%;
+}
+
+.mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.tabular-nums {
+    font-variant-numeric: tabular-nums;
+}
+
+.glass-panel {
+    background: var(--glass-sheen), var(--glass-bg);
+    backdrop-filter: blur(20px) saturate(145%);
+    -webkit-backdrop-filter: blur(20px) saturate(145%);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--glass-rim), var(--shadow-panel);
+}
+
+.glass-pill {
+    background: var(--glass-sheen), var(--glass-bg);
+    backdrop-filter: blur(18px) saturate(145%);
+    -webkit-backdrop-filter: blur(18px) saturate(145%);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-pill);
+    box-shadow: var(--glass-rim), 0 8px 22px rgba(0, 0, 0, 0.28);
+}
+
+/* Scrollbar discreta */
+::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.12);
+    border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.22);
+}

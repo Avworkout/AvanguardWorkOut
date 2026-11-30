@@ -1,0 +1,350 @@
+/* ====================================================================
+   AVANGUARD PT v3.1 — DASHBOARD KPI, GRAFICI SVG, SCADENZE & SEARCH
+   ==================================================================== */
+
+import { api } from './api.js';
+import {
+    adminState,
+    adminHooks,
+    escapeHtml,
+    formatEur,
+    formatDateIt,
+    getInitials,
+    showToast,
+} from './state.js';
+import { renderBodyMap } from './body-map.js';
+
+let _searchTimer = null;
+
+function renderClientTypesDonut(breakdown) {
+    const host = document.getElementById('chart-client-types');
+    if (!host) return;
+
+    const priv = Number(breakdown?.privato) || 0;
+    const stud = Number(breakdown?.studio) || 0;
+    const onl = Number(breakdown?.online) || 0;
+    const totalPlans = priv + stud + onl;
+    const totalCenter = Number(breakdown?.total_active) || totalPlans;
+
+    const pPriv = totalPlans > 0 ? Math.round((priv / totalPlans) * 100) : 0;
+    const pStud = totalPlans > 0 ? Math.round((stud / totalPlans) * 100) : 0;
+    const pOnl = totalPlans > 0 ? Math.max(0, 100 - pPriv - pStud) : 0;
+
+    const r = 38;
+    const c = 2 * Math.PI * r;
+    const segs = [
+        { label: 'Privato', count: priv, pct: pPriv, color: '#e2b83b' },
+        { label: 'Studio',  count: stud, pct: pStud, color: '#94a3b8' },
+        { label: 'Online',  count: onl,  pct: pOnl,  color: '#60a5fa' },
+    ];
+
+    let offset = 0;
+    const circlesSvg = totalPlans > 0
+        ? segs.map(s => {
+            const len = (s.count / totalPlans) * c;
+            const dash = `${len.toFixed(2)} ${(c - len).toFixed(2)}`;
+            const dashOffset = (-offset).toFixed(2);
+            offset += len;
+            return `<circle cx="52" cy="52" r="${r}" fill="none" stroke="${s.color}" stroke-width="11" stroke-dasharray="${dash}" stroke-dashoffset="${dashOffset}" stroke-linecap="butt" transform="rotate(-90 52 52)"/>`;
+        }).join('')
+        : `<circle cx="52" cy="52" r="${r}" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="11"/>`;
+
+    host.innerHTML = `
+        <div class="donut-svg-wrap">
+            <svg viewBox="0 0 104 104" width="104" height="104">
+                <circle cx="52" cy="52" r="${r}" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="11"/>
+                ${circlesSvg}
+                <text x="52" y="56" text-anchor="middle" fill="#f3f5f8" font-size="20" font-weight="800" font-family="Inter, sans-serif">${totalCenter}</text>
+            </svg>
+        </div>
+        <div class="donut-legend">
+            ${segs.map(s => `
+                <div class="legend-row">
+                    <span class="legend-left">
+                        <span class="legend-dot" style="background:${s.color};"></span>
+                        <span>${s.label}</span>
+                    </span>
+                    <span class="legend-pct tabular-nums">${s.pct}%</span>
+                </div>
+            `).join('')}
+        </div>
+    `;
+}
+
+function renderMonthlyRevenueBars(buckets) {
+    const host = document.getElementById('chart-monthly-revenue');
+    if (!host) return;
+
+    const list = Array.isArray(buckets) && buckets.length > 0 ? buckets : [];
+    if (list.length === 0) {
+        host.innerHTML = '<div class="empty-state-box w-full">Nessun incasso registrato negli ultimi 6 mesi.</div>';
+        return;
+    }
+
+    const maxRev = Math.max(100, ...list.map(b => Number(b.revenue) || 0));
+    const W = 340;
+    const H = 122;
+    const padX = 18;
+    const topY = 18;
+    const botY = 98;
+    const usableH = botY - topY;
+    const slotW = (W - padX * 2) / list.length;
+    const barW = Math.min(26, slotW * 0.48);
+
+    const barsSvg = list.map((b, idx) => {
+        const val = Number(b.revenue) || 0;
+        const barH = Math.max(4, (val / maxRev) * usableH);
+        const cx = padX + slotW * idx + slotW / 2;
+        const bx = cx - barW / 2;
+        const by = botY - barH;
+        const isLast = idx === list.length - 1;
+
+        return `
+            <g>
+                <rect x="${bx.toFixed(1)}" y="${topY}" width="${barW.toFixed(1)}" height="${usableH}" rx="5" fill="rgba(255,255,255,0.045)"/>
+                <rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${barH.toFixed(1)}" rx="5" fill="${isLast ? 'url(#barGradActive)' : 'url(#barGradSoft)'}">
+                    <title>${escapeHtml(b.label)}: ${escapeHtml(formatEur(val))} (${b.plans || 0} schede)</title>
+                </rect>
+                ${val > 0 ? `<text x="${cx.toFixed(1)}" y="${(by - 5).toFixed(1)}" text-anchor="middle" fill="${isLast ? '#f3f5f8' : '#98a2b3'}" font-size="9" font-weight="700" font-family="Inter, sans-serif">${escapeHtml(formatEur(val))}</text>` : ''}
+                <text x="${cx.toFixed(1)}" y="${H - 6}" text-anchor="middle" fill="${isLast ? '#e2b83b' : '#667085'}" font-size="10" font-weight="700" font-family="Inter, sans-serif">${escapeHtml(b.label)}</text>
+            </g>
+        `;
+    }).join('');
+
+    host.innerHTML = `
+        <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;">
+            <defs>
+                <linearGradient id="barGradActive" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#f5d061"/>
+                    <stop offset="100%" stop-color="#b88a28"/>
+                </linearGradient>
+                <linearGradient id="barGradSoft" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="rgba(226, 184, 59, 0.72)"/>
+                    <stop offset="100%" stop-color="rgba(148, 163, 184, 0.28)"/>
+                </linearGradient>
+            </defs>
+            ${barsSvg}
+        </svg>
+    `;
+}
+
+export function renderDashboardView() {
+    const { kpis, client_breakdown, monthly_revenue_chart, follow_ups } = adminState.dashboard;
+
+    document.getElementById('kpi-plans-month').textContent = String(kpis.plans_month || 0);
+    document.getElementById('kpi-expiring-soon').textContent = String(kpis.expiring_soon || 0);
+    document.getElementById('kpi-revenue-month').textContent = formatEur(kpis.revenue_month || 0);
+    document.getElementById('kpi-unpaid-amount').textContent = formatEur(kpis.unpaid_amount || 0);
+
+    const notifDot = document.getElementById('notif-badge');
+    if (notifDot) notifDot.classList.toggle('hidden', !(kpis.expiring_soon > 0));
+
+    // Banner urgenza compatto
+    const urgentEl = document.getElementById('dash-urgent-banner');
+    const firstUrgent = (follow_ups || []).find(f => f.is_expiring) || (follow_ups || [])[0] || null;
+    if (urgentEl) {
+        if (firstUrgent) {
+            urgentEl.classList.remove('is-clear');
+            urgentEl.dataset.clientId = firstUrgent.client_id;
+            const reason = firstUrgent.is_overdue
+                ? 'Scadenza oggi / scaduta'
+                : (firstUrgent.is_expiring
+                    ? `Scade il ${formatDateIt(firstUrgent.recontact_date)}`
+                    : `Da saldare ${formatEur(firstUrgent.price)}`);
+            urgentEl.innerHTML = `
+                <span class="urgent-dot"></span>
+                <span class="urgent-text">${escapeHtml(firstUrgent.client_name)} · ${escapeHtml(reason)}</span>
+            `;
+        } else {
+            urgentEl.classList.add('is-clear');
+            delete urgentEl.dataset.clientId;
+            urgentEl.innerHTML = `
+                <span class="urgent-dot"></span>
+                <span class="urgent-text">Nessuna scadenza urgente nei prossimi 7 giorni</span>
+            `;
+        }
+    }
+
+    // Lista Da Ricontattare
+    const countEl = document.getElementById('followups-count');
+    if (countEl) countEl.textContent = String((follow_ups || []).length);
+
+    const listEl = document.getElementById('dash-followups-list');
+    if (listEl) {
+        if (!follow_ups || follow_ups.length === 0) {
+            listEl.innerHTML = '<div class="empty-state-box">Tutti i clienti sono aggiornati e saldati.</div>';
+        } else {
+            listEl.innerHTML = follow_ups.map(item => {
+                const chClass = `badge-${item.channel || 'privato'}`;
+                const paidBtn = item.channel !== 'studio'
+                    ? `<button type="button" class="paid-toggle-btn ${item.is_paid ? 'is-paid' : ''}" data-quick-paid="${escapeHtml(item.plan_id)}" data-next-paid="${item.is_paid ? '0' : '1'}">${item.is_paid ? '✓ Saldata' : 'Segna saldata'}</button>`
+                    : `<span class="badge badge-studio">Studio</span>`;
+
+                return `
+                    <div class="followup-item" data-open-client="${escapeHtml(item.client_id)}">
+                        <span class="followup-avatar">${escapeHtml(getInitials(item.client_name))}</span>
+                        <div class="followup-main">
+                            <div class="followup-name">${escapeHtml(item.client_name)}</div>
+                            <div class="followup-meta">
+                                <span class="badge ${chClass}">${escapeHtml(item.channel)}</span>
+                                <span>${item.is_expiring ? `Scad. ${formatDateIt(item.recontact_date)}` : formatEur(item.price)}</span>
+                            </div>
+                        </div>
+                        ${paidBtn}
+                    </div>
+                `;
+            }).join('');
+        }
+    }
+
+    renderClientTypesDonut(client_breakdown);
+    renderMonthlyRevenueBars(monthly_revenue_chart);
+    renderBodyMap();
+}
+
+export async function refreshDashboard() {
+    const data = await api.getDashboard();
+    adminState.dashboard = {
+        kpis: data.kpis || { plans_month: 0, expiring_soon: 0, revenue_month: 0, unpaid_amount: 0 },
+        client_breakdown: data.client_breakdown || { total_active: 0, privato: 0, studio: 0, online: 0 },
+        monthly_revenue_chart: data.monthly_revenue_chart || [],
+        follow_ups: data.follow_ups || [],
+    };
+    if (adminState.activeView === 'dashboard') {
+        renderDashboardView();
+    }
+}
+
+function renderGlobalSearchDropdown(results) {
+    const box = document.getElementById('global-search-results');
+    if (!box) return;
+
+    const clients = results?.clients || [];
+    const plans = results?.plans || [];
+    const exercises = results?.exercises || [];
+
+    if (clients.length === 0 && plans.length === 0 && exercises.length === 0) {
+        box.innerHTML = '<div class="search-group-title">Nessun risultato trovato</div>';
+        box.classList.remove('hidden');
+        return;
+    }
+
+    let html = '';
+    if (clients.length > 0) {
+        html += '<div class="search-group-title">Clienti</div>';
+        html += clients.map(c => `
+            <button type="button" class="search-row-btn" data-search-client="${escapeHtml(c.id)}">
+                <span><strong>${escapeHtml(c.name)}</strong> ${c.active_plan_title ? `<small style="color:var(--text-muted)">· ${escapeHtml(c.active_plan_title)}</small>` : ''}</span>
+                ${c.channel ? `<span class="badge badge-${escapeHtml(c.channel)}">${escapeHtml(c.channel)}</span>` : ''}
+            </button>
+        `).join('');
+    }
+    if (plans.length > 0) {
+        html += '<div class="search-group-title">Schede</div>';
+        html += plans.map(p => `
+            <button type="button" class="search-row-btn" data-search-client="${escapeHtml(p.client_id)}">
+                <span>${escapeHtml(p.title)} <small style="color:var(--text-muted)">(${escapeHtml(p.client_name)})</small></span>
+                <span class="badge badge-${escapeHtml(p.channel)}">${p.is_active ? 'Attiva' : 'Archivio'}</span>
+            </button>
+        `).join('');
+    }
+    if (exercises.length > 0) {
+        html += '<div class="search-group-title">Esercizi nelle schede</div>';
+        html += exercises.map(e => `
+            <button type="button" class="search-row-btn" data-search-client="${escapeHtml(e.client_id)}">
+                <span>${escapeHtml(e.exercise_name)} <small style="color:var(--text-muted)">· ${escapeHtml(e.client_name)}</small></span>
+                <span style="font-size:11px;color:var(--text-dim);">${escapeHtml(e.day_name)}</span>
+            </button>
+        `).join('');
+    }
+
+    box.innerHTML = html;
+    box.classList.remove('hidden');
+}
+
+export function initDashboardEvents() {
+    document.getElementById('dash-refresh-btn')?.addEventListener('click', async () => {
+        try {
+            await refreshDashboard();
+            showToast('Dashboard aggiornata.');
+        } catch (err) {
+            showToast(err.message || 'Errore aggiornamento dashboard.', 'err');
+        }
+    });
+
+    document.getElementById('dash-urgent-banner')?.addEventListener('click', (e) => {
+        const cid = e.currentTarget.dataset.clientId;
+        if (cid) {
+            adminState.selectedClientId = cid;
+            adminHooks.navigateTo('archive');
+        }
+    });
+
+    document.getElementById('notif-btn')?.addEventListener('click', () => {
+        adminHooks.navigateTo('dashboard');
+        document.getElementById('dash-followups-list')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+
+    // Click sulla lista Da Ricontattare (toggle rapido Saldata o apertura cliente)
+    document.getElementById('dash-followups-list')?.addEventListener('click', async (e) => {
+        const paidBtn = e.target.closest('[data-quick-paid]');
+        if (paidBtn) {
+            e.stopPropagation();
+            const planId = paidBtn.dataset.quickPaid;
+            const nextPaid = paidBtn.dataset.nextPaid === '1';
+            paidBtn.disabled = true;
+            try {
+                await api.updatePlan({ id: planId, is_paid: nextPaid });
+                await Promise.all([refreshDashboard(), adminHooks.refreshArchive()]);
+                showToast(nextPaid ? 'Scheda segnata come saldata.' : 'Saldo riaperto.');
+            } catch (err) {
+                showToast(err.message || 'Errore aggiornamento saldo.', 'err');
+            } finally {
+                paidBtn.disabled = false;
+            }
+            return;
+        }
+
+        const row = e.target.closest('[data-open-client]');
+        if (row) {
+            adminState.selectedClientId = row.dataset.openClient;
+            adminHooks.navigateTo('archive');
+        }
+    });
+
+    // Ricerca globale con debounce
+    const searchInput = document.getElementById('global-search-input');
+    const searchBox = document.getElementById('global-search-results');
+
+    searchInput?.addEventListener('input', () => {
+        const q = searchInput.value.trim();
+        if (_searchTimer) clearTimeout(_searchTimer);
+        if (q.length < 2) {
+            searchBox?.classList.add('hidden');
+            return;
+        }
+        _searchTimer = setTimeout(async () => {
+            try {
+                const res = await api.getDashboard(q);
+                renderGlobalSearchDropdown(res.search_results);
+            } catch (_) {
+                searchBox?.classList.add('hidden');
+            }
+        }, 260);
+    });
+
+    searchBox?.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-search-client]');
+        if (!btn) return;
+        adminState.selectedClientId = btn.dataset.searchClient;
+        searchBox.classList.add('hidden');
+        if (searchInput) searchInput.value = '';
+        adminHooks.navigateTo('archive');
+    });
+
+    document.addEventListener('click', (e) => {
+        if (searchBox && !e.target.closest('.global-search-wrap')) {
+            searchBox.classList.add('hidden');
+        }
+    });
+}

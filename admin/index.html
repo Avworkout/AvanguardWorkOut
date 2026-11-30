@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="it" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Avanguard PT — Area Allenatore</title>
+
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#0b0d12">
+
+    <!-- jsPDF per export scheda cliente e riepilogo turni -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+
+    <!-- Font Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+
+    <!-- Stili modulari Admin PT -->
+    <link rel="stylesheet" href="css/tokens.css">
+    <link rel="stylesheet" href="css/layout.css">
+    <link rel="stylesheet" href="css/components.css">
+    <link rel="stylesheet" href="css/body-map.css">
+    <link rel="stylesheet" href="css/calendar.css">
+</head>
+<body>
+
+    <!-- ============ SCHERMATA LOGIN PT ============ -->
+    <div id="auth-screen" class="auth-screen">
+        <div class="auth-card glass-panel">
+            <div class="auth-brand">
+                <span class="brand-mark" aria-hidden="true">
+                    <svg viewBox="0 0 28 28" fill="none">
+                        <path d="M14 3L25 24H20.4L17.9 19H10.1L7.6 24H3L14 3ZM14 10.6L11.6 15.5H16.4L14 10.6Z" fill="currentColor"/>
+                    </svg>
+                </span>
+                <div>
+                    <div class="brand-title">AVANGUARD <span>PT</span></div>
+                    <div class="brand-sub">Area Allenatore · Accesso Riservato</div>
+                </div>
+            </div>
+
+            <form id="auth-login-form" class="auth-form" autocomplete="off">
+                <label class="field-label" for="auth-admin-code">Codice segreto PT</label>
+                <input id="auth-admin-code" type="password" class="input-field mono" placeholder="es. pt-xxxx-xxxx-xxxx" required minlength="4">
+                <button type="submit" id="auth-login-submit" class="btn btn-amber w-full">Entra in Dashboard</button>
+            </form>
+
+            <div id="auth-error" class="alert-box alert-danger hidden" role="alert"></div>
+        </div>
+    </div>
+
+    <!-- ============ APP SHELL GLASSMORPHISM ============ -->
+    <div id="admin-shell" class="admin-shell hidden">
+
+        <!-- TOP BAR FLOTTANTE -->
+        <header class="topbar">
+            <div class="topbar-left">
+                <button type="button" class="brand-btn" data-nav="dashboard" title="Torna alla Dashboard">
+                    <span class="brand-mark" aria-hidden="true">
+                        <svg viewBox="0 0 28 28" fill="none">
+                            <path d="M14 3L25 24H20.4L17.9 19H10.1L7.6 24H3L14 3ZM14 10.6L11.6 15.5H16.4L14 10.6Z" fill="currentColor"/>
+                        </svg>
+                    </span>
+                    <span class="brand-wordmark">AVANGUARD <strong>PT</strong></span>
+                </button>
+
+                <div class="global-search-wrap">
+                    <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                    </svg>
+                    <input id="global-search-input" type="search" class="global-search-input" placeholder="Cerca clienti, esercizi, schede..." autocomplete="off">
+                    <div id="global-search-results" class="search-dropdown glass-panel hidden"></div>
+                </div>
+            </div>
+
+            <div class="topbar-right">
+                <button type="button" id="notif-btn" class="circle-glass-btn" title="Schede in scadenza">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+                        <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+                    </svg>
+                    <span id="notif-badge" class="notif-dot hidden"></span>
+                </button>
+
+                <div class="profile-pill glass-pill" id="trainer-profile-pill">
+                    <span class="profile-avatar" id="trainer-avatar-initials">PT</span>
+                    <span class="profile-name" id="trainer-name-label">Coach</span>
+                    <button type="button" id="logout-btn" class="pill-icon-action" title="Esci / Cambia PT">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+                            <polyline points="16 17 21 12 16 7"/>
+                            <line x1="21" y1="12" x2="9" y2="12"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- DOCK VERTICALE SLIM FLOTTANTE (Desktop: sinistra | Mobile: bottom bar) -->
+        <nav class="slim-dock glass-panel" aria-label="Navigazione principale">
+            <button type="button" class="dock-btn active" data-nav="dashboard" title="Dashboard">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="3" width="7" height="7" rx="1.5"/>
+                    <rect x="14" y="3" width="7" height="7" rx="1.5"/>
+                    <rect x="3" y="14" width="7" height="7" rx="1.5"/>
+                    <rect x="14" y="14" width="7" height="7" rx="1.5"/>
+                </svg>
+                <span class="dock-label">Dashboard</span>
+            </button>
+
+            <button type="button" class="dock-btn" data-nav="exercises" title="Libreria Esercizi">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 10v4"/><path d="M21 10v4"/>
+                    <rect x="5" y="7" width="3" height="10" rx="1"/>
+                    <rect x="16" y="7" width="3" height="10" rx="1"/>
+                    <line x1="8" y1="12" x2="16" y2="12"/>
+                </svg>
+                <span class="dock-label">Esercizi</span>
+            </button>
+
+            <button type="button" class="dock-btn" data-nav="archive" title="Archivio Clienti">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+                </svg>
+                <span class="dock-label">Archivio</span>
+            </button>
+
+            <button type="button" class="dock-btn" data-nav="calendar" title="Calendario Turni">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="4" width="18" height="18" rx="2"/>
+                    <line x1="16" y1="2" x2="16" y2="6"/>
+                    <line x1="8" y1="2" x2="8" y2="6"/>
+                    <line x1="3" y1="10" x2="21" y2="10"/>
+                </svg>
+                <span class="dock-label">Calendario</span>
+            </button>
+
+            <div class="dock-sep" aria-hidden="true"></div>
+
+            <button type="button" class="dock-btn dock-btn-accent" id="dock-new-client-btn" title="Crea nuovo utente">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+                    <circle cx="9" cy="7" r="4"/>
+                    <line x1="19" y1="8" x2="19" y2="14"/>
+                    <line x1="22" y1="11" x2="16" y2="11"/>
+                </svg>
+                <span class="dock-label">Nuovo</span>
+            </button>
+        </nav>
+
+        <!-- AREA PRINCIPALE -->
+        <main class="main-stage">
+
+            <!-- ========== VIEW 1: DASHBOARD GLASSMORPHISM + OMONE ========== -->
+            <section id="view-dashboard" class="view-section">
+                <div class="dash-grid">
+
+                    <!-- SINISTRA/CENTRO: CANVAS OMONE + 2 GRAFICI INFERIORI -->
+                    <div class="dash-main-col">
+                        <div class="body-stage" id="body-stage">
+                            <!-- Canvas SVG anatomico + badge flottante singolo muscolo -->
+                            <div id="body-map-host" class="body-map-host"></div>
+
+                            <!-- Controlli essenziali Fronte / Retro sul bordo destro -->
+                            <div class="body-side-controls" role="group" aria-label="Vista corpo anatomico">
+                                <button type="button" class="glass-chip-btn active" data-body-side="front">Fronte</button>
+                                <button type="button" class="glass-chip-btn" data-body-side="back">Retro</button>
+                            </div>
+                        </div>
+
+                        <div class="dash-bottom-charts">
+                            <!-- Card 1: Tipologia Clienti (Donut SVG) -->
+                            <article class="glass-panel chart-card">
+                                <div class="card-head">
+                                    <h2 class="card-title">Tipologia Clienti</h2>
+                                </div>
+                                <div id="chart-client-types" class="donut-layout"></div>
+                            </article>
+
+                            <!-- Card 2: Incassi Mensili (Bar Chart SVG) -->
+                            <article class="glass-panel chart-card">
+                                <div class="card-head">
+                                    <h2 class="card-title">Incassi Mensili</h2>
+                                    <span class="card-sub" id="chart-revenue-range">Ultimi 6 mesi</span>
+                                </div>
+                                <div id="chart-monthly-revenue" class="bar-chart-wrap"></div>
+                            </article>
+                        </div>
+                    </div>
+
+                    <!-- COLONNA DESTRA: 3 CARD IMPILATE -->
+                    <aside class="dash-right-col">
+                        <!-- Card 1: Panoramica Mese (Griglia 2x2 KPI) -->
+                        <article class="glass-panel kpi-panel">
+                            <div class="card-head">
+                                <h2 class="card-title">Panoramica Mese</h2>
+                                <button type="button" class="link-btn" id="dash-refresh-btn" title="Aggiorna dati">Aggiorna</button>
+                            </div>
+                            <div class="kpi-grid-2x2">
+                                <div class="kpi-tile">
+                                    <span class="kpi-lbl">Schede mese</span>
+                                    <strong class="kpi-val tabular-nums" id="kpi-plans-month">0</strong>
+                                </div>
+                                <div class="kpi-tile">
+                                    <span class="kpi-lbl">In scadenza</span>
+                                    <strong class="kpi-val tabular-nums" id="kpi-expiring-soon">0</strong>
+                                </div>
+                                <div class="kpi-tile">
+                                    <span class="kpi-lbl">Incasso mese</span>
+                                    <strong class="kpi-val tabular-nums" id="kpi-revenue-month">€0</strong>
+                                </div>
+                                <div class="kpi-tile">
+                                    <span class="kpi-lbl">Da saldare</span>
+                                    <strong class="kpi-val tabular-nums is-warn" id="kpi-unpaid-amount">€0</strong>
+                                </div>
+                            </div>
+                        </article>
+
+                        <!-- Card 2: Banner Urgenza Compatto -->
+                        <article id="dash-urgent-banner" class="glass-panel urgent-banner">
+                            <span class="urgent-dot"></span>
+                            <span class="urgent-text">Nessuna scadenza urgente oggi</span>
+                        </article>
+
+                        <!-- Card 3: Da Ricontattare -->
+                        <article class="glass-panel followups-panel">
+                            <div class="card-head">
+                                <h2 class="card-title">Da Ricontattare</h2>
+                                <span class="card-sub" id="followups-count">0</span>
+                            </div>
+                            <div id="dash-followups-list" class="followups-list"></div>
+                        </article>
+                    </aside>
+
+                </div>
+            </section>
+
+            <!-- ========== VIEW 2: LIBRERIA ESERCIZI PER MUSCOLO + CUSTOM PT ========== -->
+            <section id="view-exercises" class="view-section hidden">
+                <div class="section-header-bar">
+                    <div class="header-left-group">
+                        <button type="button" class="btn btn-ghost btn-sm" data-nav="dashboard">← Dashboard</button>
+                        <div>
+                            <h1 class="page-title" id="exercises-page-title">Libreria Esercizi</h1>
+                            <p class="page-sub" id="exercises-page-sub">Catalogo base + esercizi personalizzati dei PT</p>
+                        </div>
+                    </div>
+                    <button type="button" id="open-add-exercise-btn" class="btn btn-amber">+ Aggiungi esercizio</button>
+                </div>
+
+                <!-- Selettore rapido muscoli -->
+                <div id="exercises-muscle-pills" class="muscle-filter-strip"></div>
+
+                <!-- Filtri testo, attrezzatura, difficoltà, sorgente -->
+                <div class="glass-panel filter-toolbar">
+                    <input id="ex-filter-search" type="search" class="input-field" placeholder="Filtra per nome, cues o nome PT...">
+                    <select id="ex-filter-equipment" class="input-field">
+                        <option value="all">Tutte le attrezzature</option>
+                        <option value="Bilanciere">Bilanciere</option>
+                        <option value="Manubri">Manubri</option>
+                        <option value="Cavi">Cavi</option>
+                        <option value="Macchina">Macchina</option>
+                        <option value="Corpo libero">Corpo libero</option>
+                    </select>
+                    <select id="ex-filter-difficulty" class="input-field">
+                        <option value="all">Tutte le difficoltà</option>
+                        <option value="base">Base</option>
+                        <option value="intermedio">Intermedio</option>
+                        <option value="avanzato">Avanzato</option>
+                    </select>
+                    <select id="ex-filter-source" class="input-field">
+                        <option value="all">Base + PT</option>
+                        <option value="custom">Solo aggiunti dai PT</option>
+                        <option value="mine">Solo miei</option>
+                    </select>
+                </div>
+
+                <!-- Griglia esercizi -->
+                <div id="exercises-grid" class="exercises-grid"></div>
+            </section>
+
+            <!-- ========== VIEW 3: ARCHIVIO CLIENTI (MASTER-DETAIL) ========== -->
+            <section id="view-archive" class="view-section hidden">
+                <div class="section-header-bar">
+                    <div>
+                        <h1 class="page-title">Archivio Clienti</h1>
+                        <p class="page-sub">Gestisci profili, codici di sincronizzazione e storico schede</p>
+                    </div>
+                    <button type="button" id="archive-new-client-btn" class="btn btn-amber">+ Crea nuovo utente</button>
+                </div>
+
+                <div class="archive-split">
+                    <!-- Colonna sinistra: lista filtrabile -->
+                    <div class="glass-panel archive-list-panel">
+                        <div class="archive-filters">
+                            <input id="archive-search-input" type="search" class="input-field" placeholder="Cerca cliente...">
+                            <div class="filter-pills-row" id="archive-channel-pills">
+                                <button type="button" class="filter-pill active" data-arch-channel="all">Tutti</button>
+                                <button type="button" class="filter-pill" data-arch-channel="privato">Privato</button>
+                                <button type="button" class="filter-pill" data-arch-channel="studio">Studio</button>
+                                <button type="button" class="filter-pill" data-arch-channel="online">Online</button>
+                                <button type="button" class="filter-pill" data-arch-unpaid="1">Da saldare</button>
+                            </div>
+                        </div>
+                        <div id="archive-clients-list" class="archive-clients-list"></div>
+                    </div>
+
+                    <!-- Colonna destra: dettaglio cliente -->
+                    <div id="archive-detail-panel" class="glass-panel archive-detail-panel">
+                        <div class="empty-state-box">Seleziona un cliente dall'elenco per vedere scheda attiva, storico e codice sync.</div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ========== VIEW 4: EDITOR NUOVA SCHEDA (50/50 SPLIT) ========== -->
+            <section id="view-plan-editor" class="view-section hidden">
+                <div class="section-header-bar">
+                    <div class="header-left-group">
+                        <button type="button" class="btn btn-ghost btn-sm" id="plan-editor-back-btn">← Archivio</button>
+                        <div>
+                            <h1 class="page-title" id="plan-editor-heading">Nuova scheda</h1>
+                            <p class="page-sub" id="plan-editor-client-sub">Cliente selezionato</p>
+                        </div>
+                    </div>
+                    <div class="header-actions-group">
+                        <button type="button" id="plan-ai-import-btn" class="btn btn-ghost">Importa PDF / Foto AI</button>
+                        <button type="button" id="plan-download-pdf-btn" class="btn btn-ghost">Scarica PDF</button>
+                        <button type="button" id="plan-save-btn" class="btn btn-amber">Salva scheda</button>
+                    </div>
+                </div>
+
+                <!-- Switch mobile Anteprima / Editor -->
+                <div class="editor-mobile-tabs">
+                    <button type="button" class="editor-mob-tab active" data-editor-pane="editor">Editor</button>
+                    <button type="button" class="editor-mob-tab" data-editor-pane="preview">Anteprima Live</button>
+                </div>
+
+                <div class="plan-editor-split">
+                    <!-- Sinistra: Anteprima live App / PDF -->
+                    <div class="glass-panel editor-preview-col" id="editor-pane-preview">
+                        <div class="preview-header">
+                            <span class="card-title">Anteprima</span>
+                            <div class="segmented-control">
+                                <button type="button" class="seg-btn active" data-preview-mode="app">App</button>
+                                <button type="button" class="seg-btn" data-preview-mode="pdf">PDF</button>
+                            </div>
+                        </div>
+                        <div id="plan-live-preview" class="plan-live-preview"></div>
+                    </div>
+
+                    <!-- Destra: Pannello riservato PT + Editor giorni/esercizi -->
+                    <div class="editor-form-col" id="editor-pane-editor">
+                        <!-- Pannello riservato PT -->
+                        <div class="glass-panel pt-meta-panel">
+                            <div class="pt-meta-grid">
+                                <div>
+                                    <label class="field-label" for="plan-title-input">Titolo scheda</label>
+                                    <input id="plan-title-input" type="text" class="input-field" placeholder="es. Scheda 2 - Forza & Ipertrofia">
+                                </div>
+                                <div>
+                                    <label class="field-label" for="plan-weeks-select">Durata ciclo</label>
+                                    <select id="plan-weeks-select" class="input-field">
+                                        <option value="6">6 settimane</option>
+                                        <option value="7">7 settimane</option>
+                                        <option value="8">8 settimane</option>
+                                        <option value="9">9 settimane</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="pt-secret-row">
+                                <div>
+                                    <label class="field-label">Canale (solo PT)</label>
+                                    <div class="segmented-control" id="plan-channel-control">
+                                        <button type="button" class="seg-btn active" data-plan-channel="privato">Privato</button>
+                                        <button type="button" class="seg-btn" data-plan-channel="studio">Studio</button>
+                                        <button type="button" class="seg-btn" data-plan-channel="online">Online</button>
+                                    </div>
+                                </div>
+
+                                <div id="plan-price-wrap">
+                                    <label class="field-label" for="plan-price-input">Compenso (€)</label>
+                                    <input id="plan-price-input" type="number" step="0.5" min="0" class="input-field tabular-nums" placeholder="es. 70">
+                                </div>
+
+                                <div id="plan-paid-wrap" class="checkbox-align">
+                                    <label class="check-label">
+                                        <input id="plan-paid-checkbox" type="checkbox">
+                                        <span>Saldata</span>
+                                    </label>
+                                </div>
+                            </div>
+
+                            <div class="pt-meta-grid">
+                                <div>
+                                    <label class="field-label" for="plan-start-date">Data inizio</label>
+                                    <input id="plan-start-date" type="date" class="input-field">
+                                </div>
+                                <div>
+                                    <label class="field-label" for="plan-recontact-date">Data ricontatto (auto -7 gg)</label>
+                                    <input id="plan-recontact-date" type="date" class="input-field">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Editor Giorni ed Esercizi -->
+                        <div class="glass-panel plan-days-panel">
+                            <div class="days-toolbar">
+                                <div id="plan-editor-days-tabs" class="days-tabs-row"></div>
+                                <button type="button" id="plan-add-day-btn" class="btn btn-ghost btn-sm">+ Giorno</button>
+                            </div>
+
+                            <div id="plan-active-day-editor"></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ========== VIEW 5: CALENDARIO SUPERSHIFT ========== -->
+            <section id="view-calendar" class="view-section hidden">
+                <div class="section-header-bar">
+                    <div class="header-left-group">
+                        <h1 class="page-title">Calendario</h1>
+                        <div class="cal-month-nav glass-pill">
+                            <button type="button" id="cal-prev-month" class="pill-icon-action" title="Mese precedente">‹</button>
+                            <span id="cal-month-label" class="cal-month-label">Novembre 2026</span>
+                            <button type="button" id="cal-next-month" class="pill-icon-action" title="Mese successivo">›</button>
+                        </div>
+                    </div>
+                    <div class="header-actions-group">
+                        <button type="button" id="cal-rotation-btn" class="btn btn-ghost">Rotazioni</button>
+                        <button type="button" id="cal-new-tpl-btn" class="btn btn-ghost">+ Nuovo turno</button>
+                        <button type="button" id="cal-export-pdf-btn" class="btn btn-amber">Esporta PDF</button>
+                    </div>
+                </div>
+
+                <div class="calendar-layout">
+                    <!-- Griglia mensile Lun-Dom -->
+                    <div class="glass-panel cal-grid-panel">
+                        <div class="cal-weekdays">
+                            <span>Lun</span><span>Mar</span><span>Mer</span><span>Gio</span><span>Ven</span><span>Sab</span><span>Dom</span>
+                        </div>
+                        <div id="cal-days-grid" class="cal-days-grid"></div>
+                    </div>
+
+                    <!-- Pannello destro: Turni (Pennello) + Riepilogo mese -->
+                    <aside class="cal-side-col">
+                        <div class="glass-panel cal-side-card">
+                            <div class="card-head">
+                                <h2 class="card-title">Turni (Modalità pennello)</h2>
+                                <button type="button" id="cal-clear-brush-btn" class="link-btn hidden">Disattiva</button>
+                            </div>
+                            <p class="card-sub-note">Seleziona un turno e clicca sui giorni per applicarlo. Clicca una pillola per rimuoverla.</p>
+                            <div id="cal-templates-list" class="cal-templates-grid"></div>
+                        </div>
+
+                        <div class="glass-panel cal-side-card">
+                            <div class="card-head">
+                                <h2 class="card-title">Riepilogo mese</h2>
+                            </div>
+                            <div id="cal-month-summary" class="cal-summary-body"></div>
+                        </div>
+                    </aside>
+                </div>
+            </section>
+
+        </main>
+    </div>
+
+    <!-- ============ MODALI ADMIN ============ -->
+
+    <!-- MODALE: CREA / MODIFICA CLIENTE -->
+    <div id="client-modal" class="modal-backdrop hidden">
+        <div class="modal-box glass-panel">
+            <div class="modal-head">
+                <h3 id="client-modal-title">Crea nuovo utente</h3>
+                <button type="button" class="modal-close" data-close-modal="client-modal">×</button>
+            </div>
+            <form id="client-form" class="modal-form">
+                <input type="hidden" id="client-form-id">
+                <label class="field-label" for="client-form-name">Nome e cognome *</label>
+                <input id="client-form-name" type="text" class="input-field" placeholder="es. Marco Rossi" required>
+
+                <label class="field-label" for="client-form-phone">Telefono / WhatsApp</label>
+                <input id="client-form-phone" type="tel" class="input-field" placeholder="es. +39 333 1234567">
+
+                <div id="client-form-code-wrap">
+                    <label class="field-label" for="client-form-code">Codice sincronizzazione (opzionale)</label>
+                    <input id="client-form-code" type="text" class="input-field mono" placeholder="Lascia vuoto per generarlo in automatico">
+                </div>
+
+                <label class="field-label" for="client-form-notes">Note private PT (invisibili al cliente)</label>
+                <textarea id="client-form-notes" rows="3" class="input-field" placeholder="Infortuni, obiettivi, preferenze orarie..."></textarea>
+
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-ghost" data-close-modal="client-modal">Annulla</button>
+                    <button type="submit" id="client-form-submit" class="btn btn-amber">Salva utente</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODALE: CODICE CLIENTE ONE-TIME -->
+    <div id="code-reveal-modal" class="modal-backdrop hidden">
+        <div class="modal-box glass-panel">
+            <div class="modal-head">
+                <h3>Codice Sync Cliente</h3>
+                <button type="button" class="modal-close" data-close-modal="code-reveal-modal">×</button>
+            </div>
+            <p class="modal-desc">Questo codice viene mostrato <strong>una sola volta</strong> perché nel database è salvato solo l'hash HMAC-SHA256. Copialo e invialo al cliente.</p>
+            <div class="code-reveal-box">
+                <code id="code-reveal-value"></code>
+                <button type="button" id="code-reveal-copy-btn" class="btn btn-amber btn-sm">Copia codice</button>
+            </div>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-ghost w-full" data-close-modal="code-reveal-modal">Ho copiato il codice</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODALE: AGGIUNGI / MODIFICA ESERCIZIO CUSTOM PT -->
+    <div id="exercise-modal" class="modal-backdrop hidden">
+        <div class="modal-box modal-box-lg glass-panel">
+            <div class="modal-head">
+                <h3 id="exercise-modal-title">Aggiungi esercizio personalizzato</h3>
+                <button type="button" class="modal-close" data-close-modal="exercise-modal">×</button>
+            </div>
+            <form id="exercise-form" class="modal-form">
+                <input type="hidden" id="ex-form-id">
+
+                <div class="form-grid-2">
+                    <div>
+                        <label class="field-label" for="ex-form-name">Nome esercizio *</label>
+                        <input id="ex-form-name" type="text" class="input-field" placeholder="es. Spinte manubri 30° con fermo" required>
+                    </div>
+                    <div>
+                        <label class="field-label" for="ex-form-muscle">Gruppo muscolare primario *</label>
+                        <select id="ex-form-muscle" class="input-field" required></select>
+                    </div>
+                </div>
+
+                <div class="form-grid-2">
+                    <div>
+                        <label class="field-label" for="ex-form-equipment">Attrezzatura</label>
+                        <input id="ex-form-equipment" type="text" class="input-field" placeholder="es. Manubri, Bilanciere, Cavi, Macchina">
+                    </div>
+                    <div>
+                        <label class="field-label" for="ex-form-difficulty">Difficoltà</label>
+                        <select id="ex-form-difficulty" class="input-field">
+                            <option value="base">Base</option>
+                            <option value="intermedio" selected>Intermedio</option>
+                            <option value="avanzato">Avanzato</option>
+                        </select>
+                    </div>
+                </div>
+
+                <label class="field-label">Muscoli secondari (opzionale)</label>
+                <div id="ex-form-secondary-chips" class="secondary-muscles-grid"></div>
+
+                <label class="field-label" for="ex-form-description">Spiegazione / Esecuzione</label>
+                <textarea id="ex-form-description" rows="3" class="input-field" placeholder="Descrivi setup, traiettoria e fase eccentrica/concentrica..."></textarea>
+
+                <label class="field-label" for="ex-form-cues">Note tecniche (cues / errori comuni)</label>
+                <input id="ex-form-cues" type="text" class="input-field" placeholder="es. Scapole addotte, gomiti a 45°, fermo 1s al petto">
+
+                <label class="field-label" for="ex-form-video">Link video YouTube (opzionale)</label>
+                <input id="ex-form-video" type="url" class="input-field" placeholder="https://www.youtube.com/watch?v=...">
+
+                <label class="check-label">
+                    <input id="ex-form-shared" type="checkbox" checked>
+                    <span>Condividi con altri PT (comparirà con badge <strong>Aggiunto da <span id="ex-form-author-preview">te</span></strong>)</span>
+                </label>
+
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-ghost" data-close-modal="exercise-modal">Annulla</button>
+                    <button type="submit" id="ex-form-submit" class="btn btn-amber">Salva esercizio</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODALE: SCEGLI ESERCIZIO DALLA LIBRERIA (PER EDITOR SCHEDA) -->
+    <div id="library-picker-modal" class="modal-backdrop hidden">
+        <div class="modal-box modal-box-lg glass-panel">
+            <div class="modal-head">
+                <h3>Scegli dalla Libreria Esercizi</h3>
+                <button type="button" class="modal-close" data-close-modal="library-picker-modal">×</button>
+            </div>
+            <div class="picker-toolbar">
+                <select id="picker-muscle-select" class="input-field"></select>
+                <input id="picker-search-input" type="search" class="input-field" placeholder="Cerca esercizio...">
+            </div>
+            <div id="picker-exercises-list" class="picker-exercises-list"></div>
+        </div>
+    </div>
+
+    <!-- MODALE: IMPORT AI PDF/FOTO NELL'EDITOR PT -->
+    <div id="ai-import-modal" class="modal-backdrop hidden">
+        <div class="modal-box glass-panel">
+            <div class="modal-head">
+                <h3>Importa Scheda con AI (PDF o Foto)</h3>
+                <button type="button" class="modal-close" data-close-modal="ai-import-modal">×</button>
+            </div>
+            <p class="modal-desc">Carica 1 PDF (max 3 MB) oppure fino a 5 foto della scheda. I giorni estratti verranno caricati direttamente nell'editor.</p>
+            <input id="admin-ai-file-input" type="file" accept=".pdf,application/pdf,image/*" multiple class="input-field">
+            <div id="admin-ai-status" class="modal-status-msg hidden"></div>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-ghost" data-close-modal="ai-import-modal">Annulla</button>
+                <button type="button" id="admin-ai-run-btn" class="btn btn-amber">Analizza e Carica</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODALE: CREA / MODIFICA TEMPLATE TURNO -->
+    <div id="shift-template-modal" class="modal-backdrop hidden">
+        <div class="modal-box glass-panel">
+            <div class="modal-head">
+                <h3 id="shift-tpl-modal-title">Nuovo turno</h3>
+                <button type="button" class="modal-close" data-close-modal="shift-template-modal">×</button>
+            </div>
+            <form id="shift-template-form" class="modal-form">
+                <input type="hidden" id="tpl-form-id">
+                <div class="form-grid-2">
+                    <div>
+                        <label class="field-label" for="tpl-form-label">Nome turno *</label>
+                        <input id="tpl-form-label" type="text" class="input-field" placeholder="es. Studio, PT, Online" required>
+                    </div>
+                    <div>
+                        <label class="field-label" for="tpl-form-color">Colore opaco</label>
+                        <input id="tpl-form-color" type="color" class="input-field color-field" value="#eab308">
+                    </div>
+                </div>
+                <div class="form-grid-2">
+                    <div>
+                        <label class="field-label" for="tpl-form-start">Inizio</label>
+                        <input id="tpl-form-start" type="time" class="input-field">
+                    </div>
+                    <div>
+                        <label class="field-label" for="tpl-form-end">Fine</label>
+                        <input id="tpl-form-end" type="time" class="input-field">
+                    </div>
+                </div>
+                <div class="form-grid-3">
+                    <div>
+                        <label class="field-label" for="tpl-form-break">Pausa (min)</label>
+                        <input id="tpl-form-break" type="number" min="0" max="480" value="0" class="input-field">
+                    </div>
+                    <div>
+                        <label class="field-label" for="tpl-form-pay-type">Compenso</label>
+                        <select id="tpl-form-pay-type" class="input-field">
+                            <option value="none">Nessuno</option>
+                            <option value="hourly">Orario (€/h)</option>
+                            <option value="fixed">Fisso (€/turno)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="field-label" for="tpl-form-pay-rate">Importo (€)</label>
+                        <input id="tpl-form-pay-rate" type="number" step="0.5" min="0" value="0" class="input-field">
+                    </div>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" id="tpl-form-delete-btn" class="btn btn-danger hidden">Elimina</button>
+                    <button type="button" class="btn btn-ghost" data-close-modal="shift-template-modal">Annulla</button>
+                    <button type="submit" class="btn btn-amber">Salva turno</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODALE: ROTAZIONE TURNI -->
+    <div id="shift-rotation-modal" class="modal-backdrop hidden">
+        <div class="modal-box glass-panel">
+            <div class="modal-head">
+                <h3>Rotazione turni</h3>
+                <button type="button" class="modal-close" data-close-modal="shift-rotation-modal">×</button>
+            </div>
+            <form id="shift-rotation-form" class="modal-form">
+                <div class="form-grid-2">
+                    <div>
+                        <label class="field-label" for="rot-start-date">Data inizio (Lunedì consigliato)</label>
+                        <input id="rot-start-date" type="date" class="input-field" required>
+                    </div>
+                    <div>
+                        <label class="field-label" for="rot-weeks-count">Ripeti per settimane</label>
+                        <input id="rot-weeks-count" type="number" min="1" max="12" value="4" class="input-field" required>
+                    </div>
+                </div>
+                <label class="field-label">Schema settimanale (Lun – Dom)</label>
+                <div id="rot-days-selectors" class="rot-days-grid"></div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-ghost" data-close-modal="shift-rotation-modal">Annulla</button>
+                    <button type="submit" class="btn btn-amber">Applica rotazione</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- TOAST NOTIFICHE -->
+    <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+    <!-- ENTRY POINT MODULARE -->
+    <script type="module" src="js/main.js"></script>
+    <script>
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('sw.js').catch(() => {});
+        }
+    </script>
+</body>
+</html>
