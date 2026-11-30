@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang="it" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Avanguard Workout</title>
+
+    <link rel="icon" type="image/png" href="assets/logo.png">
+    <link rel="apple-touch-icon" href="assets/logo.png">
+    <link rel="manifest" href="manifest.json">
+
+    <meta property="og:title" content="Avanguard Workout">
+    <meta property="og:description" content="Traccia le tue progressioni, carichi, recuperi e peso corporeo.">
+    <meta property="og:image" content="assets/logo.png">
+    <meta property="og:type" content="website">
+    <meta name="twitter:card" content="summary_large_image">
+
+    <!-- Tailwind CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>tailwind.config = { darkMode: 'class' };</script>
+
+    <!-- jsPDF (caricato in differita per non ritardare la splash) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+
+    <!-- Font Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    
+    <!-- Stili modulari locali -->
+    <link rel="stylesheet" href="css/tokens.css">
+    <link rel="stylesheet" href="css/base.css">
+    <link rel="stylesheet" href="css/workout.css">
+    <link rel="stylesheet" href="css/views.css">
+    <link rel="stylesheet" href="css/backgrounds.css">
+</head>
+<body class="antialiased pb-28">
+
+    <!-- ============ SPLASH SCREEN ANIMATA (DA SECCO A ENORME) ============ -->
+    <div id="avanguard-splash" class="splash-screen" role="presentation" aria-hidden="true">
+        <div class="splash-stage">
+            <div class="splash-aura" aria-hidden="true"></div>
+
+            <svg class="splash-svg" viewBox="0 0 240 240" fill="none" xmlns="[http://www.w3.org/2000/svg](http://www.w3.org/2000/svg)">
+                <ellipse class="splash-shadow" cx="120" cy="211" rx="44" ry="7" />
+                <circle class="splash-ring" cx="120" cy="114" r="76" />
+
+                <g class="splash-burst" stroke-linecap="round">
+                    <line x1="120" y1="14" x2="120" y2="28" />
+                    <line x1="56" y1="30" x2="66" y2="41" />
+                    <line x1="184" y1="30" x2="174" y2="41" />
+                    <line x1="18" y1="88" x2="31" y2="92" />
+                    <line x1="222" y1="88" x2="209" y2="92" />
+                    <line x1="26" y1="150" x2="38" y2="144" />
+                    <line x1="214" y1="150" x2="202" y2="144" />
+                </g>
+
+                <!-- FASE 1: SECCO E RILASSATO -->
+                <g class="guy-skinny">
+                    <rect x="108" y="166" width="8" height="34" rx="4" fill="#F2B88F" stroke="#18181B" stroke-width="3.2" />
+                    <rect x="124" y="166" width="8" height="34" rx="4" fill="#F2B88F" stroke="#18181B" stroke-width="3.2" />
+
+                    <path d="M100 198 C100 193 107 192 117 194 L117 205 L98 205 C98 202 99 200 100 198 Z" fill="#3F3F46" stroke="#18181B" stroke-width="3.2" stroke-linejoin="round" />
+                    <path d="M140 198 C140 193 133 192 123 194 L123 205 L142 205 C142 202 141 200 140 198 Z" fill="#3F3F46" stroke="#18181B" stroke-width="3.2" stroke-linejoin="round" />
+
+                    <path d="M106 150 L134 150 L137 171 L122 171 L120 162 L118 171 L103 171 Z" fill="#27272A" stroke="#18181B" stroke-width="3.2" stroke-linejoin="round" />
+
+                    <path d="M108 107 Q97 128 99 150" stroke="#18181B" stroke-width="11.5" stroke-linecap="round" />
+                    <path d="M108 107 Q97 128 99 150" stroke="#F2B88F" stroke-width="5.5" stroke-linecap="round" />
+                    <circle cx="99" cy="152" r="4.8" fill="#F2B88F" stroke="#18181B" stroke-width="3" />
+
+                    <path d="M132 107 Q143 128 141 150" stroke="#18181B" stroke-width="11.5" stroke-linecap="round" />
+                    <path d="M132 107 Q143 128 141 150" stroke="#F2B88F" stroke-width="5.5" stroke-linecap="round" />
+                    <circle cx="141" cy="152" r="4.8" fill="#F2B88F" stroke="#18181B" stroke-width="3" />
+
+                    <path d="M108 104 L132 104 L130 152 L110 152 Z" class="splash-brand-fill" stroke="#18181B" stroke-width="3.2" stroke-linejoin="round" />
+                    <path d="M114 104 Q120 112 126 104" fill="#F2B88F" stroke="#18181B" stroke-width="2.8" stroke-linecap="round" />
+
+                    <rect x="116" y="92" width="8" height="14" rx="3" fill="#F2B88F" stroke="#18181B" stroke-width="3" />
+                    <circle cx="120" cy="78" r="17.5" fill="#F2B88F" stroke="#18181B" stroke-width="3.2" />
+                    <path d="M102 74 C102 56 116 54 123 58 C131 54 138 61 137 73 C131 66 125 65 119 67 C113 64 107 67 102 74 Z" fill="#1F2028" stroke="#18181B" stroke-width="3" stroke-linejoin="round" />
+                    <circle cx="114" cy="78" r="2.1" fill="#18181B" />
+                    <circle cx="126" cy="78" r="2.1" fill="#18181B" />
+                    <path d="M115 86 Q120 85 125 86" stroke="#18181B" stroke-width="2.6" stroke-linecap="round" />
+                </g>
+
+                <!-- FASE 2: ENORME IN POSA DOPPIO BICIPITE -->
+                <g class="guy-buff">
+                    <path d="M103 166 Q97 181 102 198 L114 198 Q116 182 115 166 Z" fill="#F2B88F" stroke="#18181B" stroke-width="3.2" stroke-linejoin="round" />
+                    <path d="M137 166 Q143 181 138 198 L126 198 Q124 182 125 166 Z" fill="#F2B88F" stroke="#18181B" stroke-width="3.2" stroke-linejoin="round" />
+
+                    <path d="M94 198 C95 191 104 190 116 193 L116 205 L92 205 Z" class="splash-brand-fill" stroke="#18181B" stroke-width="3.2" stroke-linejoin="round" />
+                    <line x1="93" y1="202" x2="115" y2="202" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" />
+                    <path d="M146 198 C145 191 136 190 124 193 L124 205 L148 205 Z" class="splash-brand-fill" stroke="#18181B" stroke-width="3.2" stroke-linejoin="round" />
+                    <line x1="125" y1="202" x2="147" y2="202" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" />
+
+                    <path d="M101 147 L139 147 L144 172 L123 172 L120 162 L117 172 L96 172 Z" fill="#27272A" stroke="#18181B" stroke-width="3.2" stroke-linejoin="round" />
+                    <path d="M81 96 Q120 65 159 96 Z" fill="#E3A67C" stroke="#18181B" stroke-width="3.2" stroke-linejoin="round" />
+
+                    <g class="buff-arm-l">
+                        <path d="M68 91 Q51 67 35 94 Q36 113 67 110 Z" fill="#F2B88F" stroke="#18181B" stroke-width="3.2" stroke-linejoin="round" />
+                        <path d="M47 89 Q54 82 61 88" stroke="#D39268" stroke-width="2.4" stroke-linecap="round" />
+                        <circle cx="74" cy="96" r="15.5" fill="#F2B88F" stroke="#18181B" stroke-width="3.2" />
+                        <path d="M31 99 Q24 78 36 60 L51 65 Q45 81 47 99 Z" fill="#F2B88F" stroke="#18181B" stroke-width="3.2" stroke-linejoin="round" />
+                        <rect x="34" y="61" width="17" height="7" rx="3" transform="rotate(14 42 64)" class="splash-brand-fill" stroke="#18181B" stroke-width="2.6" />
+                        <ellipse cx="47" cy="56" rx="11.5" ry="10" fill="#F2B88F" stroke="#18181B" stroke-width="3.2" />
+                        <path d="M42 54 Q47 57 52 54 M43 59 Q48 61 53 59" stroke="#18181B" stroke-width="2.2" stroke-linecap="round" />
+                    </g>
+
+                    <g class="buff-arm-r">
+                        <path d="M172 91 Q189 67 205 94 Q204 113 173 110 Z" fill="#F2B88F" stroke="#18181B" stroke-width="3.2" stroke-linejoin="round" />
+                        <path d="M193 89 Q186 82 179 88" stroke="#D39268" stroke-width="2.4" stroke-linecap="round" />
+                        <circle cx="166" cy="96" r="15.5" fill="#F2B88F" stroke="#18181B" stroke-width="3.2" />
+                        <path d="M209 99 Q216 78 204 60 L189 65 Q195 81 193 99 Z" fill="#F2B88F" stroke="#18181B" stroke-width="3.2" stroke-linejoin="round" />
+                        <rect x="189" y="61" width="17" height="7" rx="3" transform="rotate(-14 198 64)" class="splash-brand-fill" stroke="#18181B" stroke-width="2.6" />
+                        <ellipse cx="193" cy="56" rx="11.5" ry="10" fill="#F2B88F" stroke="#18181B" stroke-width="3.2" />
+                        <path d="M188 54 Q193 57 198 54 M187 59 Q192 61 197 59" stroke="#18181B" stroke-width="2.2" stroke-linecap="round" />
+                    </g>
+
+                    <path d="M73 95 Q69 122 97 142 L102 150 L138 150 L143 142 Q171 122 167 95 Q145 84 120 84 Q95 84 73 95 Z" fill="#F2B88F" stroke="#18181B" stroke-width="3.2" stroke-linejoin="round" />
+                    <path d="M91 88 L103 86 Q120 105 137 86 L149 88 L145 110 Q152 125 139 149 L101 149 Q88 125 95 110 Z" class="splash-brand-fill" stroke="#18181B" stroke-width="3.2" stroke-linejoin="round" />
+                    <path d="M98 113 Q109 120 119 112 M121 112 Q131 120 142 113" stroke="#18181B" stroke-opacity="0.45" stroke-width="2.5" stroke-linecap="round" />
+                    <path d="M120 118 V143 M111 128 H129 M112 136 H128" stroke="#18181B" stroke-opacity="0.32" stroke-width="2.1" stroke-linecap="round" />
+
+                    <circle cx="120" cy="67" r="17" fill="#F2B88F" stroke="#18181B" stroke-width="3.2" />
+                    <path d="M103 60 L106 46 L114 54 L120 42 L127 54 L135 46 L137 60 Q120 55 103 60 Z" fill="#1F2028" stroke="#18181B" stroke-width="3" stroke-linejoin="round" />
+                    <path d="M103 60 Q120 54 137 60 L136 66 Q120 60 104 66 Z" class="splash-brand-fill" stroke="#18181B" stroke-width="2.6" stroke-linejoin="round" />
+                    <path d="M109 67 L117 70 M131 67 L123 70" stroke="#18181B" stroke-width="2.6" stroke-linecap="round" />
+                    <circle cx="114" cy="72" r="2.2" fill="#18181B" />
+                    <circle cx="126" cy="72" r="2.2" fill="#18181B" />
+                    <path d="M111 77 Q120 86 129 77 Z" fill="#FFFFFF" stroke="#18181B" stroke-width="2.4" stroke-linejoin="round" />
+                </g>
+
+                <g class="splash-sparkles">
+                    <path class="sparkle-l" d="M53 64 L55.5 70.5 L62 73 L55.5 75.5 L53 82 L50.5 75.5 L44 73 L50.5 70.5 Z" />
+                    <path class="sparkle-r" d="M187 64 L189.5 70.5 L196 73 L189.5 75.5 L187 82 L184.5 75.5 L178 73 L184.5 70.5 Z" />
+                </g>
+            </svg>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            try {
+                const raw = localStorage.getItem('gym_tracker_pro_v6');
+                if (!raw) return;
+                const s = JSON.parse(raw);
+                const mode = s.mode === 'light' ? 'light' : 'dark';
+                document.documentElement.setAttribute('data-theme', mode);
+                if (s.bgStyle) document.documentElement.setAttribute('data-bg', String(s.bgStyle));
+                const map = {
+                    red: ['#f43f5e', '244, 63, 94'], ruby: ['#dc2626', '220, 38, 38'],
+                    orange: ['#f97316', '249, 115, 22'], copper: ['#c6733b', '198, 115, 59'],
+                    yellow: ['#f59e0b', '245, 158, 11'], lime: ['#84cc16', '132, 204, 22'],
+                    green: ['#10b981', '16, 185, 129'], teal: ['#14b8a6', '20, 184, 166'],
+                    cyan: ['#06b6d4', '6, 182, 212'], blue: ['#3b82f6', '59, 130, 246'],
+                    indigo: ['#6366f1', '99, 102, 241'], purple: ['#a855f7', '168, 85, 247'],
+                    pink: ['#ec4899', '236, 72, 153'],
+                    zinc: mode === 'light' ? ['#18181b', '24, 24, 27'] : ['#f4f4f5', '244, 244, 245'],
+                    cyber: ['#facc15', '250, 204, 21'],
+                    champagne: ['#d4b483', '212, 180, 131'],
+                    mint: ['#00f5a0', '0, 245, 160'],
+                    holo: ['#a78bfa', '167, 139, 250'],
+                };
+                const picked = map[s.theme] || map.red;
+                document.documentElement.style.setProperty('--brand-500', picked[0]);
+                document.documentElement.style.setProperty('--brand-rgb', picked[1]);
+            } catch (_) {}
+        })();
+    </script>
+
+    <!-- ============ HEADER COMPATTO ============ -->
+    <header class="fixed top-0 left-0 right-0 glass-header z-40 px-4 py-2.5">
+        <div class="max-w-2xl mx-auto flex items-center justify-between gap-3">
+            <button onclick="switchTab('settings')" class="flex items-center gap-2.5 min-w-0 text-left group">
+                <span class="w-9 h-9 rounded-xl overflow-hidden border border-white/10 bg-surface-2 flex-shrink-0">
+                    <img src="assets/logo.png" alt="Avanguard" class="w-full h-full object-cover">
+                </span>
+                <div class="min-w-0">
+                    <div class="text-sm font-black tracking-tight text-app leading-none">AVANGUARD</div>
+                    <div id="header-user-name" class="text-[11px] font-semibold text-muted truncate mt-1 group-hover:text-app transition-colors">—</div>
+                </div>
+            </button>
+
+            <div class="flex items-center gap-2 flex-shrink-0">
+                <div class="week-pill">
+                    <button onclick="changeWeek(-1)" title="Settimana precedente">
+                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    </button>
+                    <div class="label tabular-nums">S<span id="week-display" class="num">1</span></div>
+                    <button onclick="changeWeek(1)" title="Settimana successiva">
+                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    </button>
+                </div>
+
+                <button onclick="switchTab('settings', 'cloud-section')" class="icon-btn relative" title="Stato Cloud Sync">
+                    <span id="cloud-icon" class="flex items-center justify-center"></span>
+                    <span id="cloud-status-dot" class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full"></span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ============ MAIN VIEWS ============ -->
+    <main class="max-w-2xl mx-auto pt-[72px] px-4">
+
+        <!-- VIEW 1: SCHEDA ALLENAMENTO -->
+        <section id="view-workout" class="app-view">
+            <div id="day-tabs-strip" class="day-tabs-strip hide-scrollbar"></div>
+            <div id="active-day-container"></div>
+        </section>
+
+        <!-- VIEW 2: PESO CORPOREO -->
+        <section id="view-weight" class="app-view hidden space-y-3.5">
+            <div class="flex items-center justify-between pt-1">
+                <h2 class="text-xl font-black tracking-tight">Peso Corporeo</h2>
+                <span class="pill-tag tabular-nums">Settimana <span id="weight-week-label" class="ml-1">1</span></span>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2.5">
+                <div class="kpi-card">
+                    <span class="kpi-label">Attuale</span>
+                    <span id="kpi-weight-current" class="kpi-value tabular-nums">—</span>
+                </div>
+                <div class="kpi-card kpi-gold">
+                    <span class="kpi-label flex items-center gap-1" style="color:#f59e0b;">
+                        <svg class="w-3 h-3" viewBox="0 0 24 24" fill="#f59e0b"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                        Obiettivo
+                    </span>
+                    <span id="kpi-weight-goal" class="kpi-value tabular-nums" style="color:#f59e0b;">—</span>
+                </div>
+                <div class="kpi-card">
+                    <span class="kpi-label">Differenza</span>
+                    <span id="kpi-weight-delta" class="kpi-value tabular-nums">—</span>
+                </div>
+            </div>
+
+            <div class="panel-card p-4">
+                <div class="grid grid-cols-2 gap-3 mb-3">
+                    <div>
+                        <label class="micro-label">Peso S<span id="weight-week-label-2">1</span> (kg)</label>
+                        <input type="number" step="0.1" inputmode="decimal" id="weight-input" class="field text-center font-bold text-base tabular-nums" placeholder="es. 65.0">
+                    </div>
+                    <div>
+                        <label class="micro-label" style="color:#f59e0b;">Obiettivo (kg)</label>
+                        <input type="number" step="0.1" inputmode="decimal" id="weight-goal-input" class="field text-center font-bold text-base tabular-nums" placeholder="es. 75.0">
+                    </div>
+                </div>
+                <button onclick="saveWeightAndGoal()" class="btn btn-primary w-full">Salva Peso e Obiettivo</button>
+            </div>
+
+            <div class="panel-card p-4">
+                <div class="flex items-center justify-between mb-3">
+                    <span class="micro-label !mb-0">Trend <span id="weight-trend-week-count">6</span> Settimane</span>
+                    <span class="text-[11px] font-semibold text-muted flex items-center gap-1">
+                        <svg class="w-3 h-3" viewBox="0 0 24 24" fill="#f59e0b"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                        Traguardo
+                    </span>
+                </div>
+                <div id="weight-chart-wrap" class="w-full"></div>
+            </div>
+
+            <div class="panel-card p-4">
+                <span class="micro-label">Storico Settimane (tocca per modificare)</span>
+                <div id="weight-weeks-grid" class="grid grid-cols-3 gap-2 mt-1"></div>
+            </div>
+        </section>
+
+        <!-- VIEW 3: REPORT CARICHI & CALCOLATORE CARICHI -->
+        <section id="view-report" class="app-view hidden space-y-3.5">
+            <div class="pt-1">
+                <h2 class="text-xl font-black tracking-tight">Report &amp; Carichi</h2>
+                <p class="text-xs text-muted mt-0.5">Esporta le progressioni oppure calcola massimale e serie di avvicinamento.</p>
+            </div>
+
+            <div class="panel-card p-4 space-y-3">
+                <span class="micro-label !mb-0">Esporta Progressioni</span>
+                <div class="relative">
+                    <select id="export-day-selector" onchange="generateReport()" class="field appearance-none font-bold text-sm pr-10 cursor-pointer"></select>
+                    <svg class="w-4 h-4 absolute right-3.5 top-1/2 -translate-y-1/2 text-dim pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                    <button id="copy-export-btn" onclick="copyExport()" class="btn btn-ghost w-full">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                        Copia MD
+                    </button>
+                    <button onclick="downloadPDF()" class="btn btn-primary w-full">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><polyline points="9 15 12 18 15 15"/></svg>
+                        Scarica PDF
+                    </button>
+                </div>
+            </div>
+
+            <div class="panel-card p-4 space-y-3.5">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="micro-label !mb-0">Calcolatore Carichi</span>
+                    <span id="calc-ex-hint" class="text-[11px] font-bold text-muted truncate"></span>
+                </div>
+
+                <div class="import-tabs" role="tablist" aria-label="Modalità calcolatore">
+                    <button type="button" id="calc-tab-1rm" onclick="setCalcMode('1rm')" class="import-tab-btn active" role="tab" aria-selected="true">
+                        <span>Stima 1RM</span>
+                    </button>
+                    <button type="button" id="calc-tab-warmup" onclick="setCalcMode('warmup')" class="import-tab-btn" role="tab" aria-selected="false">
+                        <span>Avvicinamento</span>
+                    </button>
+                </div>
+
+                <div>
+                    <label class="micro-label">Esercizio dalla scheda</label>
+                    <div class="relative">
+                        <select id="calc-ex-selector" onchange="onCalcExerciseChange()" class="field appearance-none font-bold text-sm pr-10 cursor-pointer">
+                            <option value="">Inserimento manuale</option>
+                        </select>
+                        <svg class="w-4 h-4 absolute right-3.5 top-1/2 -translate-y-1/2 text-dim pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                    </div>
+                </div>
+
+                <div id="calc-inputs-grid" class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label id="calc-weight-label" class="micro-label">Carico usato (kg)</label>
+                        <input type="number" step="0.25" min="0" inputmode="decimal" id="calc-weight-input" oninput="updateLoadCalculator()" class="field text-center font-bold text-base tabular-nums" placeholder="es. 80">
+                    </div>
+                    <div id="calc-reps-wrap">
+                        <label class="micro-label">Ripetizioni</label>
+                        <input type="number" step="1" min="1" max="30" inputmode="numeric" id="calc-reps-input" oninput="updateLoadCalculator()" class="field text-center font-bold text-base tabular-nums" placeholder="es. 6">
+                    </div>
+                </div>
+
+                <div id="calc-output"></div>
+            </div>
+        </section>
+
+        <!-- VIEW 4: ALTRO / IMPOSTAZIONI -->
+        <section id="view-settings" class="app-view hidden space-y-3.5">
+            <div class="pt-1">
+                <h2 class="text-xl font-black tracking-tight">Impostazioni</h2>
+            </div>
+
+            <div class="panel-card p-4">
+                <span class="micro-label">Profilo Atleta</span>
+                <div class="flex items-center gap-2 mt-1">
+                    <div class="relative flex-1 min-w-0">
+                        <select id="user-selector" onchange="switchUser(this.value)" class="field appearance-none font-bold text-sm pr-9 cursor-pointer">
+                            <option value="">— Nessun profilo —</option>
+                        </select>
+                        <svg class="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 text-dim pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                    </div>
+                    <button onclick="openEditUserModal()" class="btn btn-ghost !p-2.5" title="Modifica profilo">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+                    </button>
+                    <button onclick="openModal('add-user-modal')" class="btn btn-outline !p-2.5" title="Nuovo profilo">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
+                    </button>
+                </div>
+            </div>
+
+            <div class="panel-card p-4">
+                <span class="micro-label">Gestione Scheda</span>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-1">
+                    <button onclick="openImportPlanModal()" class="btn btn-outline w-full">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><polyline points="9 15 12 12 15 15"/></svg>
+                        Testo / PDF / Foto (AI)
+                    </button>
+                    <button onclick="openAddDayModal()" class="btn btn-ghost w-full">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+                        Nuovo Giorno
+                    </button>
+                </div>
+            </div>
+
+            <div class="panel-card p-4">
+                <div class="flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                        <span class="micro-label">Durata del ciclo</span>
+                        <p class="text-xs text-muted mt-1 leading-relaxed">Il ciclo parte da 6 settimane. Puoi estenderlo gradualmente fino a 9.</p>
+                    </div>
+                    <div class="flex-shrink-0 text-right">
+                        <div id="program-weeks-count" class="text-lg font-black tabular-nums brand-text">6 / 9</div>
+                        <div class="text-[10px] font-bold text-dim uppercase tracking-wider">settimane</div>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2 mt-3">
+                    <button type="button" id="add-program-week-btn" data-action="add-program-week" class="btn btn-outline w-full">Aggiungi 1 settimana</button>
+                    <button type="button" id="remove-program-week-btn" data-action="remove-program-week" class="btn btn-ghost w-full" disabled>Minimo raggiunto</button>
+                </div>
+                <p id="program-weeks-note" class="text-[11px] text-muted mt-2 leading-relaxed">Le settimane aggiunte riprendono inizialmente i valori dell'ultima settimana. Le settimane nascoste non vengono cancellate.</p>
+            </div>
+
+            <div class="panel-card p-4">
+                <span class="micro-label">Sfondo</span>
+                <div class="bg-selector mb-4" role="group" aria-label="Selettore sfondo">
+                    <button type="button" data-action="cycle-bg" data-delta="-1" class="bg-arrow-btn" aria-label="Sfondo precedente">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+                    </button>
+
+                    <div class="bg-selector-display">
+                        <span id="bg-selector-name" class="bg-selector-name">Sfondo 1</span>
+                        <span id="bg-selector-sub" class="bg-selector-sub">Luci soffuse</span>
+                        <div id="bg-selector-dots" class="bg-selector-dots" aria-hidden="true"></div>
+                    </div>
+
+                    <button type="button" data-action="cycle-bg" data-delta="1" class="bg-arrow-btn" aria-label="Sfondo successivo">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+                    </button>
+                </div>
+
+                <span class="micro-label">Aspetto</span>
+                <div class="flex gap-2 mt-1 mb-4">
+                    <button data-mode-btn="dark" onclick="setMode('dark')" class="theme-mode-btn">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+                        Scuro
+                    </button>
+                    <button data-mode-btn="light" onclick="setMode('light')" class="theme-mode-btn">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+                        Chiaro
+                    </button>
+                </div>
+
+                <span class="micro-label">Colore Accent</span>
+                <div id="theme-swatches-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-1"></div>
+            </div>
+
+            <div id="cloud-section" class="panel-card p-4">
+                <div class="flex items-center justify-between mb-1">
+                    <span class="micro-label !mb-0">Cloud Sync Sicuro</span>
+                    <span id="cloud-status-badge" class="text-[11px] font-bold text-muted">Locale</span>
+                </div>
+                <p class="text-xs text-muted mb-3 leading-relaxed">Usa la stessa chiave segreta su tutti i dispositivi per sincronizzare via server protetto (per nuove chiavi consigliati almeno 10 caratteri).</p>
+                <div class="flex gap-2 mb-4">
+                    <input type="text" id="cloud-sync-key" class="field font-mono text-sm flex-1" placeholder="es. chiave-segreta-2026">
+                    <button onclick="saveCloudKey()" class="btn btn-primary flex-shrink-0">Connetti</button>
+                </div>
+                <div id="cloud-warning" class="text-[11px] text-amber-500 mb-3 hidden">Modalità solo locale attiva.</div>
+
+                <div class="divider-soft pt-3.5">
+                    <span class="micro-label">Backup Locale JSON</span>
+                    <div class="grid grid-cols-2 gap-2 mt-1">
+                        <button onclick="downloadJsonBackup()" class="btn btn-ghost !py-2.5 !text-xs">
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                            Esporta JSON
+                        </button>
+                        <button onclick="document.getElementById('backup-file-input').click()" class="btn btn-ghost !py-2.5 !text-xs">
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                            Ripristina JSON
+                        </button>
+                    </div>
+                    <input type="file" id="backup-file-input" accept=".json,application/json" class="hidden" onchange="importJsonBackup(event)">
+                </div>
+
+                <div class="divider-soft pt-3.5 mt-3.5">
+                    <button type="button" onclick="openNewAccountModal()" class="btn-glass-danger w-full">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
+                        <span>Apri nuovo</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- ============ FLOATING REST TIMER BAR ============ -->
+    <div id="rest-timer-bar" class="rest-timer-bar hidden">
+        <div class="rest-timer-progress-wrap">
+            <div id="rest-timer-progress" class="rest-timer-progress" style="width: 100%;"></div>
+        </div>
+        <div class="flex items-center justify-between gap-2.5 px-3.5 py-2.5">
+            <div class="min-w-0 flex-1">
+                <div id="rest-timer-label" class="text-[10.5px] font-bold text-muted uppercase tracking-wider truncate">Recupero</div>
+                <div id="rest-timer-time" class="text-xl font-black tabular-nums brand-text leading-tight">02:00</div>
+            </div>
+            <div class="flex items-center gap-1.5">
+                <button onclick="adjustRestTimer(-15)" class="timer-chip">-15s</button>
+                <button onclick="adjustRestTimer(15)" class="timer-chip">+15s</button>
+                <button id="rest-timer-toggle" onclick="toggleRestTimerPause()" class="btn btn-primary !p-2 !rounded-xl"></button>
+                <button onclick="stopRestTimer()" class="btn btn-ghost !p-2 !rounded-xl" title="Chiudi">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============ FILTRO SVG SYMBIOTE (GOOEY) ============ -->
+    <svg class="symbiote-svg-defs" aria-hidden="true" focusable="false">
+        <defs>
+            <filter id="symbiote-goo" x="-20%" y="-45%" width="140%" height="190%" color-interpolation-filters="sRGB">
+                <feGaussianBlur in="SourceGraphic" stdDeviation="6.5" result="blur" />
+                <feColorMatrix in="blur" mode="matrix"
+                    values="1 0 0 0 0
+                            0 1 0 0 0
+                            0 0 1 0 0
+                            0 0 0 21 -8.5" result="goo" />
+                <feComposite in="SourceGraphic" in2="goo" operator="atop" />
+            </filter>
+        </defs>
+    </svg>
+
+    <!-- ============ BOTTOM NAVIGATION BAR ============ -->
+    <nav class="bottom-nav">
+        <div id="bottom-nav-inner" class="bottom-nav-inner" style="--nav-idx: 0;">
+            <div class="symbiote-track" aria-hidden="true">
+                <div class="symbiote-goo-layer">
+                    <span class="symbiote-blob symbiote-blob-tail"></span>
+                    <span class="symbiote-blob symbiote-blob-drop"></span>
+                    <span class="symbiote-blob symbiote-blob-head"></span>
+                </div>
+            </div>
+
+            <button data-nav-tab="workout" onclick="switchTab('workout')" class="nav-item active">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10v4"/><path d="M21 10v4"/><rect x="5" y="7" width="3" height="10" rx="1"/><rect x="16" y="7" width="3" height="10" rx="1"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+                <span>Scheda</span>
+            </button>
+            <button data-nav-tab="weight" onclick="switchTab('weight')" class="nav-item">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 10a4 4 0 0 1 8 0"/><path d="M12 10l1.5-2.5"/></svg>
+                <span id="nav-weight-label">Peso</span>
+            </button>
+            <button data-nav-tab="report" onclick="switchTab('report')" class="nav-item">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
+                <span>Report</span>
+            </button>
+            <button data-nav-tab="settings" onclick="switchTab('settings')" class="nav-item">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                <span>Altro</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- ============ MODALI RAPIDE ============ -->
+
+    <!-- ADD USER -->
+    <div id="add-user-modal" class="fixed inset-0 modal-overlay z-50 hidden flex-col justify-end sm:justify-center p-3 sm:p-4">
+        <div class="modal-card w-full max-w-md mx-auto p-5">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-base font-extrabold">Nuovo Profilo</h3>
+                <button onclick="closeModal('add-user-modal')" class="icon-btn !w-8 !h-8">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+            <input type="text" id="new-user-name" class="field mb-4" placeholder="Nome della persona...">
+            <button onclick="saveUser()" class="btn btn-primary w-full">Crea Profilo</button>
+        </div>
+    </div>
+
+    <!-- EDIT USER -->
+    <div id="edit-user-modal" class="fixed inset-0 modal-overlay z-50 hidden flex-col justify-end sm:justify-center p-3 sm:p-4">
+        <div class="modal-card w-full max-w-md mx-auto p-5">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-base font-extrabold">Gestisci Profilo</h3>
+                <button onclick="closeModal('edit-user-modal')" class="icon-btn !w-8 !h-8">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+            <label class="micro-label">Rinomina</label>
+            <input type="text" id="edit-user-name" class="field mb-4">
+            <div class="flex gap-2.5">
+                <button onclick="deleteUser()" class="btn btn-danger flex-1">Elimina</button>
+                <button onclick="updateUser()" class="btn btn-primary flex-1">Salva</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ADD DAY -->
+    <div id="add-day-modal" class="fixed inset-0 modal-overlay z-50 hidden flex-col justify-end sm:justify-center p-3 sm:p-4">
+        <div class="modal-card w-full max-w-md mx-auto p-5 max-h-[88vh] overflow-y-auto">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-base font-extrabold">Nuovo Giorno</h3>
+                <button onclick="closeModal('add-day-modal')" class="icon-btn !w-8 !h-8">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+            <label class="micro-label">Nome giorno</label>
+            <input type="text" id="new-day-name" oninput="autoSelectIconForNewDay(this.value)" class="field mb-4" placeholder="es. Giorno 1 - Petto e Bicipiti">
+            <label class="micro-label">Icona muscolare</label>
+            <div id="new-day-icon-grid" class="grid grid-cols-4 gap-2 mb-5"></div>
+            <button onclick="saveDay()" class="btn btn-primary w-full">Aggiungi Giorno</button>
+        </div>
+    </div>
+
+    <!-- EDIT DAY -->
+    <div id="edit-day-modal" class="fixed inset-0 modal-overlay z-50 hidden flex-col justify-end sm:justify-center p-3 sm:p-4">
+        <div class="modal-card w-full max-w-md mx-auto p-5 max-h-[88vh] overflow-y-auto">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-base font-extrabold">Modifica Giorno</h3>
+                <button onclick="closeModal('edit-day-modal')" class="icon-btn !w-8 !h-8">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+            <label class="micro-label">Nome giorno</label>
+            <input type="text" id="edit-day-name" class="field mb-4">
+            <label class="micro-label">Icona muscolare</label>
+            <div id="edit-day-icon-grid" class="grid grid-cols-4 gap-2 mb-5"></div>
+            <div class="flex gap-2.5">
+                <button onclick="deleteCurrentEditDay()" class="btn btn-danger">Elimina</button>
+                <button onclick="saveEditDay()" class="btn btn-primary flex-1">Salva Modifiche</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- SINGLE ADD EXERCISE -->
+    <div id="single-add-modal" class="fixed inset-0 modal-overlay z-50 hidden flex-col justify-end sm:justify-center p-3 sm:p-4">
+        <div class="modal-card w-full max-w-lg mx-auto p-5 max-h-[88vh] overflow-y-auto">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-base font-extrabold">Nuovo Esercizio</h3>
+                <button onclick="closeModal('single-add-modal')" class="icon-btn !w-8 !h-8">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+            <label class="micro-label">Nome</label>
+            <input type="text" id="single-ex-name" class="field mb-3" placeholder="es. Panca Piana">
+            <label class="micro-label">Annotazione tecnica / TUT (opzionale)</label>
+            <input type="text" id="single-ex-coach-note" maxlength="220" class="field mb-3" placeholder="es. 2&quot; ecc. · fermo 1&quot; al petto">
+            <label class="micro-label">Target base (blocchi separati da +)</label>
+            <input type="text" id="single-ex-target" oninput="handleExerciseTargetInput('single')" class="field mb-3" placeholder="es. 2x4 (3') + 1x6 (2')  oppure  3x10+10">
+            <div id="single-ex-rests-container" class="mb-3"></div>
+
+            <div class="prog-accordion mb-4">
+                <button type="button" id="single-prog-toggle" onclick="toggleProgAccordion('single')" class="prog-accordion-trigger" aria-expanded="false">
+                    <span class="flex items-center gap-2 min-w-0">
+                        <svg class="w-4 h-4 brand-text flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
+                        <span id="single-prog-title" class="truncate">Progressione per settimana (S1–S6)</span>
+                    </span>
+                    <span class="flex items-center gap-1.5 flex-shrink-0">
+                        <span id="single-prog-badge" class="prog-badge">Uniforme</span>
+                        <svg id="single-prog-chevron" class="w-4 h-4 text-dim prog-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                    </span>
+                </button>
+                <div id="single-prog-body" class="prog-accordion-body hidden">
+                    <p class="text-[11px] text-muted mb-2.5 leading-relaxed">
+                        Personalizza serie, blocchi e recuperi settimana per settimana. Usa <strong>Da Sx in poi</strong> per copiare rapidamente sulle settimane successive.
+                    </p>
+                    <div id="single-prog-weeks-list" class="space-y-2"></div>
+                </div>
+            </div>
+
+            <button onclick="saveSingleExercise()" class="btn btn-primary w-full">Aggiungi</button>
+        </div>
+    </div>
+
+    <!-- BULK ADD (SINGOLO GIORNO) -->
+    <div id="bulk-add-modal" class="fixed inset-0 modal-overlay z-50 hidden flex-col justify-end sm:justify-center p-3 sm:p-4">
+        <div class="modal-card w-full max-w-md mx-auto p-5">
+            <div class="flex justify-between items-center mb-3">
+                <h3 class="text-base font-extrabold">Incolla Lista Esercizi</h3>
+                <button onclick="closeModal('bulk-add-modal')" class="icon-btn !w-8 !h-8">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+            <p class="text-xs text-muted mb-3 leading-relaxed">
+                Una riga per esercizio. Supporta recuperi tra parentesi e progressioni per settimana (fino alla durata impostata):<br>
+                <code>Panca piana - S1-2: 4x6 (2'30") | S3-4: 2x4 (3') + 2x6 (2') | S5-6: 3x3 (3')</code><br>Con ciclo esteso puoi indicare anche le settimane S7–S9.
+            </p>
+            <textarea id="bulk-text" rows="7" class="field !font-mono !text-xs mb-4" placeholder="Panca piana - S1-2: 4x6 (2'30&quot;) | S3-4: 2x4 (3') + 2x6 (2') | S5-6: 3x3 (3')&#10;Croci ai cavi - 3x12 (1'30&quot;)&#10;Curl alternato - 3x10+10 (1')"></textarea>
+            <button onclick="saveBulkExercises()" class="btn btn-primary w-full">Carica Lista</button>
+        </div>
+    </div>
+
+    <!-- IMPORT FULL PLAN (TESTO + PDF / FOTO AI) -->
+    <div id="import-plan-modal" class="fixed inset-0 modal-overlay z-50 hidden flex-col justify-end sm:justify-center p-3 sm:p-4">
+        <div class="modal-card w-full max-w-lg mx-auto p-5 flex flex-col max-h-[88vh]">
+            <div class="flex justify-between items-center mb-3 flex-shrink-0">
+                <h3 class="text-base font-extrabold">Importa Scheda</h3>
+                <button onclick="closeImportPlanModal()" class="icon-btn !w-8 !h-8">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+
+            <div class="import-tabs mb-3 flex-shrink-0" role="tablist">
+                <button type="button" id="import-tab-btn-text" data-import-tab="text" onclick="switchImportPlanTab('text')" class="import-tab-btn active" role="tab" aria-selected="true">
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                    <span>Testo</span>
+                </button>
+                <button type="button" id="import-tab-btn-pdf" data-import-tab="pdf" onclick="switchImportPlanTab('pdf')" class="import-tab-btn" role="tab" aria-selected="false">
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
+                    <span>PDF / Foto (AI)</span>
+                </button>
+            </div>
+
+            <div id="import-tab-text" class="flex-shrink-0">
+                <p class="text-xs text-muted mb-3 leading-relaxed">
+                    Riconosce automaticamente <strong>giorni</strong>, <strong>icone</strong>, <strong>blocchi</strong>, <strong>recuperi</strong> e progressioni settimanali fino alla durata impostata (massimo S9). Esempio: <code>S1-2: 4x6 (2'30") | S3-4: 2x4 (3') + 2x6 (2')</code>. Le settimane non specificate ereditano l’ultimo valore valido. I nuovi giorni si aggiungono senza cancellare quelli esistenti.
+                </p>
+                <textarea id="import-plan-text" rows="6" oninput="updateImportPlanPreview()" class="field !font-mono !text-xs mb-3" placeholder="Giorno 1 - Petto e Bicipiti&#10;Panca piana - S1-2: 4x6 (2'30&quot;) | S3-4: 2x4 (3') + 2x6 (2') | S5-6: 3x3 (3')&#10;Spinte manubri - 3x8 (2')&#10;&#10;Giorno 2 - Gambe&#10;Squat - 4x6 (3')&#10;Leg press - 3x10 (2')"></textarea>
+            </div>
+
+            <div id="import-tab-pdf" class="hidden flex-shrink-0 mb-3 space-y-2.5">
+                <p class="text-xs text-muted leading-relaxed">
+                    Carica un <strong>PDF</strong> (max 3 MB) oppure fino a <strong>5 foto/screenshot</strong> della tua scheda (le foto vengono ottimizzate automaticamente). L'AI estrae giorni, icone, recuperi, note tecniche e progressioni settimanali prima dell'importazione.
+                </p>
+
+                <input type="file" id="import-pdf-file" accept=".pdf,application/pdf" class="hidden" onchange="handleAiFilesSelected(event, 'pdf')">
+                <input type="file" id="import-photo-file" accept="image/*" multiple class="hidden" onchange="handleAiFilesSelected(event, 'image')">
+
+                <div id="pdf-dropzone" class="pdf-dropzone-wrap">
+                    <div id="pdf-dropzone-area" class="pdf-dropzone" role="button" tabindex="0" onclick="document.getElementById('import-photo-file').click()">
+                        <span class="pdf-dropzone-icon">
+                            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+                        </span>
+                        <div class="min-w-0">
+                            <div class="text-xs font-extrabold text-app">Carica foto, screenshot o PDF</div>
+                            <div class="text-[11px] text-dim mt-0.5">Trascina qui oppure scegli sotto · max 5 foto o 1 PDF</div>
+                        </div>
+                    </div>
+                    <div class="ai-picker-actions">
+                        <button type="button" onclick="document.getElementById('import-photo-file').click()" class="btn btn-outline !py-2 !text-xs w-full">
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+                            Foto / Galleria
+                        </button>
+                        <button type="button" onclick="document.getElementById('import-pdf-file').click()" class="btn btn-ghost !py-2 !text-xs w-full">
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                            Scegli PDF
+                        </button>
+                    </div>
+                </div>
+
+                <div id="pdf-selected-card" class="pdf-file-card-wrap hidden">
+                    <div class="pdf-file-card">
+                        <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                            <span id="pdf-selected-badge" class="pdf-file-badge">PDF</span>
+                            <div class="min-w-0 flex-1">
+                                <div id="pdf-selected-name" class="text-xs font-bold text-app truncate">scheda.pdf</div>
+                                <div id="pdf-selected-size" class="text-[10.5px] text-dim tabular-nums">0 KB</div>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1.5 flex-shrink-0">
+                            <button type="button" id="pdf-change-btn" onclick="resetPdfImportState()" class="btn btn-ghost !py-1.5 !px-2.5 !text-[11px]">Cambia</button>
+                            <button type="button" id="pdf-analyze-btn" onclick="analyzePdfWithAi()" class="btn btn-primary !py-1.5 !px-3 !text-[11px]">Analizza AI</button>
+                        </div>
+                    </div>
+                    <div id="ai-thumbs-strip" class="ai-thumbs-strip hidden"></div>
+                </div>
+
+                <div id="pdf-loading-state" class="pdf-loading-box hidden" role="status" aria-live="polite">
+                    <span class="ai-spinner" aria-hidden="true"></span>
+                    <div class="min-w-0">
+                        <div id="pdf-loading-title" class="text-xs font-extrabold text-app">Analisi con Gemini AI in corso...</div>
+                        <div class="text-[11px] text-muted mt-0.5">Estrazione giorni, serie, recuperi e note tecniche dalla scheda.</div>
+                    </div>
+                </div>
+
+                <div id="pdf-error-box" class="pdf-error-box hidden" role="alert">
+                    <svg class="w-4 h-4 flex-shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                    <span id="pdf-error-text" class="text-xs font-semibold leading-snug"></span>
+                </div>
+
+                <div id="pdf-success-box" class="pdf-success-box hidden">
+                    <svg class="w-4 h-4 flex-shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                    <span id="pdf-success-text" class="text-xs font-semibold leading-snug"></span>
+                </div>
+            </div>
+
+            <div id="import-plan-preview" class="scroll-area flex-1 bg-surface-2 border border-app rounded-xl p-3 text-xs mb-4">
+                <p class="text-dim italic text-center py-4">Incolla la scheda sopra per vedere l'anteprima...</p>
+            </div>
+            <button id="import-plan-btn" onclick="executeImportPlan()" class="btn btn-primary w-full flex-shrink-0" disabled>Importa Scheda</button>
+        </div>
+    </div>
+
+    <!-- EDIT EXERCISE -->
+    <div id="edit-ex-modal" class="fixed inset-0 modal-overlay z-50 hidden flex-col justify-end sm:justify-center p-3 sm:p-4">
+        <div class="modal-card w-full max-w-lg mx-auto p-5 max-h-[88vh] overflow-y-auto">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-base font-extrabold">Modifica Esercizio</h3>
+                <button onclick="closeModal('edit-ex-modal')" class="icon-btn !w-8 !h-8">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+            <label class="micro-label">Nome</label>
+            <input type="text" id="edit-ex-name" class="field mb-3">
+            <label class="micro-label">Annotazione tecnica / TUT (svuota per rimuoverla)</label>
+            <input type="text" id="edit-ex-coach-note" maxlength="220" class="field mb-3" placeholder="es. 2&quot; ecc. · fermo 1&quot; al petto">
+            <label class="micro-label">Target (settimana <span id="edit-ex-week-label">1</span>)</label>
+            <input type="text" id="edit-ex-target" oninput="handleExerciseTargetInput('edit')" class="field mb-3" placeholder="es. 2x4 + 1x6  oppure  3x10+10">
+            <div id="edit-ex-rests-container" class="mb-3"></div>
+
+            <div id="edit-ex-scope-wrap" class="mb-3.5">
+                <label class="micro-label">Applica modifica target e recuperi a</label>
+                <div id="edit-ex-scope-group" class="scope-pills">
+                    <button type="button" data-edit-scope="only" onclick="setEditScope('only')" class="scope-pill active">
+                        <span id="edit-scope-only-label">Solo S1</span>
+                    </button>
+                    <button type="button" data-edit-scope="from" onclick="setEditScope('from')" class="scope-pill">
+                        <span id="edit-scope-from-label">Da S1 in poi</span>
+                    </button>
+                    <button type="button" data-edit-scope="all" onclick="setEditScope('all')" class="scope-pill">
+                        <span id="edit-scope-all-label">Tutte (S1–S6)</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="prog-accordion mb-4">
+                <button type="button" id="edit-prog-toggle" onclick="toggleProgAccordion('edit')" class="prog-accordion-trigger" aria-expanded="false">
+                    <span class="flex items-center gap-2 min-w-0">
+                        <svg class="w-4 h-4 brand-text flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
+                        <span id="edit-prog-title" class="truncate">Progressione per settimana (S1–S6)</span>
+                    </span>
+                    <span class="flex items-center gap-1.5 flex-shrink-0">
+                        <span id="edit-prog-badge" class="prog-badge">Uniforme</span>
+                        <svg id="edit-prog-chevron" class="w-4 h-4 text-dim prog-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                    </span>
+                </button>
+                <div id="edit-prog-body" class="prog-accordion-body hidden">
+                    <p id="edit-prog-help" class="text-[11px] text-muted mb-2.5 leading-relaxed">
+                        Modifica ogni settimana singolarmente (target e recuperi per blocco).
+                    </p>
+                    <div id="edit-prog-weeks-list" class="space-y-2"></div>
+                </div>
+            </div>
+
+            <button onclick="saveEditEx()" class="btn btn-primary w-full">Salva</button>
+        </div>
+    </div>
+
+    <!-- NEW ACCOUNT / CLEAN SESSION -->
+    <div id="new-account-modal" class="fixed inset-0 modal-overlay z-50 hidden flex-col justify-end sm:justify-center p-3 sm:p-4">
+        <div class="modal-card w-full max-w-md mx-auto p-5">
+            <div class="flex justify-between items-center mb-3">
+                <h3 class="text-base font-extrabold">Apri Nuovo Utente</h3>
+                <button type="button" onclick="closeModal('new-account-modal')" class="icon-btn !w-8 !h-8">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+
+            <div id="new-account-status-banner" class="new-account-notice mb-3.5"></div>
+
+            <label class="micro-label">Nuova chiave Cloud Sync</label>
+            <div class="flex gap-2 mb-3">
+                <input type="text" id="new-account-sync-key" class="field font-mono text-sm flex-1" placeholder="es. marco-2026">
+                <button type="button" onclick="generateRandomSyncKey()" class="btn btn-ghost !px-3 !text-xs flex-shrink-0" title="Genera chiave casuale">Genera</button>
+            </div>
+
+            <label class="micro-label">Nome profilo iniziale (opzionale)</label>
+            <input type="text" id="new-account-user-name" class="field mb-4" placeholder="es. Marco (lascia vuoto se la chiave esiste già)">
+
+            <div class="space-y-2">
+                <button type="button" id="new-account-confirm-btn" onclick="confirmNewAccount()" class="btn-glass-danger w-full">
+                    Apri con questa chiave
+                </button>
+                <button type="button" id="new-account-blank-btn" onclick="confirmNewAccount({ blankLocal: true })" class="btn btn-ghost w-full !text-xs">
+                    Apri pagina vuota senza chiave
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============ MODULAR ENTRY POINT ============ -->
+    <script type="module" src="js/main.js"></script>
+
+    <script>
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('sw.js')
+                .then(() => console.log('Service Worker client registrato.'))
+                .catch(err => console.error('Errore Service Worker:', err));
+        }
+    </script>
+</body>
+</html>
