@@ -1,70 +1,88 @@
 /* ====================================================================
-   AVANGUARD PT v3.1 — OMONE ANATOMICO SVG (SINGOLO MUSCOLO ROSSO)
-   & PAGINA LIBRERIA ESERCIZI CON BADGE "Aggiunto da [Nome PT]"
+   AVANGUARD PT v3.1 — OMONE SEMI-REALISTICO + OVERLAY SVG SINGOLO ROSSO
    ==================================================================== */
 
 .body-stage {
     position: relative;
     flex: 1;
-    min-height: 390px;
+    min-height: 410px;
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 8px 64px 4px 12px;
+    padding: 8px 68px 18px 12px;
     overflow: visible;
 }
 
 .body-map-host {
     position: relative;
     width: 100%;
-    max-width: 440px;
+    max-width: 340px;
     display: flex;
     align-items: center;
     justify-content: center;
 }
 
-/* Container SVG compatibile sia con vulovix/body-muscles sia con fallback */
-.body-svg-canvas {
+/* Wrapper bloccato sul rapporto 2:3 delle due tavole anatomiche */
+.body-figure-frame {
+    position: relative;
     width: 100%;
-    max-height: 455px;
-    height: auto;
-    display: block;
-    overflow: visible;
+    max-width: 310px;
+    aspect-ratio: 2 / 3;
     user-select: none;
-    filter: drop-shadow(0 24px 36px rgba(0, 0, 0, 0.55));
 }
 
-/* Silhouette neutra grafite scura */
-.body-svg-canvas .body-silhouette {
-    fill: #1b202b;
-    stroke: rgba(255, 255, 255, 0.08);
-    stroke-width: 1.2;
+/* Lo sfondo #000000 delle immagini sparisce con mix-blend-mode: lighten */
+.body-render-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    mix-blend-mode: lighten;
+    pointer-events: none;
+    filter: contrast(1.06) brightness(0.96);
+    opacity: 0.96;
 }
 
-/* Singoli fasci muscolari in stato neutro */
-.body-svg-canvas [data-muscle],
-.body-svg-canvas .muscle-region {
-    fill: #262d3b;
-    stroke: rgba(255, 255, 255, 0.10);
-    stroke-width: 0.9;
+/* Layer SVG trasparente sovrapposto 1:1 al render */
+.body-overlay-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    z-index: 2;
+}
+
+/* Regioni muscolari invisibili a riposo */
+.body-overlay-svg [data-muscle] {
+    fill: rgba(255, 59, 74, 0);
+    stroke: transparent;
+    stroke-width: 1.5;
     cursor: pointer;
-    transition: fill 0.16s ease, stroke 0.16s ease, filter 0.18s ease, opacity 0.16s ease;
+    outline: none;
+    transition: fill 0.16s ease, stroke 0.16s ease, filter 0.18s ease;
 }
 
-/* Stato illuminato: SOLO il gruppo muscolare in hover o selezionato diventa rosso cremisi */
-.body-svg-canvas [data-muscle].is-active-muscle,
-.body-svg-canvas .muscle-region.is-active-muscle {
-    fill: var(--crimson-bright);
-    stroke: #ff8a95;
-    stroke-width: 1.25;
-    filter: drop-shadow(0 0 12px var(--crimson-glow)) drop-shadow(0 0 4px rgba(255, 71, 87, 0.85));
+/* Modalità debug (?debug-muscles=1) per calibrare al millimetro se serve */
+.body-overlay-svg.is-debug [data-muscle] {
+    fill: rgba(226, 184, 59, 0.16);
+    stroke: rgba(226, 184, 59, 0.75);
 }
 
-/* Pillola flottante singola accanto al muscolo illuminato */
+/* SOLO il muscolo selezionato / in hover si illumina di rosso sopra le fibre */
+.body-overlay-svg [data-muscle].is-active-muscle {
+    fill: rgba(255, 42, 62, 0.56);
+    stroke: rgba(255, 130, 142, 0.65);
+    mix-blend-mode: screen;
+    filter: url(#muscleRedGlow);
+}
+
+/* Pillola flottante singola accanto al muscolo attivo */
 .muscle-float-pill {
     position: absolute;
-    left: 6px;
-    top: 26%;
+    left: -18px;
+    top: 24%;
     z-index: 12;
     display: inline-flex;
     align-items: center;
@@ -72,19 +90,20 @@
     padding: 8px 14px;
     border-radius: var(--radius-pill);
     border: 1px solid var(--crimson-border);
-    background: linear-gradient(135deg, rgba(225, 59, 74, 0.24) 0%, rgba(20, 24, 33, 0.82) 100%);
+    background: linear-gradient(135deg, rgba(225, 59, 74, 0.26) 0%, rgba(16, 20, 29, 0.86) 100%);
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
-    box-shadow: 0 0 24px rgba(255, 59, 74, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    box-shadow: 0 0 26px rgba(255, 59, 74, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.18);
     color: var(--text);
     font-size: 12.5px;
     font-weight: 700;
     cursor: pointer;
-    transition: transform 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease;
+    white-space: nowrap;
+    transition: transform 0.16s ease, box-shadow 0.16s ease;
 }
 .muscle-float-pill:hover {
     transform: translateY(-1px);
-    box-shadow: 0 0 30px rgba(255, 59, 74, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+    box-shadow: 0 0 32px rgba(255, 59, 74, 0.46), inset 0 1px 0 rgba(255, 255, 255, 0.24);
 }
 .muscle-float-pill .pill-dot {
     width: 8px;
@@ -100,7 +119,7 @@
 
 .body-hint-caption {
     position: absolute;
-    bottom: 6px;
+    bottom: -14px;
     left: 50%;
     transform: translateX(-50%);
     font-size: 11px;
@@ -110,7 +129,7 @@
     pointer-events: none;
 }
 
-/* Switch Fronte / Retro sul bordo destro del canvas aperto */
+/* Switch Fronte / Retro sul bordo destro */
 .body-side-controls {
     position: absolute;
     right: 8px;
@@ -202,12 +221,8 @@
     gap: 10px;
     transition: border-color 0.16s ease, transform 0.14s ease;
 }
-.exercise-card:hover {
-    border-color: var(--glass-border-strong);
-}
-.exercise-card.is-custom {
-    border-color: var(--amber-border);
-}
+.exercise-card:hover { border-color: var(--glass-border-strong); }
+.exercise-card.is-custom { border-color: var(--amber-border); }
 
 .exercise-card-top {
     display: flex;
@@ -215,7 +230,6 @@
     justify-content: space-between;
     gap: 8px;
 }
-
 .exercise-name {
     margin: 0;
     font-size: 14.5px;
@@ -223,13 +237,11 @@
     color: var(--text);
     line-height: 1.3;
 }
-
 .exercise-badges {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
 }
-
 .ex-author-badge {
     display: inline-flex;
     align-items: center;
@@ -242,14 +254,12 @@
     font-size: 11px;
     font-weight: 700;
 }
-
 .exercise-desc {
     margin: 0;
     font-size: 12.5px;
     color: var(--text-muted);
     line-height: 1.5;
 }
-
 .exercise-cues {
     padding: 8px 10px;
     border-radius: 10px;
@@ -258,7 +268,6 @@
     font-size: 11.5px;
     color: #d0d5dd;
 }
-
 .exercise-card-actions {
     margin-top: auto;
     padding-top: 8px;
@@ -289,11 +298,8 @@
     color: var(--text-muted);
     cursor: pointer;
 }
-.sec-muscle-chip input {
-    accent-color: var(--crimson);
-}
+.sec-muscle-chip input { accent-color: var(--crimson); }
 
-/* Picker libreria dentro Editor Scheda */
 .picker-toolbar {
     display: grid;
     grid-template-columns: 180px 1fr;
@@ -320,8 +326,8 @@
 
 @media (max-width: 780px) {
     .body-stage {
-        min-height: 340px;
-        padding: 46px 8px 28px;
+        min-height: 360px;
+        padding: 46px 8px 30px;
     }
     .body-side-controls {
         right: 8px;
@@ -333,9 +339,7 @@
         left: 8px;
         top: 6px;
     }
-    .filter-toolbar {
-        grid-template-columns: 1fr;
-    }
+    .filter-toolbar,
     .picker-toolbar {
         grid-template-columns: 1fr;
     }
