@@ -1,10 +1,12 @@
-// Service Worker v1 — Avanguard PT Admin PWA
-const CACHE_NAME = 'avanguard-admin-v1';
+// Service Worker v2 — Avanguard PT Admin PWA (resiliente su preview + cache body assets)
+const CACHE_NAME = 'avanguard-admin-v2';
 
 const CORE_ASSETS = [
     './',
     './index.html',
     './manifest.json',
+    './assets/body-front.jpg',
+    './assets/body-back.jpg',
     './data/exercises-base.json',
     './css/tokens.css',
     './css/layout.css',
@@ -26,7 +28,15 @@ const CORE_ASSETS = [
 
 self.addEventListener('install', (event) => {
     event.waitUntil(
-        caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS))
+        caches.open(CACHE_NAME).then((cache) =>
+            Promise.allSettled(
+                CORE_ASSETS.map((url) =>
+                    fetch(url, { credentials: 'same-origin' })
+                        .then((res) => (res.ok ? cache.put(url, res) : null))
+                        .catch(() => null)
+                )
+            )
+        )
     );
     self.skipWaiting();
 });
