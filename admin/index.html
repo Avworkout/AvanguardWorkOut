@@ -321,53 +321,43 @@
                 </div>
             </section>
 
-            <!-- ========== VIEW 4: EDITOR NUOVA SCHEDA (50/50 SPLIT) ========== -->
+            <!-- ========================================================
+                    VIEW 4: PLAN EDITOR 65/35 (VISUALE + TESTO AI | ANTEPRIMA)
+            ======================================================== -->
             <section id="view-plan-editor" class="view-section hidden">
-                <div class="section-header-bar">
-                    <div class="header-left-group">
+                <div class="page-head">
+                    <div class="page-head-left">
                         <button type="button" class="btn btn-ghost btn-sm" id="plan-editor-back-btn">← Archivio</button>
                         <div>
                             <h1 class="page-title" id="plan-editor-heading">Nuova scheda</h1>
-                            <p class="page-sub" id="plan-editor-client-sub">Cliente selezionato</p>
+                            <p class="page-sub" id="plan-editor-client-sub">Cliente: —</p>
                         </div>
                     </div>
-                    <div class="header-actions-group">
-                        <button type="button" id="plan-ai-import-btn" class="btn btn-ghost">Importa PDF / Foto AI</button>
-                        <button type="button" id="plan-download-pdf-btn" class="btn btn-ghost">Scarica PDF</button>
-                        <button type="button" id="plan-save-btn" class="btn btn-amber">Salva scheda</button>
+                    <div class="page-head-actions">
+                        <button type="button" class="btn btn-ghost btn-sm" id="plan-ai-import-btn">✦ Importa PDF / Foto</button>
+                        <button type="button" class="btn btn-ghost btn-sm" id="plan-download-pdf-btn">Scarica PDF</button>
+                        <button type="button" class="btn btn-amber btn-sm" id="plan-save-btn">Salva scheda</button>
                     </div>
                 </div>
 
-                <!-- Switch mobile Anteprima / Editor -->
-                <div class="editor-mobile-tabs">
-                    <button type="button" class="editor-mob-tab active" data-editor-pane="editor">Editor</button>
-                    <button type="button" class="editor-mob-tab" data-editor-pane="preview">Anteprima Live</button>
+                <!-- Switch mobile Editor / Anteprima -->
+                <div class="editor-mobile-switch">
+                    <button type="button" class="seg-btn active" data-editor-pane="editor">Editor</button>
+                    <button type="button" class="seg-btn" data-editor-pane="preview">Anteprima</button>
                 </div>
 
-                <div class="plan-editor-split">
-                    <!-- Sinistra: Anteprima live App / PDF -->
-                    <div class="glass-panel editor-preview-col" id="editor-pane-preview">
-                        <div class="preview-header">
-                            <span class="card-title">Anteprima</span>
-                            <div class="segmented-control">
-                                <button type="button" class="seg-btn active" data-preview-mode="app">App</button>
-                                <button type="button" class="seg-btn" data-preview-mode="pdf">PDF</button>
-                            </div>
-                        </div>
-                        <div id="plan-live-preview" class="plan-live-preview"></div>
-                    </div>
-
-                    <!-- Destra: Pannello riservato PT + Editor giorni/esercizi -->
-                    <div class="editor-form-col" id="editor-pane-editor">
-                        <!-- Pannello riservato PT -->
-                        <div class="glass-panel pt-meta-panel">
-                            <div class="pt-meta-grid">
-                                <div>
-                                    <label class="field-label" for="plan-title-input">Titolo scheda</label>
-                                    <input id="plan-title-input" type="text" class="input-field" placeholder="es. Scheda 2 - Forza & Ipertrofia">
+                <div class="plan-editor-grid-65">
+                    <!-- COLONNA SINISTRA 65%: Meta Card + Builder Visuale/Testo -->
+                    <div id="editor-pane-editor" class="editor-col-left">
+                        <!-- Blocchetto 1: Meta Scheda (Nome, Durata, Canale, Date) -->
+                        <div class="glass-panel editor-meta-card">
+                            <div class="form-grid-3">
+                                <div class="col-span-2">
+                                    <label class="field-label" for="plan-title-input">Nome scheda</label>
+                                    <input type="text" id="plan-title-input" class="input-field" placeholder="es. Mesociclo Ipertrofia 1">
                                 </div>
                                 <div>
-                                    <label class="field-label" for="plan-weeks-select">Durata ciclo</label>
+                                    <label class="field-label" for="plan-weeks-select">Durata</label>
                                     <select id="plan-weeks-select" class="input-field">
                                         <option value="6">6 settimane</option>
                                         <option value="7">7 settimane</option>
@@ -377,49 +367,104 @@
                                 </div>
                             </div>
 
-                            <div class="pt-secret-row">
+                            <div class="form-grid-3" style="margin-top:10px;">
                                 <div>
-                                    <label class="field-label">Canale (solo PT)</label>
+                                    <label class="field-label">Canale</label>
                                     <div class="segmented-control" id="plan-channel-control">
                                         <button type="button" class="seg-btn active" data-plan-channel="privato">Privato</button>
                                         <button type="button" class="seg-btn" data-plan-channel="studio">Studio</button>
                                         <button type="button" class="seg-btn" data-plan-channel="online">Online</button>
                                     </div>
                                 </div>
-
                                 <div id="plan-price-wrap">
-                                    <label class="field-label" for="plan-price-input">Compenso (€)</label>
-                                    <input id="plan-price-input" type="number" step="0.5" min="0" class="input-field tabular-nums" placeholder="es. 70">
+                                    <label class="field-label" for="plan-price-input">Prezzo (€)</label>
+                                    <input type="number" id="plan-price-input" class="input-field" min="0" step="0.01" placeholder="es. 60">
                                 </div>
-
-                                <div id="plan-paid-wrap" class="checkbox-align">
-                                    <label class="check-label">
-                                        <input id="plan-paid-checkbox" type="checkbox">
-                                        <span>Saldata</span>
+                                <div id="plan-paid-wrap" style="display:flex;align-items:flex-end;">
+                                    <label class="checkbox-card" style="width:100%;">
+                                        <input type="checkbox" id="plan-paid-checkbox">
+                                        <span>Scheda saldata</span>
                                     </label>
                                 </div>
                             </div>
 
-                            <div class="pt-meta-grid">
+                            <div class="form-grid-2" style="margin-top:10px;">
                                 <div>
                                     <label class="field-label" for="plan-start-date">Data inizio</label>
-                                    <input id="plan-start-date" type="date" class="input-field">
+                                    <input type="date" id="plan-start-date" class="input-field">
                                 </div>
                                 <div>
-                                    <label class="field-label" for="plan-recontact-date">Data ricontatto (auto -7 gg)</label>
-                                    <input id="plan-recontact-date" type="date" class="input-field">
+                                    <label class="field-label" for="plan-recontact-date">Ricontatto (auto -1 sett.)</label>
+                                    <input type="date" id="plan-recontact-date" class="input-field">
                                 </div>
                             </div>
                         </div>
 
-                        <!-- Editor Giorni ed Esercizi -->
-                        <div class="glass-panel plan-days-panel">
-                            <div class="days-toolbar">
-                                <div id="plan-editor-days-tabs" class="days-tabs-row"></div>
-                                <button type="button" id="plan-add-day-btn" class="btn btn-ghost btn-sm">+ Giorno</button>
+                        <!-- Blocchetto 2: Costruttore Visuale / Testo AI -->
+                        <div class="glass-panel editor-builder-card">
+                            <div class="builder-topbar">
+                                <div class="segmented-control builder-mode-switch" role="tablist" aria-label="Modalità modifica scheda">
+                                    <button type="button" class="seg-btn active" data-editor-mode="visual" role="tab">Visuale</button>
+                                    <button type="button" class="seg-btn" data-editor-mode="text" role="tab">Testo</button>
+                                </div>
+
+                                <!-- Azioni contestuali VISUALE -->
+                                <div id="visual-mode-actions" class="builder-topbar-actions">
+                                    <button type="button" class="btn btn-ghost btn-sm" id="plan-dup-day-btn" title="Duplica giorno corrente">Duplica giorno</button>
+                                    <button type="button" class="btn btn-amber btn-sm" id="plan-add-day-btn">+ Giorno</button>
+                                </div>
+
+                                <!-- Azioni contestuali TESTO (Mic + Applica veloce + Gemini AI) -->
+                                <div id="text-mode-actions" class="builder-topbar-actions hidden">
+                                    <button type="button" class="btn btn-ghost btn-sm builder-mic-btn" id="plan-voice-btn" title="Detta la scheda a voce">
+                                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+                                    </button>
+                                    <button type="button" class="btn btn-ghost btn-sm" id="plan-text-local-btn" title="Applica subito sintassi strutturata senza AI">Applica</button>
+                                    <button type="button" class="btn btn-gemini btn-sm" id="plan-text-ai-btn" title="Trasforma testo discorsivo in scheda con Gemini AI">
+                                        <svg class="gemini-sparkle-icon" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M12 2C12.4 7.2 16.8 11.6 22 12C16.8 12.4 12.4 16.8 12 22C11.6 16.8 7.2 12.4 2 12C7.2 11.6 11.6 7.2 12 2Z"/></svg>
+                                        <span>Trasforma</span>
+                                    </button>
+                                </div>
                             </div>
 
-                            <div id="plan-active-day-editor"></div>
+                            <!-- PANE VISUALE -->
+                            <div id="editor-mode-visual" class="builder-pane">
+                                <div class="days-tabs-bar" id="plan-editor-days-tabs"></div>
+                                <div id="plan-active-day-editor"></div>
+                            </div>
+
+                            <!-- PANE TESTO (Discorsivo o Strutturato + Gemini AI) -->
+                            <div id="editor-mode-text" class="builder-pane hidden">
+                                <div class="text-helper-bar">
+                                    <span class="text-helper-hint">Scrivi in modo libero (es. <code>panca piana 2x8 poi 2x10 con squeeze</code>) e clicca <strong>✦ Trasforma</strong>, oppure usa la sintassi strutturata.</span>
+                                    <div class="text-snippets-row">
+                                        <button type="button" class="snippet-chip" data-text-snippet="day">+ Giorno</button>
+                                        <button type="button" class="snippet-chip" data-text-snippet="multiblock">+ 2x8 + 2x10</button>
+                                        <button type="button" class="snippet-chip" data-text-snippet="prog">+ S1-S6</button>
+                                    </div>
+                                </div>
+
+                                <textarea id="plan-text-editor" class="plan-text-area mono" spellcheck="false" placeholder="Giorno 1 - Petto e Bicipiti&#10;Panca piana 2x8 poi 2x10 poi 2x2 ma con squeeze, recupero 2'30&quot;&#10;Spinte manubri 30° 3x10 rec 2'&#10;Curl bilanciere EZ 3x12&#10;&#10;Giorno 2 - Gambe&#10;Squat - S1-2: 4x6 (3') | S3-4: 2x4 (3') + 2x6 (2')"></textarea>
+
+                                <div id="plan-text-ai-status" class="text-ai-status hidden"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- COLONNA DESTRA 35% STICKY: Anteprima Live App / PDF -->
+                    <div id="editor-pane-preview" class="editor-col-right is-mobile-hidden">
+                        <div class="glass-panel preview-sticky-panel">
+                            <div class="preview-panel-head">
+                                <div>
+                                    <span class="card-title" style="display:block;">Anteprima Live</span>
+                                    <span id="preview-volume-badge" class="preview-volume-badge">0 giorni · 0 esercizi</span>
+                                </div>
+                                <div class="segmented-control">
+                                    <button type="button" class="seg-btn active" data-preview-mode="app">App</button>
+                                    <button type="button" class="seg-btn" data-preview-mode="pdf">PDF</button>
+                                </div>
+                            </div>
+                            <div id="plan-live-preview" class="plan-live-preview-host"></div>
                         </div>
                     </div>
                 </div>
@@ -699,6 +744,80 @@
                 <div class="modal-actions">
                     <button type="button" class="btn btn-ghost" data-close-modal="shift-rotation-modal">Annulla</button>
                     <button type="submit" class="btn btn-amber">Applica rotazione</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODALE DETTAGLIO & PROGRESSIONE ESERCIZIO (PARITÀ APP ATLETA) -->
+    <div id="exercise-detail-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ex-det-title">
+        <div class="modal-card ex-detail-modal-card">
+            <div class="modal-head">
+                <h2 class="modal-title" id="ex-det-title">Modifica Esercizio</h2>
+                <button type="button" class="icon-btn" data-close-modal="exercise-detail-modal" aria-label="Chiudi">×</button>
+            </div>
+
+            <form id="ex-detail-form" class="ex-detail-form">
+                <div>
+                    <label class="field-label" for="ex-det-name">Nome</label>
+                    <input type="text" id="ex-det-name" class="input-field" required placeholder="es. Panca Piana Bilanciere">
+                </div>
+
+                <div>
+                    <label class="field-label" for="ex-det-note">Annotazione tecnica / TUT (svuota per rimuoverla)</label>
+                    <input type="text" id="ex-det-note" class="input-field" placeholder="es. 2&quot; ecc. · fermo 1&quot; al petto · squeeze sul 2x2">
+                </div>
+
+                <div>
+                    <label class="field-label" id="ex-det-target-label" for="ex-det-target">Target (Settimana 1)</label>
+                    <input type="text" id="ex-det-target" class="input-field mono" placeholder="es. 3x10 oppure 2x8 + 2x10">
+                </div>
+
+                <div>
+                    <label class="field-label">Recuperi per blocco (opzionale)</label>
+                    <div id="ex-det-rests-wrap" class="ex-det-rests-wrap"></div>
+                </div>
+
+                <div>
+                    <label class="field-label">Applica modifica target e recuperi a</label>
+                    <div class="ex-det-scope-grid">
+                        <button type="button" class="ex-scope-btn" data-ex-det-scope="single" id="ex-det-scope-s1">Solo S1</button>
+                        <button type="button" class="ex-scope-btn" data-ex-det-scope="from" id="ex-det-scope-from">Da S1 in poi</button>
+                        <button type="button" class="ex-scope-btn active" data-ex-det-scope="all" id="ex-det-scope-all">Tutte (S1–S6)</button>
+                    </div>
+                </div>
+
+                <!-- Fisarmonica Progressione per settimana S1..S9 + S0 -->
+                <div class="ex-prog-accordion">
+                    <button type="button" class="ex-prog-acc-head" id="ex-det-prog-toggle">
+                        <span class="ex-prog-acc-title">
+                            <span style="color:var(--crimson-bright);">↗</span>
+                            <span id="ex-det-prog-heading">Progressione per settimana (S1–S6)</span>
+                        </span>
+                        <span style="display:flex;align-items:center;gap:8px;">
+                            <span class="ex-prog-badge" id="ex-det-prog-badge">UNIFORME</span>
+                            <span class="ex-prog-chevron" id="ex-det-prog-chevron">⌄</span>
+                        </span>
+                    </button>
+
+                    <div id="ex-det-prog-body" class="ex-prog-acc-body hidden">
+                        <p class="ex-prog-acc-desc">
+                            Modifica ogni settimana singolarmente (target e recuperi per blocco). Con questa sezione aperta vengono salvati direttamente i valori S1–S9 qui sotto.
+                        </p>
+
+                        <label class="checkbox-card" style="margin-bottom:10px;padding:7px 10px;">
+                            <input type="checkbox" id="ex-det-w0-toggle">
+                            <span style="font-size:12px;">Includi Settimana 0 (Test / Avvio)</span>
+                        </label>
+                        <div id="ex-det-w0-box" class="hidden" style="margin-bottom:10px;"></div>
+
+                        <div id="ex-det-weeks-list" class="ex-det-weeks-list"></div>
+                    </div>
+                </div>
+
+                <div class="modal-foot">
+                    <button type="button" class="btn btn-ghost btn-sm" data-close-modal="exercise-detail-modal">Annulla</button>
+                    <button type="submit" class="btn btn-amber btn-sm" id="ex-det-save-btn">Applica modifiche</button>
                 </div>
             </form>
         </div>

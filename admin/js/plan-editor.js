@@ -1,5 +1,6 @@
 /* ====================================================================
-   AVANGUARD PT v3.1 — EDITOR NUOVA SCHEDA 50/50 + ANTEPRIMA APP/PDF
+   AVANGUARD PT v3.1 — PLAN EDITOR 65/35 (VISUALE + TESTO AI | PREVIEW)
+   Multi-blocco con carichi separati, progressioni S0-S9, Gemini & Voice
    ==================================================================== */
 
 import { api } from './api.js';
@@ -17,11 +18,88 @@ import {
 } from './state.js';
 import { exportPlanToPdf } from './plan-pdf.js';
 
+let _detailDraft = null;
+let _speechRec = null;
+let _isListening = false;
+
+/* ---------- HELPER DATE & BLOCCHI ---------- */
 function addDaysIso(isoDate, deltaDays) {
     if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return '';
     const [y, m, d] = isoDate.split('-').map(Number);
     const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
     return dt.toISOString().slice(0, 10);
+}
+
+function normalizeRestLabel(str) {
+    return String(str || '')
+        .trim()
+        .replace(/[’‘]/g, "'")
+        .replace(/[“”]/g, '"')
+        .replace(/\s+/g, '');
+}
+
+export function parseTargetBlocks(targetText) {
+    if (!targetText) return ['3x10'];
+    const rawParts = String(targetText).split('+').map(p => p.trim()).filter(Boolean);
+    if (rawParts.length === 0) return [String(targetText)];
+
+    const hasNxR = (s) => /\d\s*[x×]\s*(?:\d|max|amrap)/i.test(s);
+    const blocks = [];
+    let current = '';
+    for (const part of rawParts) {
+        if (current === '') {
+            current = part;
+        } else if (hasNxR(current) && hasNxR(part)) {
+            blocks.push(current);
+            current = part;
+        } else {
+            current = current + ' + ' + part;
+        }
+    }
+    if (current !== '') blocks.push(current);
+    return blocks.length > 0 ? blocks : [String(targetText)];
+}
+
+function estimateSetsFromTarget(targetStr) {
+    const blocks = parseTargetBlocks(targetStr);
+    let total = 0;
+    for (const b of blocks) {
+        const m = b.match(/(\d+)\s*[x×]/i);
+        total += m ? Math.min(20, Number(m[1])) : 1;
+    }
+    return total;
+}
+
+function getExerciseTargetForWeek(ex, weekNum) {
+    if (weekNum === 0 && ex.week0Target) return ex.week0Target;
+    const idx = Math.max(0, (weekNum || 1) - 1);
+    if (Array.isArray(ex.progression) && ex.progression[idx]) return ex.progression[idx];
+    if (Array.isArray(ex.progression) && ex.progression[0]) return ex.progression[0];
+    return ex.target || '3x10';
+}
+
+function getExerciseRestsForWeek(ex, weekNum) {
+    const key = String(weekNum ?? 1);
+    if (ex.restsByWeek && Array.isArray(ex.restsByWeek[key])) {
+        return ex.restsByWeek[key];
+    }
+    if (Array.isArray(ex.rests)) return ex.rests;
+    return [];
+}
+
+function computeHasWeeklyProg(ex, totalWeeks) {
+    if (ex.week0Target) return true;
+    const baseT = getExerciseTargetForWeek(ex, 1);
+    const baseR = JSON.stringify(getExerciseRestsForWeek(ex, 1));
+    for (let w = 2; w <= totalWeeks; w++) {
+        if (getExerciseTargetForWeek(ex, w) !== baseT) return true;
+        if (JSON.stringify(getExerciseRestsForWeek(ex, w)) !== baseR) return true;
+    }
+    return false;
+}
+
+function planHasWeek0(days) {
+    return (days || []).some(d => (d.exercises || []).some(ex => !!ex.week0Target));
 }
 
 function makeDefaultDay(index) {
@@ -35,26 +113,308 @@ function makeDefaultDay(index) {
 }
 
 function makeExercisePayload(name, target = '3x10', rest = "2'", coachNote = '', totalWeeks = 6) {
-    const restsArr = rest ? [rest] : [];
+    const blocks = parseTargetBlocks(target || '3x10');
+    const restParts = rest
+        ? String(rest).split(/[+/]/).map(normalizeRestLabel).filter(Boolean)
+        : [];
+    const alignedRests = restParts.length > 0
+        ? blocks.map((_, i) => restParts[i] ?? restParts[restParts.length - 1] ?? '')
+        : [];
+
     const obj = {
         id: `e_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
         name: name || 'Nuovo esercizio',
+        target: target || '3x10',
         progression: Array(totalWeeks).fill(target || '3x10'),
+        rests: alignedRests,
+        restsByWeek: null,
+        week0Target: null,
+        hasWeeklyProg: false,
     };
-    if (restsArr.length > 0) obj.rests = restsArr;
     if (coachNote) obj.coachNote = coachNote;
     return obj;
 }
 
+function detectDayIcon(name) {
+    const s = String(name || '').toLowerCase();
+    if (/petto|chest|panca/.test(s)) return 'chest';
+    if (/gamb|leg|squat|glute|lower/.test(s)) return 'legs';
+    if (/dors|schien|back|trazion/.test(s)) return 'back';
+    if (/spall|deltoid|shoulder/.test(s)) return 'shoulders';
+    if (/bracc|bicip|tricip|arm/.test(s)) return 'arms';
+    if (/push|spint/.test(s)) return 'push';
+    if (/pull|tirat/.test(s)) return 'pull';
+    if (/addom|core|abs/.test(s)) return 'core';
+    if (/cardio|corsa|hiit/.test(s)) return 'cardio';
+    if (/full|total|upper/.test(s)) return 'fullbody';
+    return 'dumbbell';
+}
+
+/* ---------- SERIALIZZATORE VISUALE -> TESTO ---------- */
+function formatBlocksWithRests(targetStr, restsArr) {
+    const blocks = parseTargetBlocks(targetStr || '3x10');
+    const rests = Array.isArray(restsArr) ? restsArr : [];
+    return blocks.map((b, i) => {
+        const r = normalizeRestLabel(rests[i] || '');
+        return r ? `${b} (${r})` : b;
+    }).join(' + ');
+}
+
+function serializeDaysToText(days, totalWeeks) {
+    if (!Array.isArray(days) || days.length === 0) return '';
+    return days.map((d, dIdx) => {
+        const lines = [d.name || `Giorno ${dIdx + 1}`];
+        for (const ex of d.exercises || []) {
+            if (!String(ex.name || '').trim()) continue;
+            const isVar = computeHasWeeklyProg(ex, totalWeeks);
+            let spec = '';
+            if (!isVar) {
+                spec = formatBlocksWithRests(
+                    getExerciseTargetForWeek(ex, 1),
+                    getExerciseRestsForWeek(ex, 1)
+                );
+            } else {
+                const segs = [];
+                if (ex.week0Target) {
+                    segs.push(`S0: ${formatBlocksWithRests(ex.week0Target, getExerciseRestsForWeek(ex, 0))}`);
+                }
+                let startW = 1;
+                while (startW <= totalWeeks) {
+                    const sig = formatBlocksWithRests(
+                        getExerciseTargetForWeek(ex, startW),
+                        getExerciseRestsForWeek(ex, startW)
+                    );
+                    let endW = startW;
+                    while (
+                        endW + 1 <= totalWeeks &&
+                        formatBlocksWithRests(
+                            getExerciseTargetForWeek(ex, endW + 1),
+                            getExerciseRestsForWeek(ex, endW + 1)
+                        ) === sig
+                    ) {
+                        endW += 1;
+                    }
+                    const label = startW === endW ? `S${startW}` : `S${startW}-${endW}`;
+                    segs.push(`${label}: ${sig}`);
+                    startW = endW + 1;
+                }
+                spec = segs.join(' | ');
+            }
+            const noteStr = ex.coachNote ? ` [${ex.coachNote}]` : '';
+            lines.push(`${ex.name} - ${spec}${noteStr}`);
+        }
+        return lines.join('\n');
+    }).join('\n\n');
+}
+
+/* ---------- PARSER LOCALE ISTANTANEO PER SINTASSI STRUTTURATA ---------- */
+function parseBlockSpecLocal(specStr) {
+    const blocks = parseTargetBlocks(specStr);
+    const cleanBlocks = [];
+    const rests = [];
+    const parenRe = /[\(\[]\s*(?:rec\.?\s*|recupero\s*|rest\s*)?(\d+(?:[\.,]\d+)?\s*(?:'|’|m(?:in)?|s(?:ec)?|")(?:\s*\d+\s*(?:"|s(?:ec)?)?|\d{2})?|\d+:\d{2})\s*[\)\]]/i;
+
+    for (const raw of blocks) {
+        let b = raw.trim();
+        let r = '';
+        const m = b.match(parenRe);
+        if (m) {
+            r = normalizeRestLabel(m[1]);
+            b = b.replace(m[0], '').trim();
+        }
+        cleanBlocks.push((b || raw.trim()).replace(/×/g, 'x'));
+        rests.push(r);
+    }
+    return {
+        target: cleanBlocks.join(' + '),
+        rests: rests.some(Boolean) ? rests : [],
+    };
+}
+
+function parseStructuredTextLocal(rawText, totalWeeks) {
+    const lines = String(rawText || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    if (lines.length === 0) return [];
+
+    const days = [];
+    let currentDay = null;
+
+    const ensureDay = (name) => {
+        currentDay = {
+            id: `d_txt_${Date.now()}_${days.length}`,
+            name: name || `Giorno ${days.length + 1}`,
+            icon: detectDayIcon(name),
+            isOpen: days.length === 0,
+            exercises: [],
+        };
+        days.push(currentDay);
+    };
+
+    const isHeaderLine = (line) => {
+        if (/^(?:giorno|day|seduta|scheda|allenamento|workout|push|pull|legs|upper|lower|full\s*body)\b/i.test(line)) {
+            return !/\d\s*[x×]\s*\d/i.test(line);
+        }
+        return line.endsWith(':') && !/\d\s*[x×]\s*\d/i.test(line);
+    };
+
+    for (const rawLine of lines) {
+        if (isHeaderLine(rawLine)) {
+            ensureDay(rawLine.replace(/:$/, '').trim());
+            continue;
+        }
+        if (!currentDay) ensureDay('Giorno 1');
+
+        let line = rawLine;
+        let coachNote = '';
+        const noteMatch = line.match(/\[([^\]]+)\]\s*$/);
+        if (noteMatch) {
+            coachNote = noteMatch[1].trim();
+            line = line.replace(noteMatch[0], '').trim();
+        }
+
+        let name = line;
+        let specPart = '';
+        const dashIdx = line.search(/\s+[-–—:]\s+/);
+        if (dashIdx > 0) {
+            name = line.slice(0, dashIdx).trim();
+            specPart = line.slice(dashIdx).replace(/^\s*[-–—:]\s*/, '').trim();
+        } else {
+            const firstSetIdx = line.search(/\b(?:S\d|\d+\s*[x×]\s*(?:\d|max|amrap))/i);
+            if (firstSetIdx > 0) {
+                name = line.slice(0, firstSetIdx).replace(/[-–—:]\s*$/, '').trim();
+                specPart = line.slice(firstSetIdx).trim();
+            }
+        }
+
+        if (!name) continue;
+        if (!specPart) specPart = '3x10';
+
+        const targets = Array(totalWeeks).fill(null);
+        const restsPerWeek = Array(totalWeeks).fill(null);
+        let week0Target = null;
+        let week0Rests = null;
+
+        if (/S\d+/i.test(specPart)) {
+            const chunks = specPart.split('|').map(s => s.trim()).filter(Boolean);
+            for (const ch of chunks) {
+                const wm = ch.match(/^S(\d+)(?:\s*[-–]\s*S?(\d+))?\s*:\s*(.+)$/i);
+                if (!wm) continue;
+                const wStart = Number(wm[1]);
+                const wEnd = wm[2] ? Number(wm[2]) : wStart;
+                const parsed = parseBlockSpecLocal(wm[3]);
+                for (let w = wStart; w <= wEnd; w++) {
+                    if (w === 0) {
+                        week0Target = parsed.target;
+                        if (parsed.rests.length) week0Rests = parsed.rests;
+                    } else if (w >= 1 && w <= totalWeeks) {
+                        targets[w - 1] = parsed.target;
+                        restsPerWeek[w - 1] = parsed.rests;
+                    }
+                }
+            }
+        } else {
+            const parsed = parseBlockSpecLocal(specPart);
+            targets.fill(parsed.target);
+            restsPerWeek.fill(parsed.rests);
+        }
+
+        const firstIdx = targets.findIndex(t => t !== null);
+        let lastT = firstIdx >= 0 ? targets[firstIdx] : (week0Target || '3x10');
+        let lastR = firstIdx >= 0 ? (restsPerWeek[firstIdx] || []) : (week0Rests || []);
+
+        for (let i = 0; i < totalWeeks; i++) {
+            if (targets[i] === null) {
+                targets[i] = lastT;
+                restsPerWeek[i] = [...lastR];
+            } else {
+                lastT = targets[i];
+                lastR = [...(restsPerWeek[i] || [])];
+            }
+        }
+
+        const firstRSig = JSON.stringify(restsPerWeek[0]);
+        const uniformRests = restsPerWeek.every(r => JSON.stringify(r) === firstRSig) && !week0Rests;
+        let rests = [];
+        let restsByWeek = null;
+        if (uniformRests) {
+            rests = restsPerWeek[0];
+        } else {
+            restsByWeek = {};
+            if (week0Rests?.length) restsByWeek['0'] = week0Rests;
+            for (let i = 0; i < totalWeeks; i++) {
+                if (restsPerWeek[i]?.length) restsByWeek[String(i + 1)] = restsPerWeek[i];
+            }
+            rests = restsPerWeek[0] || [];
+        }
+
+        const exObj = {
+            id: `e_txt_${Date.now()}_${days.length}_${currentDay.exercises.length}`,
+            name,
+            target: targets[0],
+            progression: targets,
+            rests,
+            restsByWeek,
+            week0Target,
+            hasWeeklyProg: false,
+        };
+        if (coachNote) exObj.coachNote = coachNote;
+        exObj.hasWeeklyProg = computeHasWeeklyProg(exObj, totalWeeks);
+        currentDay.exercises.push(exObj);
+    }
+
+    return days.filter(d => d.exercises.length > 0);
+}
+
+/* ---------- SWITCH MODALITÀ VISUALE / TESTO ---------- */
+function setEditorMode(mode, { syncTextFromVisual = true } = {}) {
+    const ed = adminState.editor;
+    const nextMode = mode === 'text' ? 'text' : 'visual';
+    ed.editorMode = nextMode;
+
+    document.querySelectorAll('[data-editor-mode]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.editorMode === nextMode);
+    });
+    document.getElementById('editor-mode-visual')?.classList.toggle('hidden', nextMode !== 'visual');
+    document.getElementById('editor-mode-text')?.classList.toggle('hidden', nextMode !== 'text');
+    document.getElementById('visual-mode-actions')?.classList.toggle('hidden', nextMode !== 'visual');
+    document.getElementById('text-mode-actions')?.classList.toggle('hidden', nextMode !== 'text');
+
+    if (nextMode === 'text' && syncTextFromVisual) {
+        const ta = document.getElementById('plan-text-editor');
+        if (ta) {
+            const hasRealExercises = (ed.days || []).some(d => (d.exercises || []).length > 0);
+            if (hasRealExercises) {
+                ta.value = serializeDaysToText(ed.days, ed.total_weeks);
+            }
+            setTimeout(() => ta.focus(), 40);
+        }
+    }
+}
+
+function setTextAiStatus(msg, isErr = false) {
+    const el = document.getElementById('plan-text-ai-status');
+    if (!el) return;
+    if (!msg) {
+        el.textContent = '';
+        el.classList.add('hidden');
+        el.classList.remove('is-err');
+    } else {
+        el.textContent = msg;
+        el.classList.toggle('is-err', isErr);
+        el.classList.remove('hidden');
+    }
+}
+
+/* ---------- APERTURA EDITOR ---------- */
 export function openPlanEditorForClient(client, existingPlan = null) {
     const ed = adminState.editor;
     const today = getLocalIsoDate();
 
-    ed.isDirty = false;
-
     ed.clientId = client.id;
     ed.clientName = client.name;
     ed.activeDayIdx = 0;
+    ed.previewWeek = 1;
+    ed.editorMode = 'visual';
+    ed.isDirty = false;
 
     if (existingPlan) {
         ed.mode = 'edit';
@@ -83,8 +443,13 @@ export function openPlanEditorForClient(client, existingPlan = null) {
         ed.days = [makeDefaultDay(0)];
     }
 
-    adminHooks.navigateTo('plan-editor');
+    const ta = document.getElementById('plan-text-editor');
+    if (ta) ta.value = '';
+    setTextAiStatus('');
+
+    adminHooks.navigateTo('plan-editor', { force: true });
     syncMetaInputsFromState();
+    setEditorMode('visual', { syncTextFromVisual: false });
     renderPlanEditorBody();
     renderPlanLivePreview();
 }
@@ -109,10 +474,13 @@ function syncMetaInputsFromState() {
     document.getElementById('plan-paid-wrap')?.classList.toggle('hidden', isStudio);
 }
 
+/* ---------- RENDER MODALITÀ VISUALE ---------- */
 export function renderPlanEditorBody() {
     const ed = adminState.editor;
     if (ed.days.length === 0) ed.days.push(makeDefaultDay(0));
     if (ed.activeDayIdx >= ed.days.length) ed.activeDayIdx = ed.days.length - 1;
+
+    const curWeek = ed.previewWeek || 1;
 
     const tabsEl = document.getElementById('plan-editor-days-tabs');
     if (tabsEl) {
@@ -135,21 +503,32 @@ export function renderPlanEditorBody() {
 
     const dayExercises = activeDay.exercises || [];
     const exercisesHtml = dayExercises.map((ex, eIdx) => {
-        const targetVal = (Array.isArray(ex.progression) && ex.progression[0]) ? ex.progression[0] : (ex.target || '3x10');
-        const restVal = Array.isArray(ex.rests) ? ex.rests.filter(Boolean).join(' + ') : '';
+        const targetVal = getExerciseTargetForWeek(ex, curWeek);
+        const restsArr = getExerciseRestsForWeek(ex, curWeek);
+        const restVal = restsArr.filter(Boolean).join(' + ');
+        const blocks = parseTargetBlocks(targetVal);
+        const isVar = computeHasWeeklyProg(ex, ed.total_weeks);
+
         return `
             <div class="ex-editor-row" data-ex-idx="${eIdx}">
                 <div class="ex-editor-top">
                     <input type="text" class="input-field" data-ed-ex-field="name" data-ex-idx="${eIdx}" value="${escapeHtml(ex.name || '')}" placeholder="Nome esercizio">
-                    <input type="text" class="input-field" data-ed-ex-field="target" data-ex-idx="${eIdx}" value="${escapeHtml(targetVal)}" placeholder="es. 3x8 o 2x4 + 2x6">
-                    <input type="text" class="input-field" data-ed-ex-field="rest" data-ex-idx="${eIdx}" value="${escapeHtml(restVal)}" placeholder="Rec. es. 2'">
+                    <input type="text" class="input-field mono" data-ed-ex-field="target" data-ex-idx="${eIdx}" value="${escapeHtml(targetVal)}" placeholder="es. 2x8 + 2x10">
+                    <input type="text" class="input-field mono" data-ed-ex-field="rest" data-ex-idx="${eIdx}" value="${escapeHtml(restVal)}" placeholder="Rec. es. 2'">
                     <div style="display:flex;gap:4px;">
+                        <button type="button" class="btn btn-ghost btn-sm" data-ed-detail-ex="${eIdx}" title="Progressione settimanale e recuperi per blocco">⚙ S1–S${ed.total_weeks}</button>
                         <button type="button" class="btn btn-ghost btn-sm" data-ed-move-ex="${eIdx}" data-dir="-1" ${eIdx === 0 ? 'disabled' : ''} title="Sposta su">↑</button>
                         <button type="button" class="btn btn-ghost btn-sm" data-ed-move-ex="${eIdx}" data-dir="1" ${eIdx === dayExercises.length - 1 ? 'disabled' : ''} title="Sposta giù">↓</button>
                         <button type="button" class="btn btn-danger btn-sm" data-ed-del-ex="${eIdx}" title="Rimuovi">×</button>
                     </div>
                 </div>
-                <input type="text" class="input-field" style="font-size:12px;" data-ed-ex-field="coachNote" data-ex-idx="${eIdx}" value="${escapeHtml(ex.coachNote || '')}" placeholder="Note tecniche / TUT / fermo (opzionale)">
+                <div class="ex-editor-bottom">
+                    <input type="text" class="input-field" style="font-size:12px;flex:1;" data-ed-ex-field="coachNote" data-ex-idx="${eIdx}" value="${escapeHtml(ex.coachNote || '')}" placeholder="Note tecniche / TUT / fermo / squeeze (opzionale)">
+                    <div class="ex-editor-meta-pills">
+                        ${blocks.length > 1 ? `<span class="ex-mini-tag is-multi">${blocks.length} carichi</span>` : ''}
+                        ${isVar ? '<span class="ex-mini-tag is-prog">↗ Prog. S1–S' + ed.total_weeks + '</span>' : ''}
+                    </div>
+                </div>
             </div>
         `;
     }).join('');
@@ -172,7 +551,7 @@ export function renderPlanEditorBody() {
         </div>
 
         <div id="ed-exercises-list">
-            ${exercisesHtml || '<div class="empty-state-box" style="margin-bottom:10px;">Nessun esercizio in questo giorno.</div>'}
+            ${exercisesHtml || '<div class="empty-state-box" style="margin-bottom:10px;">Nessun esercizio in questo giorno. Aggiungilo qui sotto oppure passa alla scheda <strong>Testo</strong> e usa ✦ Gemini.</div>'}
         </div>
 
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
@@ -182,24 +561,41 @@ export function renderPlanEditorBody() {
     `;
 }
 
+/* ---------- RENDER ANTEPRIMA LIVE 35% (MULTI-BLOCCO + SETTIMANE) ---------- */
 export function renderPlanLivePreview() {
     const host = document.getElementById('plan-live-preview');
     if (!host) return;
     const ed = adminState.editor;
+    const curWeek = ed.previewWeek ?? 1;
+
+    // Aggiorna contatore volume (giorni · esercizi · serie)
+    const volBadge = document.getElementById('preview-volume-badge');
+    if (volBadge) {
+        let exCount = 0;
+        let setsCount = 0;
+        for (const d of ed.days || []) {
+            for (const ex of d.exercises || []) {
+                if (!String(ex.name || '').trim()) continue;
+                exCount += 1;
+                setsCount += estimateSetsFromTarget(getExerciseTargetForWeek(ex, curWeek));
+            }
+        }
+        volBadge.textContent = `${ed.days.length} giorn${ed.days.length === 1 ? 'o' : 'i'} · ${exCount} es. · ~${setsCount} serie`;
+    }
 
     if (ed.previewMode === 'pdf') {
         host.innerHTML = `
             <div class="preview-pdf-sheet">
                 <div style="display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid #e2b83b;padding-bottom:6px;margin-bottom:10px;">
                     <div>
-                        <div style="font-size:11px;font-weight:900;letter-spacing:0.06em;color:#12151d;">AVANGUARD PT</div>
-                        <div style="font-size:15px;font-weight:800;">${escapeHtml(ed.clientName)} — ${escapeHtml(ed.title)}</div>
+                        <div style="font-size:10px;font-weight:900;letter-spacing:0.06em;color:#12151d;">AVANGUARD PT</div>
+                        <div style="font-size:14px;font-weight:800;">${escapeHtml(ed.clientName)} — ${escapeHtml(ed.title)}</div>
                     </div>
-                    <div style="font-size:11px;color:#64748b;font-weight:700;">${ed.total_weeks} settimane</div>
+                    <div style="font-size:10.5px;color:#64748b;font-weight:700;">S${curWeek} / ${ed.total_weeks} sett.</div>
                 </div>
                 ${ed.days.map(d => `
                     <div style="margin-bottom:12px;">
-                        <div style="font-size:12px;font-weight:800;background:#f1f5f9;padding:4px 8px;border-left:3px solid #e2b83b;">${escapeHtml(d.name)}</div>
+                        <div style="font-size:11.5px;font-weight:800;background:#f1f5f9;padding:4px 8px;border-left:3px solid #e2b83b;">${escapeHtml(d.name)}</div>
                         <table>
                             <thead>
                                 <tr><th>Esercizio</th><th>Serie</th><th>Rec.</th><th>Note</th></tr>
@@ -208,8 +604,9 @@ export function renderPlanLivePreview() {
                                 ${(d.exercises || []).length === 0
                                     ? '<tr><td colspan="4" style="color:#94a3b8;font-style:italic;">Nessun esercizio</td></tr>'
                                     : d.exercises.map(ex => {
-                                        const t = Array.isArray(ex.progression) ? ex.progression[0] : (ex.target || '3x10');
-                                        const r = Array.isArray(ex.rests) && ex.rests.length ? ex.rests.join(' / ') : '—';
+                                        const t = getExerciseTargetForWeek(ex, curWeek);
+                                        const rArr = getExerciseRestsForWeek(ex, curWeek).filter(Boolean);
+                                        const r = rArr.length ? rArr.join(' / ') : '—';
                                         return `<tr><td><strong>${escapeHtml(ex.name)}</strong></td><td>${escapeHtml(t)}</td><td>${escapeHtml(r)}</td><td>${escapeHtml(ex.coachNote || '')}</td></tr>`;
                                     }).join('')}
                             </tbody>
@@ -221,8 +618,55 @@ export function renderPlanLivePreview() {
         return;
     }
 
-    // Anteprima modalità App Client
+    // Anteprima App Client (multi-blocco con carichi separati!)
     const activeDay = ed.days[ed.activeDayIdx] || ed.days[0];
+    const hasW0 = planHasWeek0(ed.days);
+    const weekNums = [];
+    if (hasW0) weekNums.push(0);
+    for (let w = 1; w <= ed.total_weeks; w++) weekNums.push(w);
+
+    const weekPillsHtml = weekNums.map(w => `
+        <button type="button" class="preview-week-pill ${curWeek === w ? 'active' : ''}" data-preview-week="${w}">S${w}</button>
+    `).join('');
+
+    const dayPillsHtml = ed.days.map((d, i) => `
+        <button type="button" class="preview-day-pill ${i === ed.activeDayIdx ? 'active' : ''}" data-preview-day="${i}">${escapeHtml(d.name || `G${i + 1}`)}</button>
+    `).join('');
+
+    const exCardsHtml = (activeDay?.exercises || []).length === 0
+        ? '<div class="empty-state-box">Aggiungi esercizi a sinistra o usa la scheda <strong>Testo + ✦ Gemini</strong>.</div>'
+        : activeDay.exercises.map((ex, eIdx) => {
+            const targetStr = getExerciseTargetForWeek(ex, curWeek);
+            const blocks = parseTargetBlocks(targetStr);
+            const restsArr = getExerciseRestsForWeek(ex, curWeek);
+            const isVar = computeHasWeeklyProg(ex, ed.total_weeks);
+
+            const blocksHtml = blocks.map((blk, bIdx) => {
+                const rLabel = normalizeRestLabel(restsArr[bIdx] || (blocks.length === 1 ? restsArr[0] : '') || '');
+                const blkTag = blk.replace(/x/gi, '×');
+                return `
+                    <div class="preview-block-row">
+                        <div class="preview-block-left">
+                            <span class="preview-block-target">${escapeHtml(blkTag)}</span>
+                            ${rLabel ? `<span class="preview-block-rest">⏱ ${escapeHtml(rLabel)}</span>` : ''}
+                        </div>
+                        <span class="preview-block-kg">${blocks.length > 1 ? `Carico ${bIdx + 1}` : '— kg'}</span>
+                    </div>
+                `;
+            }).join('');
+
+            return `
+                <div class="preview-ex-card" data-preview-open-detail="${eIdx}" title="Clicca per modificare target, recuperi e progressioni">
+                    <div class="preview-ex-head">
+                        <div class="preview-ex-name">${escapeHtml(ex.name || 'Senza nome')}</div>
+                        ${isVar ? `<span class="ex-mini-tag is-prog" style="font-size:9.5px;">S${curWeek}</span>` : ''}
+                    </div>
+                    ${ex.coachNote ? `<div class="preview-ex-note">${escapeHtml(ex.coachNote)}</div>` : ''}
+                    <div class="preview-blocks-stack">${blocksHtml}</div>
+                </div>
+            `;
+        }).join('');
+
     host.innerHTML = `
         <div class="preview-app-shell">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
@@ -230,38 +674,248 @@ export function renderPlanLivePreview() {
                     <div style="font-size:10px;font-weight:800;letter-spacing:0.08em;color:var(--amber);">AVANGUARD WORKOUT</div>
                     <div style="font-size:13.5px;font-weight:800;">${escapeHtml(ed.clientName)} · ${escapeHtml(ed.title)}</div>
                 </div>
-                <span class="badge badge-studio">S1 / S${ed.total_weeks}</span>
+                <span class="badge badge-studio">S${curWeek} / S${ed.total_weeks}</span>
             </div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
-                ${ed.days.map((d, i) => `
-                    <span style="padding:4px 10px;border-radius:999px;font-size:11px;font-weight:700;${i === ed.activeDayIdx ? 'background:#e2b83b;color:#12141a;' : 'background:#181c26;color:#98a2b3;'}">${escapeHtml(d.name)}</span>
-                `).join('')}
-            </div>
+
+            <div class="preview-weeks-strip">${weekPillsHtml}</div>
+            <div class="preview-days-strip">${dayPillsHtml}</div>
+
             <div style="display:flex;flex-direction:column;gap:8px;">
-                ${(activeDay?.exercises || []).length === 0
-                    ? '<div class="empty-state-box">Aggiungi esercizi a destra per vedere l\'anteprima app.</div>'
-                    : activeDay.exercises.map(ex => {
-                        const t = Array.isArray(ex.progression) ? ex.progression[0] : (ex.target || '3x10');
-                        const r = Array.isArray(ex.rests) && ex.rests.length ? ex.rests.join(' / ') : '';
-                        return `
-                            <div style="padding:11px 12px;border-radius:13px;background:#141822;border:1px solid rgba(255,255,255,0.08);">
-                                <div style="font-weight:700;font-size:13.5px;">${escapeHtml(ex.name)}</div>
-                                ${ex.coachNote ? `<div style="font-size:11px;color:#98a2b3;margin-top:2px;">${escapeHtml(ex.coachNote)}</div>` : ''}
-                                <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.06);">
-                                    <div style="display:flex;gap:6px;align-items:center;">
-                                        <span style="font-size:11.5px;font-weight:800;color:#e2b83b;">${escapeHtml(t)}</span>
-                                        ${r ? `<span style="font-size:10.5px;padding:2px 7px;border-radius:999px;background:#1f2431;color:#cbd5e1;">⏱ ${escapeHtml(r)}</span>` : ''}
-                                    </div>
-                                    <span style="padding:4px 12px;border-radius:9px;background:#0a0c11;border:1px solid rgba(255,255,255,0.1);font-size:12px;color:#667085;">— kg</span>
-                                </div>
-                            </div>
-                        `;
-                    }).join('')}
+                ${exCardsHtml}
             </div>
         </div>
     `;
 }
 
+/* ---------- MODALE DETTAGLIO & PROGRESSIONE ESERCIZIO ---------- */
+function renderDetailModalBlockRests() {
+    if (!_detailDraft) return;
+    const wrap = document.getElementById('ex-det-rests-wrap');
+    if (!wrap) return;
+
+    const blocks = parseTargetBlocks(_detailDraft.mainTarget || '3x10');
+    while (_detailDraft.mainRests.length < blocks.length) _detailDraft.mainRests.push('');
+    _detailDraft.mainRests = _detailDraft.mainRests.slice(0, blocks.length);
+
+    wrap.innerHTML = blocks.map((blk, i) => `
+        <div class="ex-det-rest-row">
+            <span class="ex-det-rest-tag">${escapeHtml(blk.replace(/x/gi, '×'))}</span>
+            <input type="text" class="input-field mono" data-det-main-rest="${i}" value="${escapeHtml(_detailDraft.mainRests[i] || '')}" placeholder="es. 2' oppure 90s">
+        </div>
+    `).join('');
+}
+
+function renderDetailModalWeeks() {
+    if (!_detailDraft) return;
+    const ed = adminState.editor;
+    const totalWeeks = ed.total_weeks;
+    const listEl = document.getElementById('ex-det-weeks-list');
+    const w0Box = document.getElementById('ex-det-w0-box');
+    const badge = document.getElementById('ex-det-prog-badge');
+
+    const isUniform = _detailDraft.weeks.every((wk, idx) => {
+        if (idx === 0) return true;
+        return wk.target === _detailDraft.weeks[0].target &&
+            JSON.stringify(wk.rests) === JSON.stringify(_detailDraft.weeks[0].rests);
+    }) && !_detailDraft.hasWeek0;
+
+    if (badge) {
+        badge.textContent = isUniform ? 'UNIFORME' : 'DINAMICA';
+        badge.classList.toggle('is-var', !isUniform);
+    }
+
+    if (w0Box) {
+        w0Box.classList.toggle('hidden', !_detailDraft.hasWeek0);
+        if (_detailDraft.hasWeek0) {
+            const w0Blocks = parseTargetBlocks(_detailDraft.week0.target || '3x10');
+            w0Box.innerHTML = `
+                <div class="ex-week-card">
+                    <div class="ex-week-row-top">
+                        <span class="ex-week-badge">S0</span>
+                        <input type="text" class="input-field mono" data-det-w0-target value="${escapeHtml(_detailDraft.week0.target)}">
+                        <span style="font-size:11px;color:var(--text-dim);">Test</span>
+                    </div>
+                    <div class="ex-week-rests-row">
+                        ${w0Blocks.map((b, bi) => `
+                            <div class="ex-week-rest-pill">
+                                <span>${escapeHtml(b.replace(/x/gi, '×'))}</span>
+                                <input type="text" data-det-w0-rest="${bi}" value="${escapeHtml(_detailDraft.week0.rests[bi] || '')}" placeholder="rec.">
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+        }
+    }
+
+    if (!listEl) return;
+    listEl.innerHTML = _detailDraft.weeks.slice(0, totalWeeks).map((wk, wIdx) => {
+        const wNum = wIdx + 1;
+        const blocks = parseTargetBlocks(wk.target || '3x10');
+        const isFocus = wNum === _detailDraft.focusWeek;
+        return `
+            <div class="ex-week-card ${isFocus ? 'is-focus' : ''}">
+                <div class="ex-week-row-top">
+                    <span class="ex-week-badge">S${wNum}</span>
+                    <input type="text" class="input-field mono" data-det-wk-target="${wIdx}" value="${escapeHtml(wk.target)}">
+                    <button type="button" class="btn btn-ghost btn-sm" data-det-propagate="${wIdx}" title="Copia S${wNum} su tutte le settimane successive">Da S${wNum} in poi</button>
+                </div>
+                <div class="ex-week-rests-row">
+                    ${blocks.map((b, bi) => `
+                        <div class="ex-week-rest-pill">
+                            <span>${escapeHtml(b.replace(/x/gi, '×'))}</span>
+                            <input type="text" data-det-wk-rest="${wIdx}:${bi}" value="${escapeHtml(wk.rests[bi] || '')}" placeholder="rec.">
+                        </div>
+                    `).join('')}
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+function openExerciseDetailModal(exIdx) {
+    const ed = adminState.editor;
+    const day = ed.days[ed.activeDayIdx];
+    const ex = day?.exercises?.[exIdx];
+    if (!ex) return;
+
+    const totalWeeks = ed.total_weeks;
+    const focusWeek = Math.max(1, Math.min(totalWeeks, ed.previewWeek || 1));
+
+    const weeks = Array.from({ length: totalWeeks }, (_, i) => {
+        const t = getExerciseTargetForWeek(ex, i + 1);
+        const r = [...getExerciseRestsForWeek(ex, i + 1)];
+        const bLen = parseTargetBlocks(t).length;
+        while (r.length < bLen) r.push('');
+        return { target: t, rests: r.slice(0, bLen) };
+    });
+
+    const mainT = weeks[focusWeek - 1].target;
+    const mainR = [...weeks[focusWeek - 1].rests];
+    const isVar = computeHasWeeklyProg(ex, totalWeeks);
+
+    _detailDraft = {
+        exIdx,
+        focusWeek,
+        scope: isVar ? 'single' : 'all',
+        progOpen: isVar,
+        mainTarget: mainT,
+        mainRests: mainR,
+        hasWeek0: !!ex.week0Target,
+        week0: {
+            target: ex.week0Target || mainT,
+            rests: [...getExerciseRestsForWeek(ex, 0)],
+        },
+        weeks,
+    };
+
+    document.getElementById('ex-det-name').value = ex.name || '';
+    document.getElementById('ex-det-note').value = ex.coachNote || '';
+    document.getElementById('ex-det-target-label').textContent = `Target (Settimana ${focusWeek})`;
+    document.getElementById('ex-det-target').value = mainT;
+    document.getElementById('ex-det-scope-s1').textContent = `Solo S${focusWeek}`;
+    document.getElementById('ex-det-scope-from').textContent = `Da S${focusWeek} in poi`;
+    document.getElementById('ex-det-scope-all').textContent = `Tutte (S1–S${totalWeeks})`;
+    document.getElementById('ex-det-prog-heading').textContent = `Progressione per settimana (S1–S${totalWeeks})`;
+    document.getElementById('ex-det-w0-toggle').checked = _detailDraft.hasWeek0;
+
+    document.querySelectorAll('[data-ex-det-scope]').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.exDetScope === _detailDraft.scope);
+    });
+
+    document.getElementById('ex-det-prog-body')?.classList.toggle('hidden', !_detailDraft.progOpen);
+    const chev = document.getElementById('ex-det-prog-chevron');
+    if (chev) chev.textContent = _detailDraft.progOpen ? '⌃' : '⌄';
+
+    renderDetailModalBlockRests();
+    renderDetailModalWeeks();
+    openModal('exercise-detail-modal');
+}
+
+function saveExerciseDetailModal() {
+    if (!_detailDraft) return;
+    const ed = adminState.editor;
+    const day = ed.days[ed.activeDayIdx];
+    const ex = day?.exercises?.[_detailDraft.exIdx];
+    if (!ex) return;
+
+    const totalWeeks = ed.total_weeks;
+    const name = document.getElementById('ex-det-name').value.trim();
+    const note = document.getElementById('ex-det-note').value.trim();
+
+    if (!name) {
+        showToast('Inserisci il nome dell\'esercizio.', 'err');
+        return;
+    }
+
+    // Se la fisarmonica NON è aperta, applica mainTarget/mainRests in base allo scope
+    if (!_detailDraft.progOpen) {
+        const cleanMainT = (_detailDraft.mainTarget || '3x10').trim().replace(/×/g, 'x');
+        const cleanMainR = _detailDraft.mainRests.map(normalizeRestLabel);
+        const fIdx = _detailDraft.focusWeek - 1;
+
+        for (let i = 0; i < totalWeeks; i++) {
+            const match =
+                _detailDraft.scope === 'all' ||
+                (_detailDraft.scope === 'single' && i === fIdx) ||
+                (_detailDraft.scope === 'from' && i >= fIdx);
+            if (match) {
+                _detailDraft.weeks[i] = {
+                    target: cleanMainT,
+                    rests: [...cleanMainR],
+                };
+            }
+        }
+    }
+
+    const progression = _detailDraft.weeks.slice(0, totalWeeks).map(w => (w.target || '3x10').trim().replace(/×/g, 'x'));
+    const restsPerWeek = _detailDraft.weeks.slice(0, totalWeeks).map((w, i) => {
+        const bCount = parseTargetBlocks(progression[i]).length;
+        const arr = Array.from({ length: bCount }, (_, bi) => normalizeRestLabel(w.rests[bi] || ''));
+        return arr.some(Boolean) ? arr : [];
+    });
+
+    const w0Target = _detailDraft.hasWeek0 ? (_detailDraft.week0.target || progression[0]).trim().replace(/×/g, 'x') : null;
+    const w0Rests = _detailDraft.hasWeek0
+        ? Array.from({ length: parseTargetBlocks(w0Target).length }, (_, bi) => normalizeRestLabel(_detailDraft.week0.rests[bi] || ''))
+        : [];
+    const hasW0Rests = _detailDraft.hasWeek0 && w0Rests.some(Boolean);
+
+    const firstSig = JSON.stringify(restsPerWeek[0]);
+    const uniformRests = restsPerWeek.every(r => JSON.stringify(r) === firstSig) && !hasW0Rests;
+
+    ex.name = name;
+    if (note) ex.coachNote = note;
+    else delete ex.coachNote;
+
+    ex.target = progression[0];
+    ex.progression = progression;
+    ex.week0Target = w0Target;
+
+    if (uniformRests) {
+        ex.rests = restsPerWeek[0];
+        ex.restsByWeek = null;
+    } else {
+        const map = {};
+        if (hasW0Rests) map['0'] = w0Rests;
+        for (let i = 0; i < totalWeeks; i++) {
+            if (restsPerWeek[i].length > 0) map[String(i + 1)] = restsPerWeek[i];
+        }
+        ex.restsByWeek = Object.keys(map).length > 0 ? map : null;
+        ex.rests = restsPerWeek[0];
+    }
+
+    ex.hasWeeklyProg = computeHasWeeklyProg(ex, totalWeeks);
+    ed.isDirty = true;
+
+    _detailDraft = null;
+    closeModal('exercise-detail-modal');
+    renderPlanEditorBody();
+    renderPlanLivePreview();
+    showToast('Esercizio aggiornato.');
+}
+
+/* ---------- INSERIMENTO DA LIBRERIA ---------- */
 export function insertExerciseIntoEditor(exerciseObj) {
     const ed = adminState.editor;
     if (ed.days.length === 0) ed.days.push(makeDefaultDay(0));
@@ -273,6 +927,7 @@ export function insertExerciseIntoEditor(exerciseObj) {
         exerciseObj.cues || '',
         ed.total_weeks
     ));
+    ed.isDirty = true;
     renderPlanEditorBody();
     renderPlanLivePreview();
 }
@@ -300,7 +955,7 @@ function renderLibraryPickerList() {
         return;
     }
 
-    listEl.innerHTML = filtered.slice(0, 60).map((ex) => `
+    listEl.innerHTML = filtered.slice(0, 80).map((ex) => `
         <div class="picker-ex-row">
             <div style="min-width:0;">
                 <div style="font-size:13px;font-weight:700;">${escapeHtml(ex.name)}</div>
@@ -329,6 +984,7 @@ function openLibraryPickerModal() {
     openModal('library-picker-modal');
 }
 
+/* ---------- COMPRESSIONE IMMAGINI PER GEMINI PDF/FOTO ---------- */
 function prepareFileForAi(file) {
     if (!file.type.startsWith('image/')) {
         return new Promise((resolve, reject) => {
@@ -372,18 +1028,82 @@ function prepareFileForAi(file) {
     });
 }
 
+/* ---------- DETTATURA VOCALE PER MODALITÀ TESTO ---------- */
+function toggleVoiceDictation() {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const micBtn = document.getElementById('plan-voice-btn');
+    const ta = document.getElementById('plan-text-editor');
+
+    if (!SpeechRecognition) {
+        showToast('Dettatura vocale non supportata su questo browser.', 'err');
+        return;
+    }
+
+    if (_isListening && _speechRec) {
+        _speechRec.stop();
+        return;
+    }
+
+    _speechRec = new SpeechRecognition();
+    _speechRec.lang = 'it-IT';
+    _speechRec.continuous = true;
+    _speechRec.interimResults = false;
+
+    _speechRec.onstart = () => {
+        _isListening = true;
+        micBtn?.classList.add('is-listening');
+        setTextAiStatus('🎙 Ascolto attivo... detta i giorni e gli esercizi, poi clicca ✦ Trasforma.');
+    };
+
+    _speechRec.onresult = (event) => {
+        if (!ta) return;
+        let transcript = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+            if (event.results[i].isFinal) {
+                transcript += event.results[i][0].transcript.trim() + '\n';
+            }
+        }
+        if (transcript) {
+            const sep = ta.value && !ta.value.endsWith('\n') ? '\n' : '';
+            ta.value += sep + transcript;
+            adminState.editor.isDirty = true;
+        }
+    };
+
+    _speechRec.onerror = () => {
+        _isListening = false;
+        micBtn?.classList.remove('is-listening');
+        setTextAiStatus('Microfono non disponibile o permesso negato.', true);
+    };
+
+    _speechRec.onend = () => {
+        _isListening = false;
+        micBtn?.classList.remove('is-listening');
+    };
+
+    _speechRec.start();
+}
+
+/* ---------- EVENTI GLOBALI PLAN EDITOR ---------- */
 export function initPlanEditorEvents() {
     document.getElementById('plan-editor-back-btn')?.addEventListener('click', () => {
         adminHooks.navigateTo('archive');
     });
 
-    // Mobile switch Editor / Anteprima
+    // Switch mobile Editor / Anteprima
     document.querySelectorAll('[data-editor-pane]').forEach((btn) => {
         btn.addEventListener('click', () => {
             const pane = btn.dataset.editorPane;
             document.querySelectorAll('[data-editor-pane]').forEach(b => b.classList.toggle('active', b === btn));
             document.getElementById('editor-pane-editor')?.classList.toggle('is-mobile-hidden', pane !== 'editor');
             document.getElementById('editor-pane-preview')?.classList.toggle('is-mobile-hidden', pane !== 'preview');
+        });
+    });
+
+    // Switch Visuale / Testo
+    document.querySelectorAll('[data-editor-mode]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            setEditorMode(btn.dataset.editorMode, { syncTextFromVisual: true });
         });
     });
 
@@ -396,17 +1116,45 @@ export function initPlanEditorEvents() {
         });
     });
 
+    // Interazioni dentro l'Anteprima Live (cambio settimana, cambio giorno, click esercizio -> modale)
+    document.getElementById('plan-live-preview')?.addEventListener('click', (e) => {
+        const wkBtn = e.target.closest('[data-preview-week]');
+        if (wkBtn) {
+            adminState.editor.previewWeek = Number(wkBtn.dataset.previewWeek);
+            renderPlanEditorBody();
+            renderPlanLivePreview();
+            return;
+        }
+
+        const dayBtn = e.target.closest('[data-preview-day]');
+        if (dayBtn) {
+            adminState.editor.activeDayIdx = Number(dayBtn.dataset.previewDay) || 0;
+            renderPlanEditorBody();
+            renderPlanLivePreview();
+            return;
+        }
+
+        const exCard = e.target.closest('[data-preview-open-detail]');
+        if (exCard) {
+            openExerciseDetailModal(Number(exCard.dataset.previewOpenDetail));
+        }
+    });
+
     // Campi meta PT
     document.getElementById('plan-title-input')?.addEventListener('input', (e) => {
         adminState.editor.title = e.target.value;
+        adminState.editor.isDirty = true;
         renderPlanLivePreview();
     });
 
     document.getElementById('plan-weeks-select')?.addEventListener('change', (e) => {
         const w = Number(e.target.value) || 6;
         adminState.editor.total_weeks = w;
+        if ((adminState.editor.previewWeek || 1) > w) adminState.editor.previewWeek = w;
         adminState.editor.recontact_date = addDaysIso(adminState.editor.start_date, w * 7 - 7);
         document.getElementById('plan-recontact-date').value = adminState.editor.recontact_date;
+        adminState.editor.isDirty = true;
+        renderPlanEditorBody();
         renderPlanLivePreview();
     });
 
@@ -418,28 +1166,33 @@ export function initPlanEditorEvents() {
             adminState.editor.price = '';
             adminState.editor.is_paid = false;
         }
+        adminState.editor.isDirty = true;
         syncMetaInputsFromState();
     });
 
     document.getElementById('plan-price-input')?.addEventListener('input', (e) => {
         adminState.editor.price = e.target.value;
+        adminState.editor.isDirty = true;
     });
 
     document.getElementById('plan-paid-checkbox')?.addEventListener('change', (e) => {
         adminState.editor.is_paid = e.target.checked;
+        adminState.editor.isDirty = true;
     });
 
     document.getElementById('plan-start-date')?.addEventListener('change', (e) => {
         adminState.editor.start_date = e.target.value;
         adminState.editor.recontact_date = addDaysIso(e.target.value, adminState.editor.total_weeks * 7 - 7);
         document.getElementById('plan-recontact-date').value = adminState.editor.recontact_date;
+        adminState.editor.isDirty = true;
     });
 
     document.getElementById('plan-recontact-date')?.addEventListener('change', (e) => {
         adminState.editor.recontact_date = e.target.value;
+        adminState.editor.isDirty = true;
     });
 
-    // Tab giorni e aggiunta giorno
+    // Tab giorni, Aggiungi giorno, Duplica giorno
     document.getElementById('plan-editor-days-tabs')?.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-ed-day-tab]');
         if (!btn) return;
@@ -451,11 +1204,120 @@ export function initPlanEditorEvents() {
     document.getElementById('plan-add-day-btn')?.addEventListener('click', () => {
         adminState.editor.days.push(makeDefaultDay(adminState.editor.days.length));
         adminState.editor.activeDayIdx = adminState.editor.days.length - 1;
+        adminState.editor.isDirty = true;
         renderPlanEditorBody();
         renderPlanLivePreview();
     });
 
-    // Delegation editor giorno attivo
+    document.getElementById('plan-dup-day-btn')?.addEventListener('click', () => {
+        const ed = adminState.editor;
+        const src = ed.days[ed.activeDayIdx];
+        if (!src) return;
+        const clone = JSON.parse(JSON.stringify(src));
+        clone.id = `d_${Date.now()}_copy`;
+        clone.name = `${src.name} (Copia)`;
+        clone.exercises = (clone.exercises || []).map((ex, i) => ({
+            ...ex,
+            id: `e_${Date.now()}_c_${i}`,
+        }));
+        ed.days.splice(ed.activeDayIdx + 1, 0, clone);
+        ed.activeDayIdx += 1;
+        ed.isDirty = true;
+        renderPlanEditorBody();
+        renderPlanLivePreview();
+        showToast('Giorno duplicato.');
+    });
+
+    // Azioni modalità TESTO (Snippet, Mic, Applica locale, Gemini AI)
+    document.querySelectorAll('[data-text-snippet]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const ta = document.getElementById('plan-text-editor');
+            if (!ta) return;
+            const kind = btn.dataset.textSnippet;
+            const map = {
+                day: '\n\nGiorno ' + (adminState.editor.days.length + 1) + ' - ',
+                multiblock: '2x8 + 2x10 (2\')',
+                prog: "S1-2: 4x6 (2'30\") | S3-4: 2x4 (3') + 2x6 (2') | S5-6: 3x3 (3')",
+            };
+            const ins = map[kind] || '';
+            const start = ta.selectionStart ?? ta.value.length;
+            const end = ta.selectionEnd ?? ta.value.length;
+            ta.value = ta.value.slice(0, start) + ins + ta.value.slice(end);
+            ta.focus();
+            ta.selectionStart = ta.selectionEnd = start + ins.length;
+        });
+    });
+
+    document.getElementById('plan-voice-btn')?.addEventListener('click', toggleVoiceDictation);
+
+    document.getElementById('plan-text-local-btn')?.addEventListener('click', () => {
+        const ta = document.getElementById('plan-text-editor');
+        const raw = ta?.value.trim() || '';
+        if (!raw) {
+            showToast('Scrivi o incolla prima la scheda nel box di testo.', 'err');
+            return;
+        }
+        const parsedDays = parseStructuredTextLocal(raw, adminState.editor.total_weeks);
+        if (parsedDays.length === 0) {
+            setTextAiStatus('Formato non riconosciuto dal parser veloce. Clicca ✦ Trasforma per farlo interpretare da Gemini AI!', true);
+            return;
+        }
+        adminState.editor.days = parsedDays;
+        adminState.editor.activeDayIdx = 0;
+        adminState.editor.isDirty = true;
+        setTextAiStatus(`Applicati ${parsedDays.length} giorni all'anteprima!`);
+        renderPlanEditorBody();
+        renderPlanLivePreview();
+        showToast(`Scheda aggiornata (${parsedDays.length} giorni).`);
+    });
+
+    document.getElementById('plan-text-ai-btn')?.addEventListener('click', async () => {
+        const ta = document.getElementById('plan-text-editor');
+        const btn = document.getElementById('plan-text-ai-btn');
+        const raw = ta?.value.trim() || '';
+
+        if (raw.length < 4) {
+            showToast('Scrivi prima almeno un esercizio nel campo Testo.', 'err');
+            return;
+        }
+
+        if (_isListening && _speechRec) _speechRec.stop();
+
+        btn.disabled = true;
+        btn.classList.add('is-loading');
+        setTextAiStatus('✦ Gemini AI sta strutturando giorni, blocchi, carichi e note tecniche...');
+
+        try {
+            const res = await api.parseTextWithAi(raw, adminState.editor.total_weeks);
+            if (!Array.isArray(res.days) || res.days.length === 0) {
+                throw new Error('Nessun esercizio riconosciuto dal testo.');
+            }
+            adminState.editor.days = res.days;
+            adminState.editor.activeDayIdx = 0;
+            adminState.editor.previewWeek = 1;
+            if (res.meta?.detectedWeeks) {
+                adminState.editor.total_weeks = Math.max(6, Math.min(9, res.meta.detectedWeeks));
+            }
+            adminState.editor.isDirty = true;
+
+            syncMetaInputsFromState();
+            renderPlanEditorBody();
+            renderPlanLivePreview();
+
+            // Aggiorna anche il testo formattato pulito così resta pronto per ulteriori edit
+            ta.value = serializeDaysToText(adminState.editor.days, adminState.editor.total_weeks);
+            setTextAiStatus(`✦ Trasformazione completata: ${res.meta?.daysCount || res.days.length} giorni e ${res.meta?.exercisesCount || 0} esercizi pronti nell'anteprima.`);
+            showToast('Scheda trasformata con Gemini AI!');
+        } catch (err) {
+            setTextAiStatus(err.message || 'Errore trasformazione AI.', true);
+            showToast(err.message || 'Errore trasformazione AI.', 'err');
+        } finally {
+            btn.disabled = false;
+            btn.classList.remove('is-loading');
+        }
+    });
+
+    // Delegation editor giorno attivo (Visuale)
     const dayHost = document.getElementById('plan-active-day-editor');
     dayHost?.addEventListener('input', (e) => {
         const ed = adminState.editor;
@@ -464,6 +1326,7 @@ export function initPlanEditorEvents() {
 
         if (e.target.id === 'ed-day-name-input') {
             day.name = e.target.value;
+            ed.isDirty = true;
             const tabBtn = document.querySelector(`[data-ed-day-tab="${ed.activeDayIdx}"]`);
             if (tabBtn) tabBtn.textContent = day.name || `Giorno ${ed.activeDayIdx + 1}`;
             renderPlanLivePreview();
@@ -475,15 +1338,33 @@ export function initPlanEditorEvents() {
             const idx = Number(e.target.dataset.exIdx);
             const ex = day.exercises[idx];
             if (!ex) return;
+            const curWeek = ed.previewWeek || 1;
+            ed.isDirty = true;
+
             if (field === 'name') {
                 ex.name = e.target.value;
             } else if (field === 'target') {
-                const val = e.target.value.trim() || '3x10';
-                ex.progression = Array(ed.total_weeks).fill(val);
+                const val = e.target.value.trim().replace(/×/g, 'x') || '3x10';
+                const prev = Array.isArray(ex.progression) ? ex.progression : [];
+                const isUniform = prev.length === 0 || prev.every(v => v === prev[0]);
+                if (isUniform) {
+                    ex.progression = Array(ed.total_weeks).fill(val);
+                    ex.target = val;
+                } else {
+                    const nextProg = Array.from({ length: ed.total_weeks }, (_, i) => prev[i] || prev[0] || val);
+                    nextProg[Math.max(0, curWeek - 1)] = val;
+                    ex.progression = nextProg;
+                    ex.target = nextProg[0];
+                }
             } else if (field === 'rest') {
-                const parts = e.target.value.split('+').map(s => s.trim()).filter(Boolean);
-                if (parts.length > 0) ex.rests = parts;
-                else delete ex.rests;
+                const parts = e.target.value.split(/[+/]/).map(normalizeRestLabel).filter(Boolean);
+                if (ex.restsByWeek) {
+                    if (parts.length > 0) ex.restsByWeek[String(curWeek)] = parts;
+                    else delete ex.restsByWeek[String(curWeek)];
+                }
+                if (curWeek === 1 || !ex.restsByWeek) {
+                    ex.rests = parts;
+                }
             } else if (field === 'coachNote') {
                 const n = e.target.value.trim();
                 if (n) ex.coachNote = n;
@@ -491,26 +1372,15 @@ export function initPlanEditorEvents() {
             }
             renderPlanLivePreview();
         }
-
-        ed.isDirty = true;
-            if (field === 'name') {
-                ex.name = e.target.value;
-            } else if (field === 'target') {
-                const val = e.target.value.trim() || '3x10';
-                const prev = Array.isArray(ex.progression) ? ex.progression : [];
-                const isUniform = prev.length === 0 || prev.every(v => v === prev[0]);
-                if (isUniform) {
-                    ex.progression = Array(ed.total_weeks).fill(val);
-                } else {
-                    ex.progression = [val, ...prev.slice(1)];
-                }
-            }
     });
 
     dayHost?.addEventListener('change', (e) => {
         if (e.target.id === 'ed-day-icon-select') {
             const day = adminState.editor.days[adminState.editor.activeDayIdx];
-            if (day) day.icon = e.target.value;
+            if (day) {
+                day.icon = e.target.value;
+                adminState.editor.isDirty = true;
+            }
         }
     });
 
@@ -521,6 +1391,7 @@ export function initPlanEditorEvents() {
 
         if (e.target.id === 'ed-add-ex-btn') {
             day.exercises.push(makeExercisePayload('', '3x10', "2'", '', ed.total_weeks));
+            ed.isDirty = true;
             renderPlanEditorBody();
             renderPlanLivePreview();
             return;
@@ -535,17 +1406,16 @@ export function initPlanEditorEvents() {
             if (ed.days.length <= 1) return;
             ed.days.splice(ed.activeDayIdx, 1);
             ed.activeDayIdx = Math.max(0, ed.activeDayIdx - 1);
+            ed.isDirty = true;
             renderPlanEditorBody();
             renderPlanLivePreview();
             return;
         }
 
-        const delExBtn = e.target.closest('[data-ed-del-ex]');
-        if (delExBtn) {
-            const idx = Number(delExBtn.dataset.edDelEx);
-            day.exercises.splice(idx, 1);
-            renderPlanEditorBody();
-            renderPlanLivePreview();
+        const detailBtn = e.target.closest('[data-ed-detail-ex]');
+        if (detailBtn) {
+            openExerciseDetailModal(Number(detailBtn.dataset.edDetailEx));
+            return;
         }
 
         const moveBtn = e.target.closest('[data-ed-move-ex]');
@@ -561,6 +1431,103 @@ export function initPlanEditorEvents() {
             }
             return;
         }
+
+        const delExBtn = e.target.closest('[data-ed-del-ex]');
+        if (delExBtn) {
+            const idx = Number(delExBtn.dataset.edDelEx);
+            day.exercises.splice(idx, 1);
+            ed.isDirty = true;
+            renderPlanEditorBody();
+            renderPlanLivePreview();
+        }
+    });
+
+    // Eventi Modale Modifica Esercizio & Progressioni S1..S9
+    document.getElementById('ex-det-target')?.addEventListener('input', (e) => {
+        if (!_detailDraft) return;
+        _detailDraft.mainTarget = e.target.value;
+        renderDetailModalBlockRests();
+    });
+
+    document.getElementById('ex-det-rests-wrap')?.addEventListener('input', (e) => {
+        if (!_detailDraft) return;
+        const idx = e.target.dataset?.detMainRest;
+        if (idx !== undefined) {
+            _detailDraft.mainRests[Number(idx)] = e.target.value;
+        }
+    });
+
+    document.querySelectorAll('[data-ex-det-scope]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            if (!_detailDraft) return;
+            _detailDraft.scope = btn.dataset.exDetScope;
+            document.querySelectorAll('[data-ex-det-scope]').forEach(b => b.classList.toggle('active', b === btn));
+        });
+    });
+
+    document.getElementById('ex-det-prog-toggle')?.addEventListener('click', () => {
+        if (!_detailDraft) return;
+        _detailDraft.progOpen = !_detailDraft.progOpen;
+        document.getElementById('ex-det-prog-body')?.classList.toggle('hidden', !_detailDraft.progOpen);
+        const chev = document.getElementById('ex-det-prog-chevron');
+        if (chev) chev.textContent = _detailDraft.progOpen ? '⌃' : '⌄';
+    });
+
+    document.getElementById('ex-det-w0-toggle')?.addEventListener('change', (e) => {
+        if (!_detailDraft) return;
+        _detailDraft.hasWeek0 = e.target.checked;
+        renderDetailModalWeeks();
+    });
+
+    const progBody = document.getElementById('ex-det-prog-body');
+    progBody?.addEventListener('input', (e) => {
+        if (!_detailDraft) return;
+        if (e.target.hasAttribute('data-det-w0-target')) {
+            _detailDraft.week0.target = e.target.value;
+            renderDetailModalWeeks();
+            return;
+        }
+        if (e.target.dataset?.detW0Rest !== undefined) {
+            _detailDraft.week0.rests[Number(e.target.dataset.detW0Rest)] = e.target.value;
+            return;
+        }
+        if (e.target.dataset?.detWkTarget !== undefined) {
+            const wIdx = Number(e.target.dataset.detWkTarget);
+            _detailDraft.weeks[wIdx].target = e.target.value;
+            const prevFocus = e.target;
+            const selStart = prevFocus.selectionStart;
+            renderDetailModalWeeks();
+            const restored = progBody.querySelector(`[data-det-wk-target="${wIdx}"]`);
+            if (restored) {
+                restored.focus();
+                restored.setSelectionRange(selStart, selStart);
+            }
+            return;
+        }
+        if (e.target.dataset?.detWkRest) {
+            const [wIdx, bIdx] = e.target.dataset.detWkRest.split(':').map(Number);
+            _detailDraft.weeks[wIdx].rests[bIdx] = e.target.value;
+        }
+    });
+
+    progBody?.addEventListener('click', (e) => {
+        const propBtn = e.target.closest('[data-det-propagate]');
+        if (!propBtn || !_detailDraft) return;
+        const fromIdx = Number(propBtn.dataset.detPropagate);
+        const src = _detailDraft.weeks[fromIdx];
+        for (let i = fromIdx + 1; i < _detailDraft.weeks.length; i++) {
+            _detailDraft.weeks[i] = {
+                target: src.target,
+                rests: [...src.rests],
+            };
+        }
+        renderDetailModalWeeks();
+        showToast(`Copiato da S${fromIdx + 1} fino a S${adminState.editor.total_weeks}.`);
+    });
+
+    document.getElementById('ex-detail-form')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        saveExerciseDetailModal();
     });
 
     // Picker libreria
@@ -611,16 +1578,17 @@ export function initPlanEditorEvents() {
         try {
             const payloadFiles = [];
             for (const f of files.slice(0, 5)) {
-                const { base64, fileName } = await prepareFileForAi(f);
-                payloadFiles.push({ base64, fileName });
+                payloadFiles.push(await prepareFileForAi(f));
             }
             const res = await api.parsePdfWithAi(payloadFiles);
             if (Array.isArray(res.days) && res.days.length > 0) {
                 adminState.editor.days = res.days;
                 adminState.editor.activeDayIdx = 0;
+                adminState.editor.previewWeek = 1;
                 if (res.meta?.detectedWeeks) {
                     adminState.editor.total_weeks = Math.max(6, Math.min(9, res.meta.detectedWeeks));
                 }
+                adminState.editor.isDirty = true;
                 syncMetaInputsFromState();
                 renderPlanEditorBody();
                 renderPlanLivePreview();
@@ -650,9 +1618,14 @@ export function initPlanEditorEvents() {
             exercises: (d.exercises || [])
                 .filter(ex => String(ex.name || '').trim() !== '')
                 .map(ex => {
-                    const target0 = Array.isArray(ex.progression) && ex.progression[0] ? ex.progression[0] : '3x10';
+                    const target0 = getExerciseTargetForWeek(ex, 1);
                     const prog = Array.from({ length: ed.total_weeks }, (_, i) => ex.progression?.[i] || target0);
-                    return { ...ex, progression: prog };
+                    return {
+                        ...ex,
+                        target: prog[0],
+                        progression: prog,
+                        hasWeeklyProg: computeHasWeeklyProg({ ...ex, progression: prog }, ed.total_weeks),
+                    };
                 }),
         }));
 
@@ -678,8 +1651,9 @@ export function initPlanEditorEvents() {
                 await api.createPlan(payload);
                 showToast('Nuova scheda salvata e attivata!');
             }
+            ed.isDirty = false;
             await Promise.all([adminHooks.refreshArchive(), adminHooks.refreshDashboard()]);
-            adminHooks.navigateTo('archive');
+            adminHooks.navigateTo('archive', { force: true });
         } catch (err) {
             showToast(err.message || 'Errore salvataggio scheda.', 'err');
         } finally {

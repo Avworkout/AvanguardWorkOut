@@ -1,5 +1,5 @@
 /* ====================================================================
-   AVANGUARD ADMIN v3.1 - PROTECTED AI PDF & PHOTO IMPORTER FOR PT EDITOR
+   AVANGUARD ADMIN v3.1 - AI IMPORTER (PDF/FOTO + TESTO DISCORSIVO PT)
    Zero dipendenze npm, native Node fetch, Gemini JSON Schema
    ==================================================================== */
 
@@ -15,11 +15,12 @@ const { authenticateTrainer } = require('./_lib/crypto');
 
 const GEMINI_MODELS = process.env.GEMINI_MODEL
     ? [process.env.GEMINI_MODEL.trim()]
-    : ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'];
+    : ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
 
 const MAX_TOTAL_BYTES = 3 * 1024 * 1024;
 const MAX_REQUEST_BYTES = 4.4 * 1024 * 1024;
 const MAX_FILES = 5;
+const MAX_TEXT_CHARS = 25000;
 const GEMINI_TIMEOUT_MS = 55000;
 const MIN_WEEKS = 6;
 const MAX_WEEKS = 9;
@@ -145,15 +146,27 @@ function hasWeeklyVariation(targets, rests) {
     return false;
 }
 
-const SYSTEM_PROMPT = `Sei un preparatore atletico esperto e un parser ultra-preciso per la piattaforma "Avanguard PT".
+const SYSTEM_PROMPT_FILES = `Sei un preparatore atletico esperto e un parser ultra-preciso per la piattaforma "Avanguard PT".
 Analizza il documento PDF o le foto/screenshot della scheda di allenamento allegati ed estrai TUTTI i giorni e TUTTI gli esercizi nel formato JSON richiesto.
 Regole:
 1. Ordina i giorni come compaiono; unisci eventuali giorni che continuano su più pagine/foto; icona solo tra chest, legs, back, shoulders, arms, push, pull, core, fullbody, cardio, dumbbell.
-2. Mantieni varianti tecniche nel nome esercizio; metti eventuali superset/tecniche in "coachNote".
+2. Mantieni varianti tecniche nel nome esercizio; metti eventuali superset/tecniche/TUT/fermi/squeeze in "coachNote".
 3. Progressioni settimanali S1..S9 (default 6 settimane se non variano) ed eventuale week0 solo se esplicita.
-4. "target" con "x" minuscola (es. "4x6", "2x4 + 2x6", "3x10+10"), senza recuperi o note dentro "target".
+4. "target" con "x" minuscola e blocchi separati da " + " (es. "4x6", "2x8 + 2x10", "2x8 + 2x10 + 2x2"), senza recuperi o note dentro "target". Per drop-set sullo stesso blocco usa "3x10+10" senza spazi attorno al +.
 5. "rests" allineato 1-a-1 con i blocchi di "target", normalizzato (es. "2'30\\"", "2'", "90s").
 6. Non inventare dati assenti; se non è una scheda, restituisci { "days": [] }.`;
+
+const SYSTEM_PROMPT_TEXT = `Sei un preparatore atletico esperto e un assistente per "Avanguard PT".
+Il Personal Trainer ha scritto o dettato una scheda in linguaggio naturale/discorsivo (o semi-strutturato) in italiano.
+Trasformala in una scheda pulita, ordinata e pronta per l'app nel formato JSON richiesto.
+Regole fondamentali:
+1. Correggi refusi e capitalizza in modo pulito i nomi di giorni ed esercizi (es. "panca piana" -> "Panca Piana Bilanciere" o "Panca Piana" mantenendo esattamente la variante indicata dal PT).
+2. Se non è indicato un nome di giorno, crea "Giorno 1". Scegli l'icona più coerente tra: chest, legs, back, shoulders, arms, push, pull, core, fullbody, cardio, dumbbell.
+3. BLOCCHI MULTIPLI: frasi come "2 x 8 poi 2 x 10 poi 2x2", "due serie da 8 e due da 10", "top set 2x4 + back off 2x8" diventano un unico esercizio con "target": "2x8 + 2x10 + 2x2" (sempre con "x" minuscola e " + " con spazi tra blocchi distinti così l'app mostra carichi separati per ogni blocco).
+4. NOTE TECNICHE: istruzioni discorsive come "ma con squeeze", "fermo 1 secondo al petto", "eccentrica lenta", "RPE 8", "in superset con...", "ultimo blocco con squeeze" vanno pulite e messe in "coachNote" (es. "Squeeze sull'ultimo blocco 2x2"), MAI dentro "target".
+5. RECUPERI: "recupero 2 minuti", "rec 90s", "3' sul primo e 2' sul secondo" vanno nell'array "rests" allineato 1-a-1 ai blocchi (es. ["3'", "2'"]). Se non specificato, lascia array vuoto [].
+6. PROGRESSIONI: se il testo cita settimane (S1, S2, S3-4, ecc.), compilale in "weeks"; se non le cita, compila una voce per week 1 (verrà estesa automaticamente a tutte le settimane della scheda). Inserisci "week0" solo se esplicitamente menzionata (S0 / test).
+7. Non inventare esercizi che il PT non ha scritto.`;
 
 const RESPONSE_SCHEMA = {
     type: 'OBJECT',
@@ -210,10 +223,10 @@ const RESPONSE_SCHEMA = {
     required: ['days'],
 };
 
-function normalizeAiDays(rawDays) {
+function normalizeAiDays(rawDays, preferredWeeks = MIN_WEEKS) {
     if (!Array.isArray(rawDays)) return { days: [], detectedWeeks: MIN_WEEKS };
 
-    let maxDetectedWeek = MIN_WEEKS;
+    let maxDetectedWeek = Math.max(MIN_WEEKS, Math.min(MAX_WEEKS, Number(preferredWeeks) || MIN_WEEKS));
     for (const rawDay of rawDays) {
         if (!isPlainObject(rawDay) || !Array.isArray(rawDay.exercises)) continue;
         for (const rawEx of rawDay.exercises) {
@@ -354,7 +367,7 @@ module.exports = async (req, res) => {
         return res.status(500).json({ error: 'Chiave GEMINI_API_KEY mancante su Vercel.' });
     }
 
-    const rl = checkRateLimit(req, { scope: 'admin-parse-pdf', maxReq: 15 });
+    const rl = checkRateLimit(req, { scope: 'admin-parse-pdf', maxReq: 20 });
     if (!rl.allowed) {
         res.setHeader('Retry-After', String(rl.retryAfterSec));
         return res.status(429).json({ error: `Troppe richieste AI. Riprova tra ${rl.retryAfterSec}s.` });
@@ -366,69 +379,87 @@ module.exports = async (req, res) => {
     const body = parseJsonBody(req, res, MAX_REQUEST_BYTES);
     if (!body) return;
 
+    const rawText = typeof body.text === 'string' ? body.text.trim() : '';
     const rawFiles = Array.isArray(body.files) ? body.files : [];
-    if (rawFiles.length === 0) {
-        return res.status(400).json({ error: 'Nessun PDF o immagine ricevuto.' });
-    }
-    if (rawFiles.length > MAX_FILES) {
-        return res.status(400).json({ error: `Puoi inviare al massimo ${MAX_FILES} file alla volta.` });
-    }
+    const preferredWeeks = Number(body.total_weeks) || MIN_WEEKS;
 
-    const validatedFiles = [];
-    let totalBytes = 0;
+    let systemPrompt = SYSTEM_PROMPT_FILES;
+    let userParts = [];
 
-    for (let i = 0; i < rawFiles.length; i++) {
-        const item = rawFiles[i];
-        if (!isPlainObject(item) || typeof item.base64 !== 'string' || !item.base64.trim()) {
-            return res.status(400).json({ error: 'Uno dei file caricati è vuoto o non valido.' });
+    if (rawText && rawFiles.length === 0) {
+        if (rawText.length < 4) {
+            return res.status(400).json({ error: 'Scrivi almeno un esercizio da trasformare.' });
+        }
+        if (rawText.length > MAX_TEXT_CHARS) {
+            return res.status(413).json({ error: 'Testo troppo lungo (max 25.000 caratteri).' });
+        }
+        systemPrompt = SYSTEM_PROMPT_TEXT;
+        userParts = [{
+            text: `Durata scheda target: ${preferredWeeks} settimane.\n\nTesto della scheda scritto dal PT:\n"""\n${rawText}\n"""`,
+        }];
+    } else {
+        if (rawFiles.length === 0) {
+            return res.status(400).json({ error: 'Nessun PDF, immagine o testo ricevuto.' });
+        }
+        if (rawFiles.length > MAX_FILES) {
+            return res.status(400).json({ error: `Puoi inviare al massimo ${MAX_FILES} file alla volta.` });
         }
 
-        const cleanBase64 = item.base64
-            .trim()
-            .replace(/^data:[a-z0-9.+/-]+;base64,/i, '')
-            .replace(/\s+/g, '');
+        const validatedFiles = [];
+        let totalBytes = 0;
 
-        if (!/^[A-Za-z0-9+/=]+$/.test(cleanBase64)) {
-            return res.status(400).json({ error: 'Formato base64 non valido.' });
+        for (let i = 0; i < rawFiles.length; i++) {
+            const item = rawFiles[i];
+            if (!isPlainObject(item) || typeof item.base64 !== 'string' || !item.base64.trim()) {
+                return res.status(400).json({ error: 'Uno dei file caricati è vuoto o non valido.' });
+            }
+
+            const cleanBase64 = item.base64
+                .trim()
+                .replace(/^data:[a-z0-9.+/-]+;base64,/i, '')
+                .replace(/\s+/g, '');
+
+            if (!/^[A-Za-z0-9+/=]+$/.test(cleanBase64)) {
+                return res.status(400).json({ error: 'Formato base64 non valido.' });
+            }
+
+            const buf = Buffer.from(cleanBase64, 'base64');
+            if (buf.byteLength === 0) {
+                return res.status(400).json({ error: 'File vuoto.' });
+            }
+
+            totalBytes += buf.byteLength;
+            if (totalBytes > MAX_TOTAL_BYTES) {
+                return res.status(413).json({ error: 'I file superano il limite massimo di 3 MB totali.' });
+            }
+
+            const mimeType = detectMimeFromMagicBytes(buf);
+            if (!mimeType) {
+                return res.status(400).json({ error: 'Formato non supportato (usa PDF, JPG, PNG o WebP).' });
+            }
+
+            validatedFiles.push({
+                mimeType,
+                base64: cleanBase64,
+                fileName: typeof item.fileName === 'string' ? item.fileName.trim().slice(0, 120) : `file_${i + 1}`,
+            });
         }
 
-        const buf = Buffer.from(cleanBase64, 'base64');
-        if (buf.byteLength === 0) {
-            return res.status(400).json({ error: 'File vuoto.' });
-        }
-
-        totalBytes += buf.byteLength;
-        if (totalBytes > MAX_TOTAL_BYTES) {
-            return res.status(413).json({ error: 'I file superano il limite massimo di 3 MB totali.' });
-        }
-
-        const mimeType = detectMimeFromMagicBytes(buf);
-        if (!mimeType) {
-            return res.status(400).json({ error: 'Formato non supportato (usa PDF, JPG, PNG o WebP).' });
-        }
-
-        validatedFiles.push({
-            mimeType,
-            base64: cleanBase64,
-            fileName: typeof item.fileName === 'string' ? item.fileName.trim().slice(0, 120) : `file_${i + 1}`,
+        userParts = validatedFiles.map(f => ({
+            inlineData: { mimeType: f.mimeType, data: f.base64 },
+        }));
+        userParts.push({
+            text: `Estrai la scheda di allenamento completa da ${validatedFiles.length} file allegati in ordine.`,
         });
     }
 
-    const userParts = validatedFiles.map(f => ({
-        inlineData: { mimeType: f.mimeType, data: f.base64 },
-    }));
-    userParts.push({
-        text: `Estrai la scheda di allenamento completa da ${validatedFiles.length} file allegati in ordine.`,
-    });
-
     const geminiPayload = {
-        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+        systemInstruction: { parts: [{ text: systemPrompt }] },
         contents: [{ role: 'user', parts: userParts }],
         generationConfig: {
             maxOutputTokens: 8192,
             responseMimeType: 'application/json',
             responseSchema: RESPONSE_SCHEMA,
-            thinkingConfig: { thinkingLevel: 'LOW' },
         },
     };
 
@@ -487,10 +518,10 @@ module.exports = async (req, res) => {
             .trim();
 
         const parsedJson = JSON.parse(cleanedJson);
-        const { days, detectedWeeks } = normalizeAiDays(parsedJson?.days);
+        const { days, detectedWeeks } = normalizeAiDays(parsedJson?.days, preferredWeeks);
 
         if (days.length === 0) {
-            return res.status(422).json({ error: 'Nessun giorno o esercizio riconosciuto nel file.' });
+            return res.status(422).json({ error: 'Nessun giorno o esercizio riconosciuto nel contenuto.' });
         }
 
         return res.status(200).json({

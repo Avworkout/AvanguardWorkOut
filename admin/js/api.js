@@ -140,4 +140,11 @@ export const api = {
 
     // AI PDF / Photo parser
     parsePdfWithAi: (files) => apiRequest('/api/parse-pdf', { method: 'POST', body: { files } }),
+
+    // AI PDF / Photo / Text parser
+    parsePdfWithAi: (files) => apiRequest('/api/parse-pdf', { method: 'POST', body: { files } }),
+    parseTextWithAi: (text, totalWeeks = 6) => apiRequest('/api/parse-pdf', {
+        method: 'POST',
+        body: { text, total_weeks: totalWeeks },
+    }),
 };
