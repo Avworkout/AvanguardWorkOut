@@ -1594,151 +1594,45 @@ html[data-site-bg="4"] body::before {
     background: #000000;
 }
 
-/* ---------- 4 SFONDI CARD PRINCIPALE DASHBOARD (#body-stage) ---------- */
+/* ---------- 4 SFONDI CARD PRINCIPALE DASHBOARD (solo modalità Sfondo) ---------- */
 html[data-card-bg] #body-stage.dash-featured-card {
-    border-radius: var(--radius-xl);
-    border: 1px solid var(--glass-border);
-    box-shadow: var(--glass-rim), var(--shadow-panel);
-    transition: background 0.22s ease, border-color 0.22s ease;
-}
-html[data-card-bg] #body-stage .stage-backdrop-hero {
-    background: transparent !important;
-    border: none !important;
-    box-shadow: none !important;
+    background: transparent;
+    border: none;
+    box-shadow: none;
 }
 
-html[data-card-bg="1"] #body-stage.dash-featured-card {
+html[data-card-bg="1"] #body-stage .stage-backdrop-hero {
     background:
-        radial-gradient(64% 68% at 50% 46%, rgba(var(--amber-rgb, 226, 184, 59), 0.09) 0%, transparent 64%),
+        radial-gradient(64% 68% at 50% 46%, rgba(var(--amber-rgb, 226, 184, 59), 0.11) 0%, transparent 64%),
         linear-gradient(160deg, rgba(255, 255, 255, 0.06) 0%, rgba(13, 16, 24, 0.80) 100%);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-rim), var(--shadow-panel);
 }
-html[data-card-bg="2"] #body-stage.dash-featured-card {
+
+html[data-card-bg="2"] #body-stage .stage-backdrop-hero {
     background:
-        radial-gradient(85% 65% at 50% 28%, rgba(var(--amber-rgb, 226, 184, 59), 0.32) 0%, rgba(var(--amber-rgb, 226, 184, 59), 0.08) 48%, transparent 78%),
+        radial-gradient(85% 65% at 50% 28%, rgba(var(--amber-rgb, 226, 184, 59), 0.34) 0%, rgba(var(--amber-rgb, 226, 184, 59), 0.09) 48%, transparent 78%),
         linear-gradient(180deg, rgba(16, 20, 29, 0.90) 0%, rgba(9, 11, 17, 0.95) 100%);
-    border-color: var(--amber-border);
+    border: 1px solid var(--amber-border);
+    box-shadow: var(--glass-rim), var(--shadow-panel);
 }
-html[data-card-bg="3"] #body-stage.dash-featured-card {
+
+html[data-card-bg="3"] #body-stage .stage-backdrop-hero {
     background-color: rgba(11, 15, 23, 0.92);
     background-image:
-        radial-gradient(70% 55% at 50% 40%, rgba(var(--amber-rgb, 226, 184, 59), 0.14) 0%, transparent 72%),
+        radial-gradient(70% 55% at 50% 40%, rgba(var(--amber-rgb, 226, 184, 59), 0.15) 0%, transparent 72%),
         linear-gradient(rgba(255, 255, 255, 0.075) 1px, transparent 1px),
         linear-gradient(90deg, rgba(255, 255, 255, 0.075) 1px, transparent 1px);
     background-size: 100% 100%, 24px 24px, 24px 24px;
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-rim), var(--shadow-panel);
 }
-html[data-card-bg="4"] #body-stage.dash-featured-card {
+
+html[data-card-bg="4"] #body-stage .stage-backdrop-hero {
     background:
-        radial-gradient(circle at 50% 40%, rgba(var(--amber-rgb, 226, 184, 59), 0.12), transparent 65%),
+        radial-gradient(circle at 50% 40%, rgba(var(--amber-rgb, 226, 184, 59), 0.14), transparent 65%),
         repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.065) 0 3px, rgba(0, 0, 0, 0.45) 3px 9px),
         #0a0d14;
-}
-
-/* Vista Impostazioni */
-.settings-grid {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-}
-.settings-block {
-    padding: 18px;
-}
-.settings-choices-grid {
-    display: grid;
-    gap: 10px;
-}
-.settings-choices-grid.is-6 {
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-}
-.settings-choices-grid.is-4 {
-    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-}
-.settings-choice-card {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 7px;
-    padding: 11px;
-    border-radius: 14px;
     border: 1px solid var(--glass-border);
-    background: rgba(10, 13, 20, 0.56);
-    color: var(--text);
-    text-align: left;
-    cursor: pointer;
-    transition: all 0.16s ease;
-}
-.settings-choice-card:hover {
-    border-color: rgba(255, 255, 255, 0.22);
-    transform: translateY(-1px);
-}
-.settings-choice-card.active {
-    border-color: var(--amber);
-    background: var(--amber-soft);
-    box-shadow: 0 0 0 1px var(--amber-border), 0 8px 22px rgba(0, 0, 0, 0.28);
-}
-.settings-theme-swatch {
-    width: 100%;
-    height: 30px;
-    border-radius: 9px;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
-}
-.settings-bg-thumb {
-    width: 100%;
-    height: 62px;
-    border-radius: 10px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-}
-.settings-choice-name {
-    font-size: 13px;
-    font-weight: 800;
-}
-.settings-choice-desc {
-    font-size: 11px;
-    color: var(--text-muted);
-}
-
-/* Anteprima PDF a matrice settimanale */
-.preview-pdf-matrix-wrap {
-    overflow-x: auto;
-    border-radius: 14px;
-    background: #ffffff;
-    color: #111827;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.45);
-}
-.preview-pdf-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 12px 14px;
-    background: #0f131c;
-    color: #f8fafc;
-    border-bottom: 3px solid #e2b83b;
-}
-.preview-pdf-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 10.5px;
-}
-.preview-pdf-table th {
-    background: #181e2c;
-    color: #e2e8f0;
-    padding: 5px 6px;
-    text-align: center;
-    font-weight: 800;
-    border: 1px solid #283044;
-    white-space: nowrap;
-}
-.preview-pdf-table th:first-child {
-    text-align: left;
-}
-.preview-pdf-table td {
-    padding: 6px;
-    border: 1px solid #e2e8f0;
-    vertical-align: top;
-    line-height: 1.35;
-}
-.preview-pdf-table td.is-changed {
-    background: #fef9e7;
-    border-left: 2.5px solid #e2b83b;
+    box-shadow: var(--glass-rim), var(--shadow-panel);
 }
