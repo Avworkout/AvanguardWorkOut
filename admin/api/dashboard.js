@@ -140,8 +140,6 @@ module.exports = async (req, res) => {
             const recontactStr = typeof plan.recontact_date === 'string' ? plan.recontact_date.slice(0, 10) : '';
             const isExpiring = plan.is_active && !isTerminated && recontactStr && recontactStr <= alertHorizon;
             const isOverdueRecontact = plan.is_active && !isTerminated && recontactStr && recontactStr <= today;
-            
-            r <= today;
 
             if (isExpiring) {
                 expiringSoon += 1;
