@@ -15,7 +15,7 @@ const { authenticateTrainer } = require('./_lib/crypto');
 
 const GEMINI_MODELS = process.env.GEMINI_MODEL
     ? [process.env.GEMINI_MODEL.trim()]
-    : ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+    : ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-4-hydrogen', 'gemini-3.6-flash'];
 
 const MAX_TOTAL_BYTES = 3 * 1024 * 1024;
 const MAX_REQUEST_BYTES = 4.4 * 1024 * 1024;
