@@ -511,3 +511,43 @@ export function exportShiftsToPdf(trainerName, monthLabel, summary, entries, tpl
 
     doc.save(`Avanguard_Turni_${safeText(monthLabel).replace(/\s+/g, '_')}.pdf`);
 }
+
+export function exportCalendarMonthPdf(...args) {
+    // Se chiamato con un singolo oggetto { trainerName, monthLabel, summary, entries, templates / tplMap }
+    if (args.length === 1 && args[0] && typeof args[0] === 'object' && !Array.isArray(args[0])) {
+        const opts = args[0];
+        const tplMap = opts.tplMap instanceof Map
+            ? opts.tplMap
+            : new Map((Array.isArray(opts.templates) ? opts.templates : []).map(t => [t.id, t]));
+        return exportShiftsToPdf(
+            opts.trainerName || opts.trainer || 'Coach',
+            opts.monthLabel || opts.month || '',
+            opts.summary || {},
+            Array.isArray(opts.entries) ? opts.entries : [],
+            tplMap
+        );
+    }
+
+    // Se chiamato con i 5 argomenti standard (trainerName, monthLabel, summary, entries, tplMap/templates)
+    const [a, b, c, d, e] = args;
+    if (e instanceof Map) {
+        return exportShiftsToPdf(a, b, c, d, e);
+    }
+    if (Array.isArray(e)) {
+        return exportShiftsToPdf(a, b, c, d, new Map(e.map(t => [t.id, t])));
+    }
+
+    // Fallback flessibile per qualsiasi altro ordine di parametri posizionali
+    const arrs = args.filter(Array.isArray);
+    const templates = arrs.find(arr => arr.some(x => x && 'label' in x && !('shift_date' in x))) || [];
+    const entries = arrs.find(arr => arr.some(x => x && ('shift_date' in x || 'template_id' in x)))
+        || arrs.find(arr => arr !== templates)
+        || [];
+    const tplMap = args.find(x => x instanceof Map) || new Map(templates.map(t => [t.id, t]));
+    const summary = args.find(x => x && typeof x === 'object' && !Array.isArray(x) && !(x instanceof Map)) || {};
+    const strings = args.filter(x => typeof x === 'string');
+    const monthLabel = strings.find(s => /\d{4}|\b(gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic)/i.test(s)) || strings[1] || strings[0] || '';
+    const trainerName = strings.find(s => s !== monthLabel) || 'Coach';
+
+    return exportShiftsToPdf(trainerName, monthLabel, summary, entries, tplMap);
+}
