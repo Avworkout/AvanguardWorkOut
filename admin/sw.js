@@ -1,40 +1,33 @@
-// Service Worker v2 — Avanguard PT Admin PWA (resiliente su preview + cache body assets)
-const CACHE_NAME = 'avanguard-admin-v7';
+const CACHE_NAME = 'avanguard-admin-v10';
 
 const CORE_ASSETS = [
     './',
     './index.html',
     './manifest.json',
-    './data/exercises-base.json',
+    './assets/logo.svg',
     './css/tokens.css',
     './css/layout.css',
     './css/components.css',
     './css/body-map.css',
     './css/calendar.css',
     './js/api.js',
-    './js/state.js',
+    './js/archive.js',
     './js/auth.js',
     './js/body-map.js',
-    './js/exercises.js',
+    './js/calendar.js',
     './js/dashboard.js',
-    './js/archive.js',
+    './js/exercises.js',
+    './js/main.js',
     './js/plan-editor.js',
     './js/plan-pdf.js',
-    './js/calendar.js',
-    './js/main.js',
+    './js/settings.js',
+    './js/state.js',
+    './data/exercises-base.json',
 ];
 
 self.addEventListener('install', (event) => {
     event.waitUntil(
-        caches.open(CACHE_NAME).then((cache) =>
-            Promise.allSettled(
-                CORE_ASSETS.map((url) =>
-                    fetch(url, { credentials: 'same-origin' })
-                        .then((res) => (res.ok ? cache.put(url, res) : null))
-                        .catch(() => null)
-                )
-            )
-        )
+        caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS)).catch(() => {})
     );
     self.skipWaiting();
 });
@@ -50,21 +43,23 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
     const req = event.request;
-    if (req.url.includes('/api/') || req.method !== 'GET') return;
-
-    if (req.url.startsWith(self.location.origin)) {
-        event.respondWith(
-            caches.open(CACHE_NAME).then((cache) =>
-                cache.match(req).then((cached) => {
-                    const network = fetch(req)
-                        .then((res) => {
-                            if (res && res.ok) cache.put(req, res.clone());
-                            return res;
-                        })
-                        .catch(() => cached);
-                    return cached || network;
-                })
-            )
-        );
+    if (req.method !== 'GET' || req.url.includes('/api/') || req.url.includes('supabase.co')) {
+        return;
     }
+
+    const isLocal = req.url.startsWith(self.location.origin);
+    if (!isLocal) return;
+
+    // Network-First: prende sempre i file aggiornati da Vercel, fallback cache solo offline
+    event.respondWith(
+        fetch(req)
+            .then((res) => {
+                if (res && res.ok) {
+                    const copy = res.clone();
+                    caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+                }
+                return res;
+            })
+            .catch(() => caches.match(req))
+    );
 });
