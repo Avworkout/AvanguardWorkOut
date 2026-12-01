@@ -35,7 +35,7 @@ export const adminState = {
     },
 
     // Body map state
-    bodySide: 'upper', // 'upper' | 'front' | 'back'
+    bodySide: 'sfondo', // 'sfondo' | 'body'
     hoveredMuscle: null,
     selectedMuscle: 'chest',
 
