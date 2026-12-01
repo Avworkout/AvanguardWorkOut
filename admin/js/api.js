@@ -50,7 +50,7 @@ export async function apiRequest(path, { method = 'GET', body = undefined, admin
         data = null;
     }
 
-    if (res.status === 401 && !path.startsWith('/api/auth')) {
+    if (res.status === 401 && !path.startsWith('/api/auth') && getStoredAdminCode()) {
         adminHooks.onUnauthorized();
     }
 
@@ -69,7 +69,7 @@ export const api = {
     checkSession: () => apiRequest('/api/auth', { method: 'GET' }),
     login: (adminCode) => apiRequest('/api/auth', {
         method: 'POST',
-        body: { admin_code: adminCode },
+        body: { action: 'login', admin_code: String(adminCode || '').trim() },
         adminCode: '',
     }),
 
