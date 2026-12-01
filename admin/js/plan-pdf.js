@@ -2,6 +2,8 @@
    AVANGUARD PT v3.1 — GENERATORE PDF PULITO (SCHEDE & CALENDARIO TURNI)
    ==================================================================== */
 
+import showToast from './state.js';
+
 function safeText(str) {
     return String(str ?? '')
         .replace(/[’‘]/g, "'")
@@ -14,7 +16,7 @@ function safeText(str) {
 
 export function exportPlanToPdf(clientName, plan, trainerName = '') {
     if (!window.jspdf || !window.jspdf.jsPDF) {
-        alert('Libreria PDF non disponibile. Verifica la connessione.');
+        showToast('Libreria PDF non disponibile. Verifica la connessione.', 'err');
         return;
     }
 
@@ -110,8 +112,10 @@ export function exportPlanToPdf(clientName, plan, trainerName = '') {
             const note = ex.coachNote || '';
 
             const nameLines = doc.splitTextToSize(safeText(ex.name || '-'), 88);
+            const targetLines = doc.splitTextToSize(safeText(target), 32);
+            const restLines = doc.splitTextToSize(safeText(restStr), 22);
             const noteLines = note ? doc.splitTextToSize(safeText(note), 28) : ['-'];
-            const maxLines = Math.max(nameLines.length, noteLines.length, 1);
+            const maxLines = Math.max(nameLines.length, targetLines.length, restLines.length, noteLines.length, 1);
             const rowH = Math.max(7.5, maxLines * 4.2 + 3.2);
 
             ensureSpace(rowH + 3);
@@ -161,7 +165,7 @@ export function exportPlanToPdf(clientName, plan, trainerName = '') {
 
 export function exportCalendarMonthPdf(monthLabel, trainerName, templates, entries, summary) {
     if (!window.jspdf || !window.jspdf.jsPDF) {
-        alert('Libreria PDF non disponibile.');
+        showToast('Libreria PDF non disponibile. Verifica la connessione.', 'err');
         return;
     }
 

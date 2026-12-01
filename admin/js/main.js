@@ -3,7 +3,7 @@
    ==================================================================== */
 
 import { adminState, registerAdminHooks, closeModal, showToast } from './state.js';
-import { initAuth, restoreTrainerSession } from './auth.js';
+import { initAuth, restoreTrainerSession, logoutTrainer } from './auth.js';
 import { initBodyMapControls, renderBodyMap } from './body-map.js';
 import {
     loadAllExerciseData,
@@ -36,15 +36,27 @@ import {
 
 const VIEWS = ['dashboard', 'exercises', 'archive', 'plan-editor', 'calendar'];
 
-export function navigateTo(viewName) {
+export function navigateTo(viewName, { force = false } = {}) {
     const target = VIEWS.includes(viewName) ? viewName : 'dashboard';
+
+    if (
+        !force &&
+        adminState.activeView === 'plan-editor' &&
+        target !== 'plan-editor' &&
+        adminState.editor.isDirty
+    ) {
+        if (!confirm('Hai modifiche non salvate nella scheda. Uscire comunque?')) {
+            return;
+        }
+        adminState.editor.isDirty = false;
+    }
+
     adminState.activeView = target;
 
     VIEWS.forEach((v) => {
         document.getElementById(`view-${v}`)?.classList.toggle('hidden', v !== target);
     });
 
-    // Evidenzia voce nel dock slim
     const navMatch = target === 'plan-editor' ? 'archive' : target;
     document.querySelectorAll('.slim-dock [data-nav]').forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.nav === navMatch);
@@ -69,22 +81,22 @@ function openExercisesForMuscle(muscleSlug) {
 }
 
 async function bootstrapTrainerWorkspace() {
-    try {
-        await Promise.all([
-            loadAllExerciseData(),
-            refreshDashboard(),
-            refreshArchive(),
-            refreshCalendar(),
-        ]);
-        navigateTo('dashboard');
-        renderBodyMap();
-    } catch (err) {
-        showToast(err.message || 'Errore caricamento dati iniziali.', 'err');
+    const results = await Promise.allSettled([
+        loadAllExerciseData(),
+        refreshDashboard(),
+        refreshArchive(),
+        refreshCalendar(),
+    ]);
+
+    const failed = results.filter(r => r.status === 'rejected');
+    if (failed.length > 0) {
+        showToast('Alcuni dati non si sono caricati. Riprova tra poco.', 'err');
     }
+
+    navigateTo('dashboard', { force: true });
 }
 
 function initGlobalNavigationAndModals() {
-    // Click su link [data-nav] (topbar, dock, pulsante indietro)
     document.addEventListener('click', (e) => {
         const navBtn = e.target.closest('[data-nav]');
         if (navBtn) {
@@ -103,14 +115,12 @@ function initGlobalNavigationAndModals() {
         }
     });
 
-    // Tasto Escape chiude eventuali modali aperti
     document.addEventListener('keydown', (e) => {
         if (e.key !== 'Escape') return;
         document.querySelectorAll('.modal-backdrop:not(.hidden)').forEach((m) => m.classList.add('hidden'));
     });
 }
 
-// Registra i callback condivisi tra moduli
 registerAdminHooks({
     navigateTo,
     refreshDashboard,
@@ -126,6 +136,10 @@ registerAdminHooks({
     openExercisesForMuscle,
     insertExerciseIntoEditor,
     showCodeReveal: showCodeRevealModal,
+    onUnauthorized: () => {
+        logoutTrainer(true);
+        showToast('Sessione scaduta o codice revocato. Accedi di nuovo.', 'err');
+    },
 });
 
 document.addEventListener('DOMContentLoaded', async () => {

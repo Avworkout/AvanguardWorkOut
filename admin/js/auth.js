@@ -1,5 +1,5 @@
 /* ====================================================================
-   AVANGUARD PT v3.1 — LOGIN PT, REGISTRAZIONE PROTETTA & SESSIONE
+   AVANGUARD PT v3.1 — LOGIN PT & SESSIONE (solo accesso con codice)
    ==================================================================== */
 
 import {
@@ -9,7 +9,7 @@ import {
     clearStoredAdminCode,
 } from './api.js';
 
-import { adminState, getInitials, showToast } from './state.js';
+import { adminState, resetAdminState, getInitials, showToast } from './state.js';
 
 let _onAuthenticated = null;
 
@@ -47,33 +47,20 @@ export function showAdminShell(trainer) {
     document.getElementById('admin-shell')?.classList.remove('hidden');
 }
 
-export function logoutTrainer() {
+export function logoutTrainer(silent = false) {
     clearStoredAdminCode();
-    adminState.trainer = null;
-    adminState.clients = [];
-    adminState.customExercises = [];
+    resetAdminState();
     const codeInp = document.getElementById('auth-admin-code');
     if (codeInp) codeInp.value = '';
     setAuthError('');
     showAuthScreen();
-    showToast('Sessione PT terminata.');
-}
-
-function switchAuthTab(mode) {
-    const isReg = mode === 'register';
-    document.getElementById('auth-tab-login')?.classList.toggle('active', !isReg);
-    document.getElementById('auth-tab-register')?.classList.toggle('active', isReg);
-    document.getElementById('auth-login-form')?.classList.toggle('hidden', isReg);
-    document.getElementById('auth-register-form')?.classList.toggle('hidden', !isReg);
-    setAuthError('');
+    if (!silent) showToast('Sessione PT terminata.');
 }
 
 export function initAuth(onAuthenticated) {
     _onAuthenticated = onAuthenticated;
 
-    document.getElementById('auth-tab-login')?.addEventListener('click', () => switchAuthTab('login'));
-    document.getElementById('auth-tab-register')?.addEventListener('click', () => switchAuthTab('register'));
-    document.getElementById('logout-btn')?.addEventListener('click', logoutTrainer);
+    document.getElementById('logout-btn')?.addEventListener('click', () => logoutTrainer(false));
 
     const loginForm = document.getElementById('auth-login-form');
     loginForm?.addEventListener('submit', async (e) => {
@@ -96,34 +83,6 @@ export function initAuth(onAuthenticated) {
             setAuthError(err.message || 'Codice PT non riconosciuto.');
         } finally {
             if (btn) { btn.disabled = false; btn.textContent = 'Entra in Dashboard'; }
-        }
-    });
-
-    const regForm = document.getElementById('auth-register-form');
-    regForm?.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        setAuthError('');
-        const name = document.getElementById('reg-pt-name')?.value.trim() || '';
-        const admin_code = document.getElementById('reg-pt-code')?.value.trim() || '';
-        const setup_secret = document.getElementById('reg-setup-secret')?.value.trim() || '';
-        const btn = document.getElementById('auth-register-submit');
-
-        if (!name || admin_code.length < 6) {
-            setAuthError('Inserisci nome PT e codice segreto di almeno 6 caratteri.');
-            return;
-        }
-
-        if (btn) { btn.disabled = true; btn.textContent = 'Creazione...'; }
-        try {
-            const res = await api.registerTrainer({ name, admin_code, setup_secret });
-            setStoredAdminCode(admin_code);
-            showAdminShell(res.trainer);
-            showToast(`Account PT "${res.trainer.name}" creato.`);
-            if (_onAuthenticated) await _onAuthenticated(res.trainer);
-        } catch (err) {
-            setAuthError(err.message || 'Impossibile creare l\'account PT.');
-        } finally {
-            if (btn) { btn.disabled = false; btn.textContent = 'Crea Account PT'; }
         }
     });
 }

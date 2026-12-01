@@ -15,6 +15,8 @@ import {
 import { renderBodyMap } from './body-map.js';
 
 let _searchTimer = null;
+let _searchSeq = 0;
+
 
 function renderClientTypesDonut(breakdown) {
     const host = document.getElementById('chart-client-types');
@@ -28,7 +30,7 @@ function renderClientTypesDonut(breakdown) {
 
     const pPriv = totalPlans > 0 ? Math.round((priv / totalPlans) * 100) : 0;
     const pStud = totalPlans > 0 ? Math.round((stud / totalPlans) * 100) : 0;
-    const pOnl = totalPlans > 0 ? Math.max(0, 100 - pPriv - pStud) : 0;
+    const pOnl = onl > 0 ? Math.max(0, 100 - pPriv - pStud) : 0;
 
     const r = 38;
     const c = 2 * Math.PI * r;
@@ -316,22 +318,16 @@ export function initDashboardEvents() {
     const searchInput = document.getElementById('global-search-input');
     const searchBox = document.getElementById('global-search-results');
 
-    searchInput?.addEventListener('input', () => {
-        const q = searchInput.value.trim();
-        if (_searchTimer) clearTimeout(_searchTimer);
-        if (q.length < 2) {
-            searchBox?.classList.add('hidden');
-            return;
-        }
-        _searchTimer = setTimeout(async () => {
+    _searchTimer = setTimeout(async () => {
+            const reqId = ++_searchSeq;
             try {
                 const res = await api.getDashboard(q);
+                if (reqId !== _searchSeq) return;
                 renderGlobalSearchDropdown(res.search_results);
             } catch (_) {
-                searchBox?.classList.add('hidden');
+                if (reqId === _searchSeq) searchBox?.classList.add('hidden');
             }
         }, 260);
-    });
 
     searchBox?.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-search-client]');

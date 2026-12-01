@@ -84,8 +84,12 @@ function renderClientDetail(client) {
     const curWeek = client.progress_summary?.current_week ?? 1;
 
     const cleanPhone = String(client.phone || '').replace(/[^\d+]/g, '');
-    const waLink = cleanPhone
-        ? `<a href="https://wa.me/${encodeURIComponent(cleanPhone.replace(/^\+/, ''))}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">WhatsApp ↗</a>`
+    let waDigits = String(client.phone || '').replace(/[^\d+]/g, '').replace(/^\+/, '');
+    if (waDigits.length >= 9 && waDigits.length <= 10 && !waDigits.startsWith('39')) {
+        waDigits = `39${waDigits}`;
+    }
+    const waLink = waDigits
+        ? `<a href="https://wa.me/${encodeURIComponent(waDigits)}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">WhatsApp ↗</a>`
         : '';
 
     const renderPlanRow = (plan) => {
@@ -314,12 +318,15 @@ export function initArchiveEvents() {
         if (paidBtn) {
             const planId = paidBtn.dataset.archPaid;
             const nextPaid = paidBtn.dataset.nextPaid === '1';
+            paidBtn.disabled = true;
             try {
                 await api.updatePlan({ id: planId, is_paid: nextPaid });
                 await Promise.all([refreshArchive(), adminHooks.refreshDashboard()]);
                 showToast(nextPaid ? 'Scheda segnata come saldata.' : 'Scheda riportata da saldare.');
             } catch (err) {
                 showToast(err.message || 'Errore aggiornamento saldo.', 'err');
+            } finally {
+                paidBtn.disabled = false;
             }
             return;
         }
@@ -340,7 +347,7 @@ export function initArchiveEvents() {
         const pdfBtn = e.target.closest('[data-arch-pdf-plan]');
         if (pdfBtn) {
             const plan = (client.plans_history || []).find(p => p.id === pdfBtn.dataset.archPdfPlan);
-            if (plan) exportPlanToPdf(client.name, plan);
+            if (plan) exportPlanToPdf(client.name, plan, adminState.trainer?.name || '');
             return;
         }
 

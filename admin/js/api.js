@@ -2,6 +2,8 @@
    AVANGUARD PT v3.1 — CLIENT FETCH API (/api/*) CON HEADER x-admin-code
    ==================================================================== */
 
+import { adminHooks } from './state.js';
+
 const SESSION_CODE_KEY = 'avanguard_pt_admin_code';
 
 export function getStoredAdminCode() {
@@ -27,9 +29,10 @@ export function clearStoredAdminCode() {
 
 export async function apiRequest(path, { method = 'GET', body = undefined, adminCode = null } = {}) {
     const code = adminCode !== null ? adminCode : getStoredAdminCode();
-    const headers = {
-        'Content-Type': 'application/json',
-    };
+    const headers = {};
+    if (body !== undefined) {
+        headers['Content-Type'] = 'application/json';
+    }
     if (code) {
         headers['x-admin-code'] = code;
     }
@@ -47,6 +50,10 @@ export async function apiRequest(path, { method = 'GET', body = undefined, admin
         data = null;
     }
 
+    if (res.status === 401 && !path.startsWith('/api/auth')) {
+        adminHooks.onUnauthorized();
+    }
+
     if (!res.ok) {
         const err = new Error(data?.error || `Errore richiesta (${res.status})`);
         err.status = res.status;
@@ -58,16 +65,11 @@ export async function apiRequest(path, { method = 'GET', body = undefined, admin
 }
 
 export const api = {
-    // Auth
+    // Auth (solo login)
     checkSession: () => apiRequest('/api/auth', { method: 'GET' }),
     login: (adminCode) => apiRequest('/api/auth', {
         method: 'POST',
-        body: { action: 'login', admin_code: adminCode },
-        adminCode: '',
-    }),
-    registerTrainer: ({ name, admin_code, setup_secret }) => apiRequest('/api/auth', {
-        method: 'POST',
-        body: { action: 'register', name, admin_code, setup_secret },
+        body: { admin_code: adminCode },
         adminCode: '',
     }),
 

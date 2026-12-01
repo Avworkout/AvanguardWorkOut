@@ -16,6 +16,9 @@ import {
 } from './state.js';
 import { exportPlanToPdf } from './plan-pdf.js';
 
+import getLocalIsoDate from './state.js';
+
+
 function addDaysIso(isoDate, deltaDays) {
     if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return '';
     const [y, m, d] = isoDate.split('-').map(Number);
@@ -47,7 +50,9 @@ function makeExercisePayload(name, target = '3x10', rest = "2'", coachNote = '',
 
 export function openPlanEditorForClient(client, existingPlan = null) {
     const ed = adminState.editor;
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getLocalIsoDate();
+
+    ed.isDirty = false;
 
     ed.clientId = client.id;
     ed.clientName = client.name;
@@ -130,7 +135,8 @@ export function renderPlanEditorBody() {
         ['core', 'Core'], ['fullbody', 'Full Body'], ['cardio', 'Cardio'],
     ];
 
-    const exercisesHtml = (activeDay.exercises || []).map((ex, eIdx) => {
+    const dayExercises = activeDay.exercises || [];
+    const exercisesHtml = dayExercises.map((ex, eIdx) => {
         const targetVal = (Array.isArray(ex.progression) && ex.progression[0]) ? ex.progression[0] : (ex.target || '3x10');
         const restVal = Array.isArray(ex.rests) ? ex.rests.filter(Boolean).join(' + ') : '';
         return `
@@ -139,7 +145,11 @@ export function renderPlanEditorBody() {
                     <input type="text" class="input-field" data-ed-ex-field="name" data-ex-idx="${eIdx}" value="${escapeHtml(ex.name || '')}" placeholder="Nome esercizio">
                     <input type="text" class="input-field" data-ed-ex-field="target" data-ex-idx="${eIdx}" value="${escapeHtml(targetVal)}" placeholder="es. 3x8 o 2x4 + 2x6">
                     <input type="text" class="input-field" data-ed-ex-field="rest" data-ex-idx="${eIdx}" value="${escapeHtml(restVal)}" placeholder="Rec. es. 2'">
-                    <button type="button" class="btn btn-danger btn-sm" data-ed-del-ex="${eIdx}" title="Rimuovi">×</button>
+                    <div style="display:flex;gap:4px;">
+                        <button type="button" class="btn btn-ghost btn-sm" data-ed-move-ex="${eIdx}" data-dir="-1" ${eIdx === 0 ? 'disabled' : ''} title="Sposta su">↑</button>
+                        <button type="button" class="btn btn-ghost btn-sm" data-ed-move-ex="${eIdx}" data-dir="1" ${eIdx === dayExercises.length - 1 ? 'disabled' : ''} title="Sposta giù">↓</button>
+                        <button type="button" class="btn btn-danger btn-sm" data-ed-del-ex="${eIdx}" title="Rimuovi">×</button>
+                    </div>
                 </div>
                 <input type="text" class="input-field" style="font-size:12px;" data-ed-ex-field="coachNote" data-ex-idx="${eIdx}" value="${escapeHtml(ex.coachNote || '')}" placeholder="Note tecniche / TUT / fermo (opzionale)">
             </div>
@@ -321,16 +331,46 @@ function openLibraryPickerModal() {
     openModal('library-picker-modal');
 }
 
-function fileToBase64(file) {
+function prepareFileForAi(file) {
+    if (!file.type.startsWith('image/')) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => {
+                const s = String(reader.result || '');
+                const idx = s.indexOf(',');
+                resolve({ base64: idx >= 0 ? s.slice(idx + 1) : s, fileName: file.name });
+            };
+            reader.onerror = () => reject(new Error('Impossibile leggere il file.'));
+            reader.readAsDataURL(file);
+        });
+    }
+
     return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => {
-            const s = String(reader.result || '');
-            const idx = s.indexOf(',');
-            resolve(idx >= 0 ? s.slice(idx + 1) : s);
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+            URL.revokeObjectURL(url);
+            const maxDim = 1600;
+            let { width, height } = img;
+            if (width > maxDim || height > maxDim) {
+                const ratio = Math.min(maxDim / width, maxDim / height);
+                width = Math.round(width * ratio);
+                height = Math.round(height * ratio);
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+            const idx = dataUrl.indexOf(',');
+            const safeName = file.name.replace(/\.[^.]+$/, '') + '.jpg';
+            resolve({ base64: idx >= 0 ? dataUrl.slice(idx + 1) : dataUrl, fileName: safeName });
         };
-        reader.onerror = () => reject(new Error('Impossibile leggere il file.'));
-        reader.readAsDataURL(file);
+        img.onerror = () => {
+            URL.revokeObjectURL(url);
+            reject(new Error('Impossibile elaborare l\'immagine.'));
+        };
+        img.src = url;
     });
 }
 
@@ -453,6 +493,20 @@ export function initPlanEditorEvents() {
             }
             renderPlanLivePreview();
         }
+
+        ed.isDirty = true;
+            if (field === 'name') {
+                ex.name = e.target.value;
+            } else if (field === 'target') {
+                const val = e.target.value.trim() || '3x10';
+                const prev = Array.isArray(ex.progression) ? ex.progression : [];
+                const isUniform = prev.length === 0 || prev.every(v => v === prev[0]);
+                if (isUniform) {
+                    ex.progression = Array(ed.total_weeks).fill(val);
+                } else {
+                    ex.progression = [val, ...prev.slice(1)];
+                }
+            }
     });
 
     dayHost?.addEventListener('change', (e) => {
@@ -494,6 +548,20 @@ export function initPlanEditorEvents() {
             day.exercises.splice(idx, 1);
             renderPlanEditorBody();
             renderPlanLivePreview();
+        }
+
+        const moveBtn = e.target.closest('[data-ed-move-ex]');
+        if (moveBtn) {
+            const idx = Number(moveBtn.dataset.edMoveEx);
+            const dir = Number(moveBtn.dataset.dir);
+            const nextIdx = idx + dir;
+            if (nextIdx >= 0 && nextIdx < day.exercises.length) {
+                [day.exercises[idx], day.exercises[nextIdx]] = [day.exercises[nextIdx], day.exercises[idx]];
+                ed.isDirty = true;
+                renderPlanEditorBody();
+                renderPlanLivePreview();
+            }
+            return;
         }
     });
 
@@ -545,8 +613,8 @@ export function initPlanEditorEvents() {
         try {
             const payloadFiles = [];
             for (const f of files.slice(0, 5)) {
-                const base64 = await fileToBase64(f);
-                payloadFiles.push({ base64, fileName: f.name });
+                const { base64, fileName } = await prepareFileForAi(f);
+                payloadFiles.push({ base64, fileName });
             }
             const res = await api.parsePdfWithAi(payloadFiles);
             if (Array.isArray(res.days) && res.days.length > 0) {

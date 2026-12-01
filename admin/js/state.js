@@ -19,76 +19,86 @@ export const MUSCLE_META = [
 
 export const MUSCLE_LABEL_MAP = Object.fromEntries(MUSCLE_META.map(m => [m.slug, m.label]));
 
-const now = new Date();
-const defaultMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+export function getLocalIsoDate(d = new Date()) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 
-export const adminState = {
-    trainer: null,
-    activeView: 'dashboard', // 'dashboard' | 'exercises' | 'archive' | 'plan-editor' | 'calendar'
+function getCurrentMonthKey() {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+}
 
-    // Dashboard data
-    dashboard: {
-        kpis: { plans_month: 0, expiring_soon: 0, revenue_month: 0, unpaid_amount: 0 },
-        client_breakdown: { total_active: 0, privato: 0, studio: 0, online: 0 },
-        monthly_revenue_chart: [],
-        follow_ups: [],
-    },
+function createInitialState() {
+    return {
+        trainer: null,
+        activeView: 'dashboard',
 
-    // Body map state
-    bodySide: 'sfondo', // 'sfondo' | 'body'
-    hoveredMuscle: null,
-    selectedMuscle: 'chest',
+        dashboard: {
+            kpis: { plans_month: 0, expiring_soon: 0, revenue_month: 0, unpaid_amount: 0 },
+            client_breakdown: { total_active: 0, privato: 0, studio: 0, online: 0 },
+            monthly_revenue_chart: [],
+            follow_ups: [],
+        },
 
-    // Exercises catalog
-    baseExercises: [],
-    customExercises: [],
-    exerciseFilters: {
-        muscle: 'all',
-        search: '',
-        equipment: 'all',
-        difficulty: 'all',
-        source: 'all',
-    },
+        bodySide: 'sfondo',
+        hoveredMuscle: null,
+        selectedMuscle: 'chest',
 
-    // Archive & Clients
-    clients: [],
-    selectedClientId: null,
-    archiveFilters: {
-        q: '',
-        channel: 'all',
-        unpaidOnly: false,
-    },
+        baseExercises: [],
+        customExercises: [],
+        exerciseFilters: {
+            muscle: 'all',
+            search: '',
+            equipment: 'all',
+            difficulty: 'all',
+            source: 'all',
+        },
 
-    // Plan Editor draft
-    editor: {
-        mode: 'create', // 'create' | 'edit'
-        planId: null,
-        clientId: null,
-        clientName: '',
-        title: 'Scheda 1',
-        total_weeks: 6,
-        channel: 'privato',
-        price: '',
-        is_paid: false,
-        start_date: new Date().toISOString().slice(0, 10),
-        recontact_date: '',
-        previewMode: 'app', // 'app' | 'pdf'
-        activeDayIdx: 0,
-        days: [],
-    },
+        clients: [],
+        selectedClientId: null,
+        archiveFilters: {
+            q: '',
+            channel: 'all',
+            unpaidOnly: false,
+        },
 
-    // Calendar Supershift
-    calendar: {
-        month: defaultMonth,
-        templates: [],
-        entries: [],
-        recontactMarkers: [],
-        summary: { total_entries: 0, total_hours: 0, estimated_pay: 0, by_template: [] },
-        brushTemplateId: null,
-    },
-};
+        editor: {
+            mode: 'create',
+            planId: null,
+            clientId: null,
+            clientName: '',
+            title: 'Scheda 1',
+            total_weeks: 6,
+            channel: 'privato',
+            price: '',
+            is_paid: false,
+            start_date: getLocalIsoDate(),
+            recontact_date: '',
+            previewMode: 'app',
+            activeDayIdx: 0,
+            days: [],
+            isDirty: false,
+        },
 
-// Registry di callback tra moduli (evita dipendenze circolari)
+        calendar: {
+            month: getCurrentMonthKey(),
+            templates: [],
+            entries: [],
+            recontactMarkers: [],
+            summary: { total_entries: 0, total_hours: 0, estimated_pay: 0, by_template: [] },
+            brushTemplateId: null,
+        },
+    };
+}
+
+export const adminState = createInitialState();
+
+export function resetAdminState() {
+    const keepBase = adminState.baseExercises;
+    Object.assign(adminState, createInitialState());
+    adminState.baseExercises = keepBase;
+}
+
 export const adminHooks = {
     navigateTo: () => {},
     refreshDashboard: async () => {},
@@ -100,6 +110,7 @@ export const adminHooks = {
     openExercisesForMuscle: () => {},
     insertExerciseIntoEditor: () => {},
     showCodeReveal: () => {},
+    onUnauthorized: () => {},
 };
 
 export function registerAdminHooks(partial) {

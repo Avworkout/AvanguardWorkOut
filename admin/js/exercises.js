@@ -70,6 +70,14 @@ function populateMuscleDropdowns() {
 }
 
 export function renderExercisesView() {
+    const safeVideoUrl = /^https?:\/\//i.test(String(ex.video_url || '').trim())
+            ? String(ex.video_url).trim()
+            : '';
+        const videoLinkHtml = safeVideoUrl
+            ? `<a href="${escapeHtml(safeVideoUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">Video ↗</a>`
+            : '';
+
+
     const { muscle, search, equipment, difficulty, source } = adminState.exerciseFilters;
     const all = getAllExercises();
     const counts = getExerciseCountByMuscle();
@@ -299,6 +307,10 @@ export function initExercisesEvents() {
 
     // Submit form aggiunta / modifica esercizio custom
     document.getElementById('exercise-form')?.addEventListener('submit', async (e) => {
+        if (payload.video_url && !/^https?:\/\//i.test(payload.video_url)) {
+            showToast('Il link video deve iniziare con https:// o http://', 'err');
+            return;
+        }
         e.preventDefault();
         const submitBtn = document.getElementById('ex-form-submit');
         const id = document.getElementById('ex-form-id').value.trim();

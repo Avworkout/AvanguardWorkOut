@@ -13,6 +13,8 @@ import {
 } from './state.js';
 import { exportCalendarMonthPdf } from './plan-pdf.js';
 
+import getLocalIsoDate from './state.js'
+
 function formatMonthTitle(ym) {
     const [y, m] = ym.split('-').map(Number);
     const dt = new Date(Date.UTC(y, m - 1, 1));
@@ -71,7 +73,7 @@ export function renderCalendarView() {
         const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
         // Lunedì = 0 ... Domenica = 6
         const leadingBlanks = (firstDayUtc.getUTCDay() + 6) % 7;
-        const todayIso = new Date().toISOString().slice(0, 10);
+        const todayIso = getLocalIsoDate().slice(0, 10);
 
         const entriesByDate = new Map();
         for (const e of cal.entries) {
@@ -221,12 +223,12 @@ function openRotationModal() {
 export function initCalendarEvents() {
     document.getElementById('cal-prev-month')?.addEventListener('click', async () => {
         adminState.calendar.month = shiftMonth(adminState.calendar.month, -1);
-        await refreshCalendar();
+        try { await refreshCalendar(); } catch (err) { showToast(err.message || 'Errore caricamento mese.', 'err'); }
     });
 
     document.getElementById('cal-next-month')?.addEventListener('click', async () => {
         adminState.calendar.month = shiftMonth(adminState.calendar.month, 1);
-        await refreshCalendar();
+        try { await refreshCalendar(); } catch (err) { showToast(err.message || 'Errore caricamento mese.', 'err'); }
     });
 
     document.getElementById('cal-new-tpl-btn')?.addEventListener('click', () => openTemplateModal(null));
