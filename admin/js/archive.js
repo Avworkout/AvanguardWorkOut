@@ -72,18 +72,19 @@ function renderClientDetail(client) {
     if (!panel) return;
 
     if (!client) {
-        panel.innerHTML = '<div class="empty-state-box">Seleziona un cliente dall\'elenco per vedere scheda attiva, storico e codice sync.</div>';
+        panel.innerHTML = '<div class="empty-state-box">Seleziona un cliente dall\'elenco per vedere schede attive, storico e codice sync.</div>';
         return;
     }
 
-    const activePlan = client.active_plan || null;
     const history = Array.isArray(client.plans_history) ? client.plans_history : [];
+    const activePlans = history.filter(p => p.is_active);
+    const inactivePlans = history.filter(p => !p.is_active);
+
     const lastSync = client.progress_summary?.last_sync_at
         ? new Date(client.progress_summary.last_sync_at).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })
         : 'Mai sincronizzato';
     const curWeek = client.progress_summary?.current_week ?? 1;
 
-    const cleanPhone = String(client.phone || '').replace(/[^\d+]/g, '');
     let waDigits = String(client.phone || '').replace(/[^\d+]/g, '').replace(/^\+/, '');
     if (waDigits.length >= 9 && waDigits.length <= 10 && !waDigits.startsWith('39')) {
         waDigits = `39${waDigits}`;
@@ -100,9 +101,12 @@ function renderClientDetail(client) {
         const paidBtn = ch !== 'studio'
             ? `<button type="button" class="paid-toggle-btn ${plan.is_paid ? 'is-paid' : ''}" data-arch-paid="${escapeHtml(plan.id)}" data-next-paid="${plan.is_paid ? '0' : '1'}">${plan.is_paid ? '✓ Saldata' : 'Da saldare'}</button>`
             : '';
-        const activateBtn = !plan.is_active
-            ? `<button type="button" class="btn btn-ghost btn-sm" data-arch-activate-plan="${escapeHtml(plan.id)}">Rendi attiva</button>`
-            : `<span class="badge badge-paid">Attiva</span>`;
+        const statusBadge = plan.is_active
+            ? '<span class="badge badge-paid">Attiva</span>'
+            : '<span class="badge badge-studio">Disattivata</span>';
+        const toggleActiveBtn = plan.is_active
+            ? `<button type="button" class="btn btn-ghost btn-sm" data-arch-toggle-active="${escapeHtml(plan.id)}" data-next-active="0">Disattiva</button>`
+            : `<button type="button" class="btn btn-ghost btn-sm" data-arch-toggle-active="${escapeHtml(plan.id)}" data-next-active="1">Riattiva</button>`;
 
         const daysCount = Array.isArray(plan.days_json) ? plan.days_json.length : 0;
 
@@ -111,7 +115,7 @@ function renderClientDetail(client) {
                 <div style="min-width:0;flex:1;">
                     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                         <strong style="font-size:14px;">${escapeHtml(plan.title)}</strong>
-                        ${activateBtn}
+                        ${statusBadge}
                         ${priceHtml}
                     </div>
                     <div style="font-size:11.5px;color:var(--text-muted);margin-top:4px;">
@@ -120,6 +124,7 @@ function renderClientDetail(client) {
                 </div>
                 <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                     ${paidBtn}
+                    ${toggleActiveBtn}
                     <button type="button" class="btn btn-ghost btn-sm" data-arch-pdf-plan="${escapeHtml(plan.id)}">PDF</button>
                     <button type="button" class="btn btn-ghost btn-sm" data-arch-edit-plan="${escapeHtml(plan.id)}">Modifica</button>
                     <button type="button" class="btn btn-danger btn-sm" data-arch-del-plan="${escapeHtml(plan.id)}">Elimina</button>
@@ -127,8 +132,6 @@ function renderClientDetail(client) {
             </div>
         `;
     };
-
-    const otherPlans = history.filter(p => !activePlan || p.id !== activePlan.id);
 
     panel.innerHTML = `
         <div class="client-detail-head">
@@ -168,20 +171,20 @@ function renderClientDetail(client) {
 
         <div style="margin-bottom:16px;">
             <div class="card-head" style="margin-bottom:8px;">
-                <h3 class="card-title">Scheda attiva</h3>
+                <h3 class="card-title">Schede attive (${activePlans.length})</h3>
             </div>
-            ${activePlan
-                ? renderPlanRow(activePlan)
+            ${activePlans.length > 0
+                ? activePlans.map(renderPlanRow).join('')
                 : '<div class="empty-state-box">Nessuna scheda attiva per questo cliente. Clicca <strong>+ Nuova scheda</strong> per crearne una.</div>'}
         </div>
 
         <div>
             <div class="card-head" style="margin-bottom:8px;">
-                <h3 class="card-title">Storico schede (${otherPlans.length})</h3>
+                <h3 class="card-title">Schede disattivate (${inactivePlans.length})</h3>
             </div>
-            ${otherPlans.length > 0
-                ? otherPlans.map(renderPlanRow).join('')
-                : '<div style="font-size:12.5px;color:var(--text-dim);">Nessuna scheda archiviata in precedenza.</div>'}
+            ${inactivePlans.length > 0
+                ? inactivePlans.map(renderPlanRow).join('')
+                : '<div style="font-size:12.5px;color:var(--text-dim);">Nessuna scheda disattivata manualmente.</div>'}
         </div>
     `;
 }
@@ -288,8 +291,10 @@ export function initArchiveEvents() {
             return;
         }
 
-        if (e.target.closest('[data-arch-regen-code]')) {
+        const regenBtn = e.target.closest('[data-arch-regen-code]');
+        if (regenBtn) {
             if (!confirm(`Rigenerare il codice di sincronizzazione di ${client.name}? Il vecchio codice smetterà di funzionare.`)) return;
+            regenBtn.disabled = true;
             try {
                 const res = await api.updateClient({ id: client.id, regenerate_code: true });
                 await refreshArchive();
@@ -297,12 +302,16 @@ export function initArchiveEvents() {
                 showToast('Nuovo codice generato.');
             } catch (err) {
                 showToast(err.message || 'Errore rigenerazione codice.', 'err');
+            } finally {
+                regenBtn.disabled = false;
             }
             return;
         }
 
-        if (e.target.closest('[data-arch-del-client]')) {
+        const delClientBtn = e.target.closest('[data-arch-del-client]');
+        if (delClientBtn) {
             if (!confirm(`Eliminare definitivamente ${client.name} e tutte le sue schede?`)) return;
+            delClientBtn.disabled = true;
             try {
                 await api.deleteClient(client.id);
                 adminState.selectedClientId = null;
@@ -310,6 +319,8 @@ export function initArchiveEvents() {
                 showToast('Cliente eliminato.');
             } catch (err) {
                 showToast(err.message || 'Errore eliminazione cliente.', 'err');
+            } finally {
+                delClientBtn.disabled = false;
             }
             return;
         }
@@ -331,15 +342,19 @@ export function initArchiveEvents() {
             return;
         }
 
-        const actBtn = e.target.closest('[data-arch-activate-plan]');
-        if (actBtn) {
-            const planId = actBtn.dataset.archActivatePlan;
+        const toggleActBtn = e.target.closest('[data-arch-toggle-active]');
+        if (toggleActBtn) {
+            const planId = toggleActBtn.dataset.archToggleActive;
+            const nextActive = toggleActBtn.dataset.nextActive === '1';
+            toggleActBtn.disabled = true;
             try {
-                await api.updatePlan({ id: planId, is_active: true });
+                await api.updatePlan({ id: planId, is_active: nextActive });
                 await Promise.all([refreshArchive(), adminHooks.refreshDashboard()]);
-                showToast('Scheda impostata come attiva.');
+                showToast(nextActive ? 'Scheda riattivata.' : 'Scheda disattivata.');
             } catch (err) {
-                showToast(err.message || 'Errore attivazione scheda.', 'err');
+                showToast(err.message || 'Errore cambio stato scheda.', 'err');
+            } finally {
+                toggleActBtn.disabled = false;
             }
             return;
         }
@@ -361,13 +376,16 @@ export function initArchiveEvents() {
         const delPlanBtn = e.target.closest('[data-arch-del-plan]');
         if (delPlanBtn) {
             const planId = delPlanBtn.dataset.archDelPlan;
-            if (!confirm('Eliminare questa scheda dallo storico?')) return;
+            if (!confirm('Eliminare definitivamente questa scheda?')) return;
+            delPlanBtn.disabled = true;
             try {
                 await api.deletePlan(planId);
                 await Promise.all([refreshArchive(), adminHooks.refreshDashboard()]);
                 showToast('Scheda eliminata.');
             } catch (err) {
                 showToast(err.message || 'Errore eliminazione scheda.', 'err');
+            } finally {
+                delPlanBtn.disabled = false;
             }
         }
     });

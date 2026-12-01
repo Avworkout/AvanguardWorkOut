@@ -66,17 +66,62 @@ function normalizeChannelAndPrice(channelInput, priceInput, currentChannel = 'pr
     };
 }
 
-async function deactivateOtherActivePlans(cfg, clientId, trainerId, excludePlanId = null) {
-    let q = `workout_plans?client_id=eq.${encodeURIComponent(clientId)}&trainer_id=eq.${encodeURIComponent(trainerId)}&is_active=eq.true`;
-    if (excludePlanId) {
-        q += `&id=neq.${encodeURIComponent(excludePlanId)}`;
+function ensureNumberedPlanTitle(rawTitle, indexOneBased, clientName) {
+    const cleanClient = String(clientName || 'Cliente').trim();
+    const raw = String(rawTitle || '').trim();
+
+    // Ha già il formato "Scheda N - Nome"
+    const fullMatch = raw.match(/^scheda\s+(\d+)\s*[-–—]\s*(.+)$/i);
+    if (fullMatch) {
+        return `Scheda ${fullMatch[1]} - ${fullMatch[2].trim()}`.slice(0, 120);
     }
-    const res = await sbRequest(cfg, q, {
-        method: 'PATCH',
-        prefer: 'return=minimal',
-        body: { is_active: false },
-    });
-    return res.ok;
+
+    // È solo "Scheda N" senza nome dopo il trattino
+    const onlyNumMatch = raw.match(/^scheda\s+(\d+)$/i);
+    if (onlyNumMatch) {
+        return `Scheda ${onlyNumMatch[1]} - ${cleanClient}`.slice(0, 120);
+    }
+
+    // Nome vuoto o scritto "nudo" (es. "Ipertrofia" -> "Scheda 2 - Ipertrofia")
+    const baseName = raw || cleanClient;
+    return `Scheda ${indexOneBased} - ${baseName}`.slice(0, 120);
+}
+
+async function markPreviousActivePlansTerminated(cfg, clientId, trainerId, excludePlanId = null, clientName = '') {
+    const cid = encodeURIComponent(clientId);
+    const tid = encodeURIComponent(trainerId);
+
+    const plansRes = await sbRequest(
+        cfg,
+        `workout_plans?client_id=eq.${cid}&trainer_id=eq.${tid}&select=id,title,is_active,created_at&order=created_at.asc`
+    );
+    if (!plansRes.ok) return false;
+
+    const allPlans = Array.isArray(plansRes.data) ? plansRes.data : [];
+    const activeToMark = allPlans
+        .map((p, idx) => ({ plan: p, indexOneBased: idx + 1 }))
+        .filter(({ plan }) => plan.is_active && (!excludePlanId || plan.id !== excludePlanId));
+
+    for (const { plan, indexOneBased } of activeToMark) {
+        const currentTitle = String(plan.title || '').trim();
+        if (/\(terminata\)\s*$/i.test(currentTitle)) continue;
+
+        const numbered = ensureNumberedPlanTitle(currentTitle, indexOneBased, clientName);
+        const terminatedTitle = `${numbered} (terminata)`.slice(0, 120);
+
+        const patchRes = await sbRequest(
+            cfg,
+            `workout_plans?id=eq.${encodeURIComponent(plan.id)}&trainer_id=eq.${tid}`,
+            {
+                method: 'PATCH',
+                prefer: 'return=minimal',
+                body: { title: terminatedTitle }, // is_active resta invariato (true)
+            }
+        );
+        if (!patchRes.ok) return false;
+    }
+
+    return true;
 }
 
 module.exports = async (req, res) => {
@@ -130,22 +175,19 @@ module.exports = async (req, res) => {
 
         // ---------- POST: crea nuova scheda per un cliente del PT ----------
         if (req.method === 'POST') {
-            const body = parseJsonBody(req, res, 512 * 1024);
-            if (!body) return;
+            const [clientCheck, existingPlansRes] = await Promise.all([
+                sbRequest(cfg, `clients?id=eq.${encodeURIComponent(clientId)}&trainer_id=eq.${tid}&select=id,name&limit=1`),
+                sbRequest(cfg, `workout_plans?client_id=eq.${encodeURIComponent(clientId)}&trainer_id=eq.${tid}&select=id`),
+            ]);
 
-            const clientId = typeof body.client_id === 'string' ? body.client_id.trim() : '';
-            if (!isValidUuid(clientId)) {
-                return res.status(400).json({ error: 'client_id obbligatorio e valido.' });
-            }
-
-            const clientCheck = await sbRequest(cfg, `clients?id=eq.${encodeURIComponent(clientId)}&trainer_id=eq.${tid}&select=id&limit=1`);
             if (!clientCheck.ok || !Array.isArray(clientCheck.data) || clientCheck.data.length === 0) {
                 return res.status(404).json({ error: 'Cliente non trovato o non associato a questo PT.' });
             }
 
-            const title = (typeof body.title === 'string' && body.title.trim())
-                ? body.title.trim().slice(0, 120)
-                : 'Scheda 1';
+            const clientName = clientCheck.data[0].name || 'Cliente';
+            const nextNum = (existingPlansRes.ok && Array.isArray(existingPlansRes.data) ? existingPlansRes.data.length : 0) + 1;
+            const title = ensureNumberedPlanTitle(body.title, nextNum, clientName);
+
             const totalWeeks = sanitizeTotalWeeks(body.total_weeks, 6);
             const daysJson = sanitizeDaysJson(body.days_json);
             const isActive = body.is_active === undefined ? true : !!body.is_active;
@@ -166,37 +208,11 @@ module.exports = async (req, res) => {
                 : defaultRecontact;
 
             if (isActive) {
-                const okDeact = await deactivateOtherActivePlans(cfg, clientId, trainer.id, null);
-                if (!okDeact) {
-                    return res.status(502).json({ error: 'Errore aggiornamento scheda attiva precedente.' });
+                const okMark = await markPreviousActivePlansTerminated(cfg, clientId, trainer.id, null, clientName);
+                if (!okMark) {
+                    return res.status(502).json({ error: 'Errore aggiornamento titolo schede precedenti.' });
                 }
             }
-
-            const insertRes = await sbRequest(cfg, 'workout_plans', {
-                method: 'POST',
-                prefer: 'return=representation',
-                body: {
-                    client_id: clientId,
-                    trainer_id: trainer.id,
-                    title,
-                    total_weeks: totalWeeks,
-                    days_json: daysJson,
-                    is_active: isActive,
-                    channel: cp.channel,
-                    price: cp.price,
-                    is_paid: isPaid,
-                    start_date: startDate,
-                    recontact_date: recontactDate,
-                },
-            });
-
-            if (!insertRes.ok || !Array.isArray(insertRes.data) || !insertRes.data[0]) {
-                return res.status(502).json({
-                    error: insertRes.message || 'Errore salvataggio nuova scheda.',
-                });
-            }
-
-            return res.status(201).json({ ok: true, plan: insertRes.data[0] });
         }
 
         // ---------- PATCH: aggiorna scheda, flag saldata, canale/prezzo, scadenza o attiva/archivio ----------
@@ -279,14 +295,7 @@ module.exports = async (req, res) => {
             }
 
             if (body.is_active !== undefined) {
-                const nextActive = !!body.is_active;
-                if (nextActive && !existing.is_active) {
-                    const okDeact = await deactivateOtherActivePlans(cfg, existing.client_id, trainer.id, existing.id);
-                    if (!okDeact) {
-                        return res.status(502).json({ error: 'Impossibile attivare la scheda (conflitto scheda attiva).' });
-                    }
-                }
-                patchPayload.is_active = nextActive;
+                patchPayload.is_active = !!body.is_active;
             }
 
             if (Object.keys(patchPayload).length === 0) {

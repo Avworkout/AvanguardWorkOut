@@ -105,7 +105,8 @@ module.exports = async (req, res) => {
             const client = clientMap.get(plan.client_id);
             if (!client) continue;
 
-            if (plan.is_active) {
+            // Conta nel grafico canali solo la scheda attiva più recente del cliente
+            if (plan.is_active && !activePlanByClient.has(plan.client_id)) {
                 activePlanByClient.set(plan.client_id, plan);
                 const ch = (plan.channel === 'studio' || plan.channel === 'online') ? plan.channel : 'privato';
                 channelCounts[ch] += 1;
@@ -135,9 +136,12 @@ module.exports = async (req, res) => {
                 unpaidAmount += validPrice;
             }
 
+            const isTerminated = /\(terminata\)\s*$/i.test(String(plan.title || ''));
             const recontactStr = typeof plan.recontact_date === 'string' ? plan.recontact_date.slice(0, 10) : '';
-            const isExpiring = plan.is_active && recontactStr && recontactStr <= alertHorizon;
-            const isOverdueRecontact = plan.is_active && recontactStr && recontactStr <= today;
+            const isExpiring = plan.is_active && !isTerminated && recontactStr && recontactStr <= alertHorizon;
+            const isOverdueRecontact = plan.is_active && !isTerminated && recontactStr && recontactStr <= today;
+            
+            r <= today;
 
             if (isExpiring) {
                 expiringSoon += 1;
