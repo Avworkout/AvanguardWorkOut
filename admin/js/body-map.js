@@ -1,7 +1,10 @@
 /* ====================================================================
-   AVANGUARD PT v3.1 — OMONE SEMI-REALISTICO + OVERLAY SVG SINGOLO ROSSO
-   Zero dipendenze esterne, 100% offline-ready
+   AVANGUARD PT v3.1 — OMONE 3D FISSO A 3 VISTE (UPPER / FRONT / BACK)
+   Three.js + GLTFLoader, zero OrbitControls, rendering on-demand
    ==================================================================== */
+
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 import {
     adminState,
@@ -11,163 +14,154 @@ import {
     escapeHtml,
 } from './state.js';
 
-const BODY_ASSETS = {
-    front: './assets/body-front.jpg',
-    back: './assets/body-back.jpg',
+const MODEL_URL = './assets/body-3d.glb';
+const MODEL_Y_ROTATION = 0; // Se il modello parte di schiena cambia in Math.PI
+
+// Preset inquadrature (regola camZ/camY/targetY se vuoi uno zoom più stretto o largo)
+const VIEW_PRESETS = {
+    upper: {
+        camY: 0.44,
+        camZ: 1.65,
+        targetY: 0.42,
+        rotY: MODEL_Y_ROTATION,
+        defaultMuscle: 'chest',
+    },
+    front: {
+        camY: 0.04,
+        camZ: 3.70,
+        targetY: 0.0,
+        rotY: MODEL_Y_ROTATION,
+        defaultMuscle: 'chest',
+    },
+    back: {
+        camY: 0.04,
+        camZ: 3.70,
+        targetY: 0.0,
+        rotY: MODEL_Y_ROTATION + Math.PI,
+        defaultMuscle: 'back',
+    },
 };
 
-// Posizione verticale (%) della pillola flottante accanto al muscolo attivo
-const PILL_TOP_PCT = {
+const VALID_MUSCLES = new Set([
+    'chest', 'back', 'shoulders', 'traps',
+    'biceps', 'triceps', 'forearms', 'abs',
+    'quads', 'hamstrings', 'glutes', 'calves',
+]);
+
+// Altezza (%) pillola flottante nelle viste intere (Front / Back)
+const PILL_TOP_FULL = {
     traps: 16,
     shoulders: 21,
     chest: 24,
     back: 28,
-    biceps: 30,
-    triceps: 30,
-    abs: 37,
-    forearms: 41,
-    glutes: 47,
-    quads: 57,
+    biceps: 31,
+    triceps: 31,
+    abs: 38,
+    forearms: 42,
+    glutes: 48,
+    quads: 58,
     hamstrings: 59,
-    calves: 77,
+    calves: 76,
 };
 
-function buildGlowDefs() {
-    return `
-        <defs>
-            <filter id="muscleRedGlow" x="-35%" y="-35%" width="170%" height="170%">
-                <feGaussianBlur in="SourceGraphic" stdDeviation="6" result="softGlow"/>
-                <feMerge>
-                    <feMergeNode in="softGlow"/>
-                    <feMergeNode in="SourceGraphic"/>
-                </feMerge>
-            </filter>
-        </defs>
-    `;
+// Altezza (%) pillola flottante nella vista zoomata Upper
+const PILL_TOP_UPPER = {
+    traps: 24,
+    shoulders: 36,
+    chest: 46,
+    biceps: 56,
+    triceps: 56,
+    abs: 74,
+    forearms: 78,
+};
+
+// Palette materiale statua grafite + rosso cremisi attivo
+const BASE_COLOR = new THREE.Color(0x474f5e);
+const ACTIVE_COLOR = new THREE.Color(0xd92638);
+const ACTIVE_EMISSIVE = new THREE.Color(0xff2a3e);
+const ZERO_EMISSIVE = new THREE.Color(0x000000);
+
+const ctx3d = {
+    mounted: false,
+    loading: false,
+    host: null,
+    viewport: null,
+    scene: null,
+    camera: null,
+    renderer: null,
+    modelPivot: null,
+    resizeObserver: null,
+    clickableMeshes: [],
+    muscleMaterials: new Map(),
+    raycaster: new THREE.Raycaster(),
+    pointerNdc: new THREE.Vector2(),
+    rafId: null,
+    lastActiveSlug: null,
+
+    // Stato corrente e target per animazione fluida tra Upper / Front / Back
+    cur: { camY: 0.44, camZ: 1.65, targetY: 0.42, rotY: MODEL_Y_ROTATION },
+    goal: { camY: 0.44, camZ: 1.65, targetY: 0.42, rotY: MODEL_Y_ROTATION },
+};
+
+function getSafeViewKey(raw) {
+    return VIEW_PRESETS[raw] ? raw : 'upper';
 }
 
-// Coordinate calibrate sul rapporto 2:3 di body-front.png (viewBox 0 0 400 600)
-function buildFrontOverlaySvg(isDebug) {
-    return `
-    <svg class="body-overlay-svg ${isDebug ? 'is-debug' : ''}" viewBox="0 0 400 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Mappa muscolare anteriore">
-        ${buildGlowDefs()}
-
-        <!-- TRAPEZIO -->
-        <g data-muscle="traps" tabindex="0" role="button" aria-label="Trapezio">
-            <path d="M180 92 Q158 104 138 114 L162 118 L184 108 Z"/>
-            <path d="M220 92 Q242 104 262 114 L238 118 L216 108 Z"/>
-        </g>
-
-        <!-- SPALLE (Deltoidi) -->
-        <g data-muscle="shoulders" tabindex="0" role="button" aria-label="Spalle">
-            <path d="M148 112 Q122 116 116 144 Q118 160 136 162 Q148 148 152 124 Z"/>
-            <path d="M252 112 Q278 116 284 144 Q282 160 264 162 Q252 148 248 124 Z"/>
-        </g>
-
-        <!-- PETTORALI -->
-        <g data-muscle="chest" tabindex="0" role="button" aria-label="Pettorali">
-            <path d="M198 116 L150 118 Q142 142 148 168 Q170 180 198 172 Z"/>
-            <path d="M202 116 L250 118 Q258 142 252 168 Q230 180 202 172 Z"/>
-        </g>
-
-        <!-- BICIPITI -->
-        <g data-muscle="biceps" tabindex="0" role="button" aria-label="Bicipiti">
-            <path d="M122 154 L142 164 L118 214 L96 204 Z"/>
-            <path d="M278 154 L258 164 L282 214 L304 204 Z"/>
-        </g>
-
-        <!-- AVAMBRACCI -->
-        <g data-muscle="forearms" tabindex="0" role="button" aria-label="Avambracci">
-            <path d="M96 206 L116 216 L76 276 L58 266 Z"/>
-            <path d="M304 206 L284 216 L324 276 L342 266 Z"/>
-        </g>
-
-        <!-- ADDOME & OBLIQUI -->
-        <g data-muscle="abs" tabindex="0" role="button" aria-label="Addome">
-            <path d="M156 174 L244 174 Q248 228 238 274 Q200 292 162 274 Q152 228 156 174 Z"/>
-        </g>
-
-        <!-- QUADRICIPITI -->
-        <g data-muscle="quads" tabindex="0" role="button" aria-label="Quadricipiti">
-            <path d="M154 278 Q138 338 150 408 L188 408 Q196 348 196 288 Z"/>
-            <path d="M246 278 Q262 338 250 408 L212 408 Q204 348 204 288 Z"/>
-        </g>
-
-        <!-- POLPACCI (vista anteriore) -->
-        <g data-muscle="calves" tabindex="0" role="button" aria-label="Polpacci">
-            <path d="M152 426 Q140 472 152 536 L176 536 Q184 478 180 426 Z"/>
-            <path d="M248 426 Q260 472 248 536 L224 536 Q216 478 220 426 Z"/>
-        </g>
-    </svg>`;
+function normalizeSlotName(rawName) {
+    if (!rawName) return null;
+    const clean = String(rawName).trim().toLowerCase().replace(/\.\d+$/, '');
+    return VALID_MUSCLES.has(clean) ? clean : null;
 }
 
-// Coordinate calibrate sul rapporto 2:3 di body-back.png (viewBox 0 0 400 600)
-function buildBackOverlaySvg(isDebug) {
-    return `
-    <svg class="body-overlay-svg ${isDebug ? 'is-debug' : ''}" viewBox="0 0 400 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Mappa muscolare posteriore">
-        ${buildGlowDefs()}
-
-        <!-- TRAPEZIO -->
-        <g data-muscle="traps" tabindex="0" role="button" aria-label="Trapezio">
-            <path d="M200 88 L148 116 L176 172 L200 194 L224 172 L252 116 Z"/>
-        </g>
-
-        <!-- SPALLE POSTERIORI -->
-        <g data-muscle="shoulders" tabindex="0" role="button" aria-label="Spalle">
-            <path d="M148 112 Q122 118 116 146 Q120 160 138 162 Q150 148 154 124 Z"/>
-            <path d="M252 112 Q278 118 284 146 Q280 160 262 162 Q250 148 246 124 Z"/>
-        </g>
-
-        <!-- DORSALI -->
-        <g data-muscle="back" tabindex="0" role="button" aria-label="Dorsali">
-            <path d="M142 146 L174 174 L197 196 L197 248 L158 244 Q140 198 142 146 Z"/>
-            <path d="M258 146 L226 174 L203 196 L203 248 L242 244 Q260 198 258 146 Z"/>
-        </g>
-
-        <!-- TRICIPITI -->
-        <g data-muscle="triceps" tabindex="0" role="button" aria-label="Tricipiti">
-            <path d="M120 152 L142 162 L116 212 L96 202 Z"/>
-            <path d="M280 152 L258 162 L284 212 L304 202 Z"/>
-        </g>
-
-        <!-- AVAMBRACCI -->
-        <g data-muscle="forearms" tabindex="0" role="button" aria-label="Avambracci">
-            <path d="M96 204 L116 214 L72 272 L56 264 Z"/>
-            <path d="M304 204 L284 214 L328 272 L344 264 Z"/>
-        </g>
-
-        <!-- GLUTEI -->
-        <g data-muscle="glutes" tabindex="0" role="button" aria-label="Glutei">
-            <path d="M154 250 L198 250 L198 318 Q166 324 148 298 Q144 274 154 250 Z"/>
-            <path d="M246 250 L202 250 L202 318 Q234 324 252 298 Q256 274 246 250 Z"/>
-        </g>
-
-        <!-- FEMORALI -->
-        <g data-muscle="hamstrings" tabindex="0" role="button" aria-label="Femorali">
-            <path d="M148 322 Q142 368 154 416 L192 416 Q196 370 194 324 Z"/>
-            <path d="M252 322 Q258 368 246 416 L208 416 Q204 370 206 324 Z"/>
-        </g>
-
-        <!-- POLPACCI -->
-        <g data-muscle="calves" tabindex="0" role="button" aria-label="Polpacci">
-            <path d="M152 426 Q140 472 152 536 L180 536 Q188 476 182 426 Z"/>
-            <path d="M248 426 Q260 472 248 536 L220 536 Q212 476 218 426 Z"/>
-        </g>
-    </svg>`;
+function createStatueMaterial() {
+    return new THREE.MeshStandardMaterial({
+        color: BASE_COLOR.clone(),
+        roughness: 0.60,
+        metalness: 0.14,
+        emissive: ZERO_EMISSIVE.clone(),
+        emissiveIntensity: 0,
+    });
 }
 
-function updateActiveMuscleHighlight(host) {
+function applyCameraAndPivot() {
+    if (!ctx3d.camera) return;
+    ctx3d.camera.position.set(0, ctx3d.cur.camY, ctx3d.cur.camZ);
+    ctx3d.camera.lookAt(0, ctx3d.cur.targetY, 0);
+    if (ctx3d.modelPivot) {
+        ctx3d.modelPivot.rotation.y = ctx3d.cur.rotY;
+    }
+}
+
+function syncSideButtons() {
+    const side = getSafeViewKey(adminState.bodySide);
+    document.querySelectorAll('[data-body-side]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.bodySide === side);
+    });
+}
+
+function updatePillAndHighlight() {
     const activeSlug = adminState.hoveredMuscle || adminState.selectedMuscle;
-    const svg = host.querySelector('.body-overlay-svg');
 
-    if (svg) {
-        svg.querySelectorAll('[data-muscle]').forEach((el) => {
-            const isMatch = !!activeSlug && el.getAttribute('data-muscle') === activeSlug;
-            el.classList.toggle('is-active-muscle', isMatch);
+    if (ctx3d.lastActiveSlug !== activeSlug) {
+        ctx3d.lastActiveSlug = activeSlug;
+        ctx3d.muscleMaterials.forEach((mat, slug) => {
+            const isMatch = !!activeSlug && slug === activeSlug;
+            if (isMatch) {
+                mat.color.copy(ACTIVE_COLOR);
+                mat.emissive.copy(ACTIVE_EMISSIVE);
+                mat.emissiveIntensity = 0.68;
+                mat.roughness = 0.46;
+            } else {
+                mat.color.copy(BASE_COLOR);
+                mat.emissive.copy(ZERO_EMISSIVE);
+                mat.emissiveIntensity = 0;
+                mat.roughness = 0.60;
+            }
         });
+        scheduleRender();
     }
 
-    const pill = host.querySelector('#muscle-float-pill');
+    const pill = ctx3d.host?.querySelector('#muscle-float-pill');
     if (!pill) return;
 
     if (!activeSlug) {
@@ -178,10 +172,12 @@ function updateActiveMuscleHighlight(host) {
     const counts = getExerciseCountByMuscle();
     const label = MUSCLE_LABEL_MAP[activeSlug] || activeSlug;
     const count = counts[activeSlug] ?? 0;
+    const side = getSafeViewKey(adminState.bodySide);
+    const pctTable = side === 'upper' ? PILL_TOP_UPPER : PILL_TOP_FULL;
 
     pill.dataset.muscleTarget = activeSlug;
     if (window.innerWidth > 780) {
-        pill.style.top = `${PILL_TOP_PCT[activeSlug] ?? 26}%`;
+        pill.style.top = `${pctTable[activeSlug] ?? 32}%`;
     } else {
         pill.style.top = '';
     }
@@ -193,72 +189,273 @@ function updateActiveMuscleHighlight(host) {
     pill.classList.remove('hidden');
 }
 
-function bindOverlayEvents(host) {
-    const svg = host.querySelector('.body-overlay-svg');
-    if (!svg) return;
+function scheduleRender() {
+    if (ctx3d.rafId !== null) return;
+    ctx3d.rafId = requestAnimationFrame(tick);
+}
 
-    svg.addEventListener('mouseover', (e) => {
-        const target = e.target.closest('[data-muscle]');
-        if (!target) return;
-        const slug = target.getAttribute('data-muscle');
+function tick() {
+    ctx3d.rafId = null;
+
+    if (!ctx3d.renderer || !ctx3d.scene || !ctx3d.camera) return;
+    if (adminState.activeView !== 'dashboard') return;
+
+    const ease = 0.14;
+    let animating = false;
+
+    const step = (key) => {
+        const diff = ctx3d.goal[key] - ctx3d.cur[key];
+        if (Math.abs(diff) > 0.002) {
+            ctx3d.cur[key] += diff * ease;
+            animating = true;
+        } else {
+            ctx3d.cur[key] = ctx3d.goal[key];
+        }
+    };
+
+    step('camY');
+    step('camZ');
+    step('targetY');
+    step('rotY');
+
+    applyCameraAndPivot();
+    ctx3d.renderer.render(ctx3d.scene, ctx3d.camera);
+
+    if (animating) {
+        ctx3d.rafId = requestAnimationFrame(tick);
+    }
+}
+
+function resizeRenderer() {
+    if (!ctx3d.viewport || !ctx3d.renderer || !ctx3d.camera) return;
+    const w = ctx3d.viewport.clientWidth;
+    const h = ctx3d.viewport.clientHeight;
+    if (w < 10 || h < 10) return;
+
+    ctx3d.camera.aspect = w / h;
+    ctx3d.camera.updateProjectionMatrix();
+    ctx3d.renderer.setSize(w, h, false);
+    scheduleRender();
+}
+
+function pickMuscleAtEvent(event) {
+    if (!ctx3d.viewport || !ctx3d.camera || ctx3d.clickableMeshes.length === 0) return null;
+    const rect = ctx3d.viewport.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return null;
+
+    ctx3d.pointerNdc.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    ctx3d.pointerNdc.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+    ctx3d.raycaster.setFromCamera(ctx3d.pointerNdc, ctx3d.camera);
+    const hits = ctx3d.raycaster.intersectObjects(ctx3d.clickableMeshes, false);
+    if (hits.length === 0) return null;
+
+    return hits[0].object.userData.muscleSlug || null;
+}
+
+function bindPointerInteractions() {
+    const vp = ctx3d.viewport;
+    if (!vp) return;
+
+    vp.addEventListener('pointermove', (e) => {
+        if (e.pointerType === 'touch') return;
+        const slug = pickMuscleAtEvent(e);
+        vp.classList.toggle('is-muscle-hover', !!slug);
+
         if (slug && adminState.hoveredMuscle !== slug) {
             adminState.hoveredMuscle = slug;
             adminState.selectedMuscle = slug;
-            updateActiveMuscleHighlight(host);
+            updatePillAndHighlight();
+        } else if (!slug && adminState.hoveredMuscle !== null) {
+            adminState.hoveredMuscle = null;
+            updatePillAndHighlight();
         }
     });
 
-    svg.addEventListener('mouseleave', () => {
-        adminState.hoveredMuscle = null;
-        updateActiveMuscleHighlight(host);
+    vp.addEventListener('pointerleave', () => {
+        vp.classList.remove('is-muscle-hover');
+        if (adminState.hoveredMuscle !== null) {
+            adminState.hoveredMuscle = null;
+            updatePillAndHighlight();
+        }
     });
 
-    svg.addEventListener('click', (e) => {
-        const target = e.target.closest('[data-muscle]');
-        if (!target) return;
-        const slug = target.getAttribute('data-muscle');
+    vp.addEventListener('click', (e) => {
+        const slug = pickMuscleAtEvent(e);
         if (!slug) return;
         adminState.selectedMuscle = slug;
-        updateActiveMuscleHighlight(host);
+        adminState.hoveredMuscle = slug;
+        updatePillAndHighlight();
         adminHooks.openExercisesForMuscle(slug);
     });
+}
 
-    svg.addEventListener('keydown', (e) => {
-        if (e.key !== 'Enter' && e.key !== ' ') return;
-        const target = e.target.closest('[data-muscle]');
-        if (!target) return;
-        e.preventDefault();
-        const slug = target.getAttribute('data-muscle');
-        if (slug) adminHooks.openExercisesForMuscle(slug);
+function setupScene(viewportEl) {
+    const scene = new THREE.Scene();
+
+    const w = viewportEl.clientWidth || 340;
+    const h = viewportEl.clientHeight || 440;
+    const camera = new THREE.PerspectiveCamera(34, w / h, 0.1, 50);
+
+    const renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: true,
+        powerPreference: 'high-performance',
     });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(w, h, false);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
+    renderer.domElement.style.position = 'relative';
+    renderer.domElement.style.zIndex = '1';
+
+    viewportEl.appendChild(renderer.domElement);
+
+    // Luci da studio frontali + rim laterali (la statua gira sul posto, quindi illuminano bene anche Back)
+    const hemi = new THREE.HemisphereLight(0xe2e8f0, 0x0b0d12, 1.05);
+    scene.add(hemi);
+
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.7);
+    keyLight.position.set(2.2, 2.8, 3.6);
+    scene.add(keyLight);
+
+    const fillLeft = new THREE.DirectionalLight(0x93c5fd, 1.1);
+    fillLeft.position.set(-2.8, 1.6, 2.2);
+    scene.add(fillLeft);
+
+    const rimBack = new THREE.DirectionalLight(0xe2b83b, 0.45);
+    rimBack.position.set(2.6, 1.4, -2.6);
+    scene.add(rimBack);
+
+    const modelPivot = new THREE.Group();
+    scene.add(modelPivot);
+
+    ctx3d.scene = scene;
+    ctx3d.camera = camera;
+    ctx3d.renderer = renderer;
+    ctx3d.modelPivot = modelPivot;
+
+    const initPreset = VIEW_PRESETS[getSafeViewKey(adminState.bodySide)];
+    ctx3d.cur = {
+        camY: initPreset.camY,
+        camZ: initPreset.camZ,
+        targetY: initPreset.targetY,
+        rotY: initPreset.rotY,
+    };
+    ctx3d.goal = { ...ctx3d.cur };
+    applyCameraAndPivot();
+}
+
+function loadBodyGlb(loaderEl) {
+    if (ctx3d.loading) return;
+    ctx3d.loading = true;
+
+    const gltfLoader = new GLTFLoader();
+    gltfLoader.load(
+        MODEL_URL,
+        (gltf) => {
+            ctx3d.loading = false;
+            const model = gltf.scene;
+            const baseMat = createStatueMaterial();
+            const detectedSlots = new Set();
+
+            model.traverse((child) => {
+                if (!child.isMesh) return;
+
+                const matName = Array.isArray(child.material)
+                    ? child.material[0]?.name
+                    : child.material?.name;
+                const slug = normalizeSlotName(matName) || normalizeSlotName(child.name);
+
+                if (slug) {
+                    detectedSlots.add(slug);
+                    if (!ctx3d.muscleMaterials.has(slug)) {
+                        ctx3d.muscleMaterials.set(slug, createStatueMaterial());
+                    }
+                    child.material = ctx3d.muscleMaterials.get(slug);
+                    child.userData.muscleSlug = slug;
+                } else {
+                    child.material = baseMat;
+                    child.userData.muscleSlug = null;
+                }
+
+                ctx3d.clickableMeshes.push(child);
+            });
+
+            // Auto-scala (altezza 2.05) e auto-centratura sull'origine
+            const box = new THREE.Box3().setFromObject(model);
+            const size = box.getSize(new THREE.Vector3());
+            const center = box.getCenter(new THREE.Vector3());
+
+            const targetHeight = 2.05;
+            const scale = size.y > 0 ? targetHeight / size.y : 1;
+            model.scale.setScalar(scale);
+
+            model.position.set(
+                -center.x * scale,
+                -center.y * scale,
+                -center.z * scale
+            );
+
+            ctx3d.modelPivot.add(model);
+            if (loaderEl) loaderEl.remove();
+
+            console.info(
+                `[Avanguard 3D] Caricato ${MODEL_URL} — muscoli mappati (${detectedSlots.size}/12):`,
+                Array.from(detectedSlots).sort().join(', ')
+            );
+
+            ctx3d.lastActiveSlug = null;
+            applyCameraAndPivot();
+            updatePillAndHighlight();
+            resizeRenderer();
+            scheduleRender();
+        },
+        undefined,
+        (err) => {
+            ctx3d.loading = false;
+            console.error('[Avanguard 3D] Errore caricamento body-3d.glb:', err);
+            if (loaderEl) {
+                loaderEl.innerHTML = `
+                    <span style="color:#fca5a5;">Impossibile caricare <code>assets/body-3d.glb</code></span>
+                    <span style="font-size:11px;color:var(--text-dim);">Verifica che il file sia nella cartella admin/assets/</span>
+                `;
+            }
+        }
+    );
 }
 
 export function renderBodyMap() {
     const host = document.getElementById('body-map-host');
     if (!host) return;
 
-    const side = adminState.bodySide === 'back' ? 'back' : 'front';
-    const isDebug = new URLSearchParams(window.location.search).get('debug-muscles') === '1';
+    adminState.bodySide = getSafeViewKey(adminState.bodySide);
+    syncSideButtons();
 
-    const frontAllowed = new Set(['chest', 'shoulders', 'biceps', 'forearms', 'abs', 'quads', 'calves', 'traps']);
-    const backAllowed = new Set(['traps', 'shoulders', 'back', 'triceps', 'forearms', 'glutes', 'hamstrings', 'calves']);
-    const allowedSet = side === 'front' ? frontAllowed : backAllowed;
-
-    if (!allowedSet.has(adminState.selectedMuscle)) {
-        adminState.selectedMuscle = side === 'front' ? 'chest' : 'back';
+    if (ctx3d.mounted && ctx3d.host === host) {
+        updatePillAndHighlight();
+        resizeRenderer();
+        scheduleRender();
+        return;
     }
 
-    const imgSrc = side === 'back' ? BODY_ASSETS.back : BODY_ASSETS.front;
-    const overlaySvg = side === 'back' ? buildBackOverlaySvg(isDebug) : buildFrontOverlaySvg(isDebug);
+    ctx3d.host = host;
+    ctx3d.mounted = true;
 
     host.innerHTML = `
         <button type="button" id="muscle-float-pill" class="muscle-float-pill hidden"></button>
-        <div class="body-figure-frame">
-            <img class="body-render-img" src="${imgSrc}" alt="${side === 'back' ? 'Corpo anatomico retro' : 'Corpo anatomico fronte'}" decoding="async">
-            ${overlaySvg}
+        <div id="body-3d-viewport" class="body-3d-viewport">
+            <div id="body-3d-loader" class="body-3d-loader">
+                <span class="body-3d-spinner" aria-hidden="true"></span>
+                <span>Caricamento modello 3D...</span>
+            </div>
         </div>
         <span class="body-hint-caption">Passa o clicca su un muscolo per aprire i relativi esercizi</span>
     `;
+
+    ctx3d.viewport = host.querySelector('#body-3d-viewport');
+    const loaderEl = host.querySelector('#body-3d-loader');
 
     const pillBtn = host.querySelector('#muscle-float-pill');
     pillBtn?.addEventListener('click', () => {
@@ -266,22 +463,34 @@ export function renderBodyMap() {
         if (slug) adminHooks.openExercisesForMuscle(slug);
     });
 
-    bindOverlayEvents(host);
-    updateActiveMuscleHighlight(host);
+    setupScene(ctx3d.viewport);
+    bindPointerInteractions();
 
-    document.querySelectorAll('[data-body-side]').forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.bodySide === side);
-    });
+    ctx3d.resizeObserver = new ResizeObserver(() => resizeRenderer());
+    ctx3d.resizeObserver.observe(ctx3d.viewport);
+
+    loadBodyGlb(loaderEl);
 }
 
 export function initBodyMapControls() {
     document.querySelectorAll('[data-body-side]').forEach((btn) => {
         btn.addEventListener('click', () => {
-            const nextSide = btn.dataset.bodySide === 'back' ? 'back' : 'front';
-            if (adminState.bodySide === nextSide) return;
+            const nextSide = getSafeViewKey(btn.dataset.bodySide);
             adminState.bodySide = nextSide;
+            syncSideButtons();
+
+            const preset = VIEW_PRESETS[nextSide];
+            ctx3d.goal = {
+                camY: preset.camY,
+                camZ: preset.camZ,
+                targetY: preset.targetY,
+                rotY: preset.rotY,
+            };
+
+            adminState.selectedMuscle = preset.defaultMuscle;
             adminState.hoveredMuscle = null;
-            renderBodyMap();
+            updatePillAndHighlight();
+            scheduleRender();
         });
     });
 }

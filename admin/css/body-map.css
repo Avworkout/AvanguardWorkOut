@@ -1,88 +1,92 @@
 /* ====================================================================
-   AVANGUARD PT v3.1 — OMONE SEMI-REALISTICO + OVERLAY SVG SINGOLO ROSSO
+   AVANGUARD PT v3.1 — OMONE 3D INTERATTIVO (THREE.JS) + LIBRERIA ESERCIZI
    ==================================================================== */
 
 .body-stage {
     position: relative;
     flex: 1;
-    min-height: 410px;
+    min-height: 430px;
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 8px 68px 18px 12px;
+    padding: 8px 68px 24px 12px;
     overflow: visible;
 }
 
 .body-map-host {
     position: relative;
     width: 100%;
-    max-width: 340px;
+    height: 440px;
+    max-width: 420px;
     display: flex;
     align-items: center;
     justify-content: center;
 }
 
-/* Wrapper bloccato sul rapporto 2:3 delle due tavole anatomiche */
-.body-figure-frame {
+/* Viewport WebGL trasparente fusa nello sfondo charcoal */
+/* Viewport WebGL trasparente fusa nello sfondo charcoal */
+.body-3d-viewport {
     position: relative;
     width: 100%;
-    max-width: 310px;
-    aspect-ratio: 2 / 3;
+    height: 100%;
+    cursor: default;
+    touch-action: auto;
     user-select: none;
 }
-
-/* Lo sfondo #000000 delle immagini sparisce con mix-blend-mode: lighten */
-.body-render-img {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-    mix-blend-mode: lighten;
-    pointer-events: none;
-    filter: contrast(1.06) brightness(0.96);
-    opacity: 0.96;
-}
-
-/* Layer SVG trasparente sovrapposto 1:1 al render */
-.body-overlay-svg {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    overflow: visible;
-    z-index: 2;
-}
-
-/* Regioni muscolari invisibili a riposo */
-.body-overlay-svg [data-muscle] {
-    fill: rgba(255, 59, 74, 0);
-    stroke: transparent;
-    stroke-width: 1.5;
+.body-3d-viewport.is-muscle-hover {
     cursor: pointer;
+}
+
+.body-3d-viewport canvas {
+    display: block;
+    width: 100% !important;
+    height: 100% !important;
     outline: none;
-    transition: fill 0.16s ease, stroke 0.16s ease, filter 0.18s ease;
 }
 
-/* Modalità debug (?debug-muscles=1) per calibrare al millimetro se serve */
-.body-overlay-svg.is-debug [data-muscle] {
-    fill: rgba(226, 184, 59, 0.16);
-    stroke: rgba(226, 184, 59, 0.75);
+/* Alone soft dietro la statua 3D */
+.body-3d-viewport::before {
+    content: "";
+    position: absolute;
+    inset: 12% 18%;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(148, 163, 184, 0.14) 0%, transparent 72%);
+    pointer-events: none;
+    z-index: 0;
 }
 
-/* SOLO il muscolo selezionato / in hover si illumina di rosso sopra le fibre */
-.body-overlay-svg [data-muscle].is-active-muscle {
-    fill: rgba(255, 42, 62, 0.56);
-    stroke: rgba(255, 130, 142, 0.65);
-    mix-blend-mode: screen;
-    filter: url(#muscleRedGlow);
+.body-3d-loader {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text-muted);
+    pointer-events: none;
+    z-index: 5;
 }
 
-/* Pillola flottante singola accanto al muscolo attivo */
+.body-3d-spinner {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 2.5px solid rgba(255, 255, 255, 0.12);
+    border-top-color: var(--amber);
+    animation: spin3d 0.75s linear infinite;
+}
+@keyframes spin3d {
+    to { transform: rotate(360deg); }
+}
+
+/* Pillola flottante singola accanto al muscolo illuminato */
 .muscle-float-pill {
     position: absolute;
-    left: -18px;
-    top: 24%;
+    left: -12px;
+    top: 22%;
     z-index: 12;
     display: inline-flex;
     align-items: center;
@@ -90,7 +94,7 @@
     padding: 8px 14px;
     border-radius: var(--radius-pill);
     border: 1px solid var(--crimson-border);
-    background: linear-gradient(135deg, rgba(225, 59, 74, 0.26) 0%, rgba(16, 20, 29, 0.86) 100%);
+    background: linear-gradient(135deg, rgba(225, 59, 74, 0.28) 0%, rgba(16, 20, 29, 0.88) 100%);
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
     box-shadow: 0 0 26px rgba(255, 59, 74, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.18);
@@ -99,7 +103,7 @@
     font-weight: 700;
     cursor: pointer;
     white-space: nowrap;
-    transition: transform 0.16s ease, box-shadow 0.16s ease;
+    transition: top 0.18s ease, transform 0.15s ease, box-shadow 0.15s ease;
 }
 .muscle-float-pill:hover {
     transform: translateY(-1px);
@@ -119,7 +123,7 @@
 
 .body-hint-caption {
     position: absolute;
-    bottom: -14px;
+    bottom: -16px;
     left: 50%;
     transform: translateX(-50%);
     font-size: 11px;
@@ -326,8 +330,11 @@
 
 @media (max-width: 780px) {
     .body-stage {
-        min-height: 360px;
+        min-height: 370px;
         padding: 46px 8px 30px;
+    }
+    .body-map-host {
+        height: 360px;
     }
     .body-side-controls {
         right: 8px;
@@ -337,7 +344,7 @@
     }
     .muscle-float-pill {
         left: 8px;
-        top: 6px;
+        top: 6px !important;
     }
     .filter-toolbar,
     .picker-toolbar {
