@@ -10,10 +10,10 @@ import {
     openModal,
     closeModal,
     showToast,
+    getLocalIsoDate,
 } from './state.js';
 import { exportCalendarMonthPdf } from './plan-pdf.js';
 
-import getLocalIsoDate from './state.js'
 
 function formatMonthTitle(ym) {
     const [y, m] = ym.split('-').map(Number);

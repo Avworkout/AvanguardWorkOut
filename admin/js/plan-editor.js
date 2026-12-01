@@ -9,15 +9,13 @@ import {
     MUSCLE_META,
     MUSCLE_LABEL_MAP,
     getAllExercises,
+    getLocalIsoDate,
     escapeHtml,
     openModal,
     closeModal,
     showToast,
 } from './state.js';
 import { exportPlanToPdf } from './plan-pdf.js';
-
-import getLocalIsoDate from './state.js';
-
 
 function addDaysIso(isoDate, deltaDays) {
     if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return '';
