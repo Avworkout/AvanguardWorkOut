@@ -34,7 +34,9 @@ import {
     initCalendarEvents,
 } from './calendar.js';
 
-const VIEWS = ['dashboard', 'exercises', 'archive', 'plan-editor', 'calendar'];
+import { initSettings, renderSettingsView } from './settings.js';
+
+const VIEWS = ['dashboard', 'exercises', 'archive', 'plan-editor', 'calendar', 'settings'];
 
 export function navigateTo(viewName, { force = false } = {}) {
     const target = VIEWS.includes(viewName) ? viewName : 'dashboard';

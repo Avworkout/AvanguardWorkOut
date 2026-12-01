@@ -588,35 +588,76 @@ export function renderPlanLivePreview() {
     }
 
     if (ed.previewMode === 'pdf') {
+        const hasW0 = planHasWeek0(ed.days);
+        const weekCols = hasW0
+            ? [0, ...Array.from({ length: ed.total_weeks }, (_, i) => i + 1)]
+            : Array.from({ length: ed.total_weeks }, (_, i) => i + 1);
+
         host.innerHTML = `
-            <div class="preview-pdf-sheet">
-                <div style="display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid #e2b83b;padding-bottom:6px;margin-bottom:10px;">
-                    <div>
-                        <div style="font-size:10px;font-weight:900;letter-spacing:0.06em;color:#12151d;">AVANGUARD PT</div>
-                        <div style="font-size:14px;font-weight:800;">${escapeHtml(ed.clientName)} — ${escapeHtml(ed.title)}</div>
+            <div class="preview-pdf-matrix-wrap">
+                <div class="preview-pdf-header">
+                    <div style="display:flex;align-items:center;gap:10px;">
+                        <span class="brand-logo-box" style="width:32px;height:32px;padding:5px;border-radius:8px;">
+                            <img src="./assets/logo.svg" alt="Avanguard" class="brand-logo-img">
+                        </span>
+                        <div>
+                            <div style="font-size:9px;font-weight:800;letter-spacing:0.08em;color:#e2b83b;">AVANGUARD PT</div>
+                            <div style="font-size:13px;font-weight:800;">${escapeHtml(ed.clientName)} — ${escapeHtml(ed.title)}</div>
+                        </div>
                     </div>
-                    <div style="font-size:10.5px;color:#64748b;font-weight:700;">S${curWeek} / ${ed.total_weeks} sett.</div>
+                    <div style="font-size:10.5px;color:#cbd5e1;font-weight:700;text-align:right;">
+                        ${ed.total_weeks} settimane<br>
+                        <span style="font-size:9.5px;color:#e2b83b;">Celle oro = variazione</span>
+                    </div>
                 </div>
-                ${ed.days.map(d => `
-                    <div style="margin-bottom:12px;">
-                        <div style="font-size:11.5px;font-weight:800;background:#f1f5f9;padding:4px 8px;border-left:3px solid #e2b83b;">${escapeHtml(d.name)}</div>
-                        <table>
-                            <thead>
-                                <tr><th>Esercizio</th><th>Serie</th><th>Rec.</th><th>Note</th></tr>
-                            </thead>
-                            <tbody>
-                                ${(d.exercises || []).length === 0
-                                    ? '<tr><td colspan="4" style="color:#94a3b8;font-style:italic;">Nessun esercizio</td></tr>'
-                                    : d.exercises.map(ex => {
-                                        const t = getExerciseTargetForWeek(ex, curWeek);
-                                        const rArr = getExerciseRestsForWeek(ex, curWeek).filter(Boolean);
-                                        const r = rArr.length ? rArr.join(' / ') : '—';
-                                        return `<tr><td><strong>${escapeHtml(ex.name)}</strong></td><td>${escapeHtml(t)}</td><td>${escapeHtml(r)}</td><td>${escapeHtml(ex.coachNote || '')}</td></tr>`;
-                                    }).join('')}
-                            </tbody>
-                        </table>
-                    </div>
-                `).join('')}
+
+                <div style="padding:10px;">
+                    ${ed.days.map(d => `
+                        <div style="margin-bottom:12px;">
+                            <div style="font-size:11px;font-weight:800;background:#181e2c;color:#ffffff;padding:5px 8px;border-left:3px solid #e2b83b;border-radius:4px 4px 0 0;">
+                                ${escapeHtml(d.name)}
+                            </div>
+                            <table class="preview-pdf-table">
+                                <thead>
+                                    <tr>
+                                        <th style="min-width:130px;">Esercizio</th>
+                                        ${weekCols.map(w => `<th>${w === 0 ? 'S0' : `S${w}`}</th>`).join('')}
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${(d.exercises || []).length === 0
+                                        ? `<tr><td colspan="${weekCols.length + 1}" style="color:#94a3b8;font-style:italic;">Nessun esercizio</td></tr>`
+                                        : d.exercises.map(ex => {
+                                            let prevSig = null;
+                                            const cellsHtml = weekCols.map((w, wIdx) => {
+                                                const t = getExerciseTargetForWeek(ex, w);
+                                                const rArr = getExerciseRestsForWeek(ex, w);
+                                                const blocks = parseTargetBlocks(t);
+                                                const sig = `${t}|${rArr.join('/')}`;
+                                                const changed = wIdx > 0 && prevSig !== null && sig !== prevSig;
+                                                prevSig = sig;
+                                                const body = blocks.map((b, bi) => {
+                                                    const r = rArr[bi] || (blocks.length === 1 ? rArr[0] : '') || '';
+                                                    return `<div><strong>${escapeHtml(b)}</strong>${r ? ` <span style="color:#64748b;">(${escapeHtml(r)})</span>` : ''}</div>`;
+                                                }).join('');
+                                                return `<td class="${changed ? 'is-changed' : ''}" style="text-align:center;">${body}</td>`;
+                                            }).join('');
+
+                                            return `
+                                                <tr>
+                                                    <td>
+                                                        <strong>${escapeHtml(ex.name)}</strong>
+                                                        ${ex.coachNote ? `<div style="font-size:9.5px;color:#64748b;margin-top:2px;">${escapeHtml(ex.coachNote)}</div>` : ''}
+                                                    </td>
+                                                    ${cellsHtml}
+                                                </tr>
+                                            `;
+                                        }).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                    `).join('')}
+                </div>
             </div>
         `;
         return;

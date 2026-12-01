@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Avanguard PT — Area Allenatore</title>
 
+    <link rel="icon" type="image/svg+xml" href="./assets/logo.svg">
+    <link rel="apple-touch-icon" href="./assets/logo.svg">
+
     <link rel="manifest" href="manifest.json" crossorigin="use-credentials">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" crossorigin="anonymous" defer></script>
     <meta name="theme-color" content="#0b0d12">
@@ -30,6 +33,8 @@
         }
     }
     </script>
+
+    
 </head>
 <body>
 
@@ -37,10 +42,8 @@
     <div id="auth-screen" class="auth-screen">
         <div class="auth-card glass-panel">
             <div class="auth-brand">
-                <span class="brand-mark" aria-hidden="true">
-                    <svg viewBox="0 0 28 28" fill="none">
-                        <path d="M14 3L25 24H20.4L17.9 19H10.1L7.6 24H3L14 3ZM14 10.6L11.6 15.5H16.4L14 10.6Z" fill="currentColor"/>
-                    </svg>
+                <span class="brand-logo-box">
+                    <img src="./assets/logo.svg" alt="Avanguard PT" class="brand-logo-img">
                 </span>
                 <div>
                     <div class="brand-title">AVANGUARD <span>PT</span></div>
@@ -65,10 +68,8 @@
         <header class="topbar">
             <div class="topbar-left">
                 <button type="button" class="brand-btn" data-nav="dashboard" title="Torna alla Dashboard">
-                    <span class="brand-mark" aria-hidden="true">
-                        <svg viewBox="0 0 28 28" fill="none">
-                            <path d="M14 3L25 24H20.4L17.9 19H10.1L7.6 24H3L14 3ZM14 10.6L11.6 15.5H16.4L14 10.6Z" fill="currentColor"/>
-                        </svg>
+                    <span class="brand-logo-box">
+                        <img src="./assets/logo.svg" alt="Avanguard PT" class="brand-logo-img">
                     </span>
                     <span class="brand-wordmark">AVANGUARD <strong>PT</strong></span>
                 </button>
@@ -146,13 +147,61 @@
 
             <div class="dock-sep" aria-hidden="true"></div>
 
+            <button type="button" class="dock-btn" data-nav="settings" title="Impostazioni">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="3"/>
+                    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+                </svg>
+                <span>Impostazioni</span>
+            </button>
+
             <button type="button" class="dock-btn dock-btn-accent" id="dock-new-client-btn" title="Crea nuovo utente">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
                     <circle cx="9" cy="7" r="4"/>
                     <line x1="19" y1="8" x2="19" y2="14"/>
                     <line x1="22" y1="11" x2="16" y2="11"/>
-                </svg>
+                </svg><!-- ========================================================
+                 VIEW 6: IMPOSTAZIONI (6 TEMI · 4 SFONDI SITO · 4 SFONDI CARD)
+                 ======================================================== -->
+            <section id="view-settings" class="view-section hidden">
+                <div class="page-head">
+                    <div>
+                        <h1 class="page-title">Impostazioni</h1>
+                        <p class="page-sub">Personalizza colori, sfondo della piattaforma e stile della card in Dashboard.</p>
+                    </div>
+                    <button type="button" class="btn btn-ghost btn-sm" id="settings-reset-btn">Ripristina default</button>
+                </div>
+
+                <div class="settings-grid">
+                    <!-- 6 Temi Colore -->
+                    <div class="glass-panel settings-block">
+                        <div class="card-head" style="margin-bottom:12px;">
+                            <h2 class="card-title">Tema Colore (6)</h2>
+                            <span class="badge badge-studio" id="settings-theme-label">Oro Avanguard</span>
+                        </div>
+                        <div id="settings-themes-grid" class="settings-choices-grid is-6"></div>
+                    </div>
+
+                    <!-- 4 Sfondi Sito Intero -->
+                    <div class="glass-panel settings-block">
+                        <div class="card-head" style="margin-bottom:12px;">
+                            <h2 class="card-title">Sfondo Sito Intero (4)</h2>
+                            <span class="badge badge-studio" id="settings-site-bg-label">Ossidiana Glow</span>
+                        </div>
+                        <div id="settings-site-bg-grid" class="settings-choices-grid is-4"></div>
+                    </div>
+
+                    <!-- 4 Sfondi Card Dashboard -->
+                    <div class="glass-panel settings-block">
+                        <div class="card-head" style="margin-bottom:12px;">
+                            <h2 class="card-title">Sfondo Card Dashboard (4)</h2>
+                            <span class="badge badge-studio" id="settings-card-bg-label">Vetro Ossidiana</span>
+                        </div>
+                        <div id="settings-card-bg-grid" class="settings-choices-grid is-4"></div>
+                    </div>
+                </div>
+            </section>
                 <span class="dock-label">Nuovo</span>
             </button>
         </nav>
@@ -515,6 +564,48 @@
                             <div id="cal-month-summary" class="cal-summary-body"></div>
                         </div>
                     </aside>
+                </div>
+            </section>
+
+            <!-- ========================================================
+                 VIEW 6: IMPOSTAZIONI (6 TEMI · 4 SFONDI SITO · 4 SFONDI CARD)
+                 ======================================================== -->
+            <section id="view-settings" class="view-section hidden">
+                <div class="page-head">
+                    <div>
+                        <h1 class="page-title">Impostazioni</h1>
+                        <p class="page-sub">Personalizza colori, sfondo della piattaforma e stile della card in Dashboard.</p>
+                    </div>
+                    <button type="button" class="btn btn-ghost btn-sm" id="settings-reset-btn">Ripristina default</button>
+                </div>
+
+                <div class="settings-grid">
+                    <!-- 6 Temi Colore -->
+                    <div class="glass-panel settings-block">
+                        <div class="card-head" style="margin-bottom:12px;">
+                            <h2 class="card-title">Tema Colore (6)</h2>
+                            <span class="badge badge-studio" id="settings-theme-label">Oro Avanguard</span>
+                        </div>
+                        <div id="settings-themes-grid" class="settings-choices-grid is-6"></div>
+                    </div>
+
+                    <!-- 4 Sfondi Sito Intero -->
+                    <div class="glass-panel settings-block">
+                        <div class="card-head" style="margin-bottom:12px;">
+                            <h2 class="card-title">Sfondo Sito Intero (4)</h2>
+                            <span class="badge badge-studio" id="settings-site-bg-label">Ossidiana Glow</span>
+                        </div>
+                        <div id="settings-site-bg-grid" class="settings-choices-grid is-4"></div>
+                    </div>
+
+                    <!-- 4 Sfondi Card Dashboard -->
+                    <div class="glass-panel settings-block">
+                        <div class="card-head" style="margin-bottom:12px;">
+                            <h2 class="card-title">Sfondo Card Dashboard (4)</h2>
+                            <span class="badge badge-studio" id="settings-card-bg-label">Vetro Ossidiana</span>
+                        </div>
+                        <div id="settings-card-bg-grid" class="settings-choices-grid is-4"></div>
+                    </div>
                 </div>
             </section>
 
