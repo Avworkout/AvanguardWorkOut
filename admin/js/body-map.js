@@ -100,10 +100,8 @@ function buildBackdropHtml() {
                     <span>${escapeHtml(todayFormatted)}</span>
                 </span>
 
-                <div class="backdrop-emblem" aria-hidden="true">
-                    <svg viewBox="0 0 28 28" fill="none">
-                        <path d="M14 3L25 24H20.4L17.9 19H10.1L7.6 24H3L14 3ZM14 10.6L11.6 15.5H16.4L14 10.6Z" fill="currentColor"/>
-                    </svg>
+                <div class="brand-logo-box" style="width:54px;height:54px;border-radius:15px;padding:10px;" aria-hidden="true">
+                    <img src="./assets/logo.svg" alt="" class="brand-logo-img">
                 </div>
 
                 <h2 class="backdrop-title">Bentornato, ${escapeHtml(coachName)}</h2>

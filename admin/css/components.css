@@ -1669,3 +1669,7 @@ html[data-card-bg="4"] #view-dashboard .body-panel {
     background: #fef9e7;
     border-left: 2.5px solid #e2b83b;
 }
+
+html[data-card-bg] #body-stage .stage-backdrop-hero {
+    background: transparent !important;
+}

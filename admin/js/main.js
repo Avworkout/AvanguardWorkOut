@@ -33,7 +33,6 @@ import {
     renderCalendarView,
     initCalendarEvents,
 } from './calendar.js';
-
 import { initSettings, renderSettingsView } from './settings.js';
 
 const VIEWS = ['dashboard', 'exercises', 'archive', 'plan-editor', 'calendar', 'settings'];
@@ -72,6 +71,8 @@ export function navigateTo(viewName, { force = false } = {}) {
         renderArchiveView();
     } else if (target === 'calendar') {
         renderCalendarView();
+    } else if (target === 'settings') {
+        renderSettingsView();
     }
 
     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -145,6 +146,7 @@ registerAdminHooks({
 });
 
 document.addEventListener('DOMContentLoaded', async () => {
+    initSettings();
     initGlobalNavigationAndModals();
     initBodyMapControls();
     initDashboardEvents();
