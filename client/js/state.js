@@ -57,7 +57,8 @@ export function replaceAppState(nextState) {
 }
 
 export function getProgramWeekCount() {
-    const value = Number(appState.totalWeeks);
+    const cur = getCurrentUser();
+    const value = Number(cur?.totalWeeks ?? appState.totalWeeks);
     if (!Number.isInteger(value)) return DEFAULT_PROGRAM_WEEKS;
     return Math.max(DEFAULT_PROGRAM_WEEKS, Math.min(MAX_PROGRAM_WEEKS, value));
 }

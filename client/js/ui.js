@@ -11,6 +11,8 @@ import {
     escapeHtml,
 } from './config.js';
 
+import {switchUser} from './workout.js';
+
 import {
     appState,
     uiRuntime,
@@ -323,6 +325,11 @@ export function setupDelegatedEvents() {
                     return;
                 case 'open-edit-day':
                     openEditDayModal(actionEl.dataset.dayId);
+                    return;
+                case 'switch-plan':
+                    if (actionEl.dataset.userId && actionEl.dataset.userId !== appState.currentUserId) {
+                        switchUser(actionEl.dataset.userId);
+                    }
                     return;
                 case 'prepare-single-add':
                     prepareSingleAdd(actionEl.dataset.dayId);

@@ -124,6 +124,8 @@ export function addProgramWeek() {
     const current = getProgramWeekCount();
     if (current >= MAX_PROGRAM_WEEKS) return;
     appState.totalWeeks = current + 1;
+    const curUser = getCurrentUser();
+    if (curUser) curUser.totalWeeks = appState.totalWeeks;
     saveData();
     hooks.renderApp();
 }
@@ -133,6 +135,8 @@ export function removeProgramWeek() {
     if (current <= DEFAULT_PROGRAM_WEEKS) return;
     const nextCount = current - 1;
     appState.totalWeeks = nextCount;
+    const curUser = getCurrentUser();
+    if (curUser) curUser.totalWeeks = nextCount;
     if (appState.week > nextCount) appState.week = nextCount;
     saveData();
     hooks.renderApp();
@@ -144,6 +148,32 @@ export function removeProgramWeek() {
 export function renderWorkoutView(currentUser) {
     const strip = document.getElementById('day-tabs-strip');
     const container = document.getElementById('active-day-container');
+
+
+    const planStrip = document.getElementById('plan-tabs-strip');
+    if (planStrip) {
+        if (appState.users.length > 1) {
+            planStrip.classList.remove('hidden');
+            planStrip.innerHTML = appState.users.map(u => {
+                const isActive = u.id === appState.currentUserId;
+                const isTerminated = /\(terminata\)\s*$/i.test(String(u.name || ''));
+                return `
+                    <button type="button"
+                        data-action="switch-plan"
+                        data-user-id="${escapeHtml(u.id)}"
+                        class="plan-switch-pill ${isActive ? 'active' : ''} ${isTerminated ? 'is-terminated' : ''}">
+                        <span class="plan-switch-dot" aria-hidden="true"></span>
+                        <span>${escapeHtml(u.name)}</span>
+                    </button>
+                `;
+            }).join('');
+        } else {
+            planStrip.classList.add('hidden');
+            planStrip.innerHTML = '';
+        }
+    }
+
+
     if (!strip || !container) return;
 
     if (!currentUser || !currentUser.days || currentUser.days.length === 0) {
@@ -606,6 +636,11 @@ export function saveDay() {
 
 export function switchUser(userId) {
     appState.currentUserId = userId;
+    const nextUser = getCurrentUser();
+    if (nextUser && Number.isInteger(Number(nextUser.totalWeeks))) {
+        appState.totalWeeks = Math.max(DEFAULT_PROGRAM_WEEKS, Math.min(MAX_PROGRAM_WEEKS, Number(nextUser.totalWeeks)));
+        if (appState.week > appState.totalWeeks) appState.week = appState.totalWeeks;
+    }
     uiRuntime.activeDayId = null;
     saveData();
     hooks.renderApp();
@@ -636,6 +671,11 @@ export function updateUser() {
     if (!newName) return;
     const currentUser = getCurrentUser();
     if (!currentUser) return;
+    if (currentUser.isPtPlan) {
+        alert('Il titolo delle schede assegnate dal Personal Trainer è gestito direttamente dal tuo PT.');
+        hooks.closeModal('edit-user-modal');
+        return;
+    }
     currentUser.name = newName;
     saveData();
     hooks.closeModal('edit-user-modal');
@@ -643,6 +683,11 @@ export function updateUser() {
 }
 
 export function deleteUser() {
+    const currentUser = getCurrentUser();
+    if (currentUser?.isPtPlan) {
+        alert('Questa scheda è gestita dal tuo Personal Trainer e può essere disattivata solo dal PT.');
+        return;
+    }
     if (appState.users.length <= 1) {
         alert("Non puoi eliminare l'unico profilo rimasto!");
         return;

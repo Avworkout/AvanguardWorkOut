@@ -206,6 +206,7 @@
 
         <!-- VIEW 1: SCHEDA ALLENAMENTO -->
         <section id="view-workout" class="app-view">
+            <div id="plan-tabs-strip" class="plan-tabs-strip hide-scrollbar hidden"></div>
             <div id="day-tabs-strip" class="day-tabs-strip hide-scrollbar"></div>
             <div id="active-day-container"></div>
         </section>
@@ -339,7 +340,7 @@
             </div>
 
             <div class="panel-card p-4">
-                <span class="micro-label">Profilo Atleta</span>
+                <span class="micro-label">Schede &amp; Profili</span>
                 <div class="flex items-center gap-2 mt-1">
                     <div class="relative flex-1 min-w-0">
                         <select id="user-selector" onchange="switchUser(this.value)" class="field appearance-none font-bold text-sm pr-9 cursor-pointer">

@@ -1,5 +1,5 @@
 /* ====================================================================
-   AVANGUARD WORKOUT v3.1 - SECURE RELATIONAL SYNC API (Vercel Serverless)
+   AVANGUARD WORKOUT v3.1 - SECURE RELATIONAL SYNC API (MULTI-SCHEDA PT)
    Zero deps, HMAC-SHA256 hashing, isolamento dati segreti PT, 512 KB cap
    ==================================================================== */
 
@@ -125,39 +125,139 @@ function buildSupabaseHeaders(serviceKey, extra = {}) {
     return headers;
 }
 
-function buildClientStatePayload(client, activePlan, progress) {
+function remapLegacyLogsForPlans(sourceMap, legacyUserId, allPlans, fallbackPlanId) {
+    const out = isPlainObject(sourceMap) ? { ...sourceMap } : {};
+    if (!legacyUserId || !fallbackPlanId || allPlans.length === 0) return out;
+
+    const dayToPlan = [];
+    for (const p of allPlans) {
+        if (!Array.isArray(p.days_json)) continue;
+        for (const d of p.days_json) {
+            if (d && typeof d.id === 'string' && d.id) {
+                dayToPlan.push({ dayPrefix: `${d.id}_`, planId: p.id });
+            }
+        }
+    }
+
+    const legacyToken = `${legacyUserId}_`;
+    for (const [k, val] of Object.entries(sourceMap || {})) {
+        const m = k.match(/^(w\d+)_(.+)$/);
+        if (!m) continue;
+        const [, weekPrefix, rest] = m;
+        if (!rest.startsWith(legacyToken)) continue;
+
+        const afterUser = rest.slice(legacyToken.length);
+        const matched = dayToPlan.find(item => afterUser.startsWith(item.dayPrefix));
+        const targetPlanId = matched ? matched.planId : fallbackPlanId;
+        const nextKey = `${weekPrefix}_${targetPlanId}_${afterUser}`;
+
+        if (!Object.prototype.hasOwnProperty.call(out, nextKey)) {
+            out[nextKey] = val;
+        }
+    }
+    return out;
+}
+
+function buildClientStatePayload(client, allPlansRaw, progress) {
     const uiPrefs = isPlainObject(progress?.ui_prefs) ? progress.ui_prefs : {};
-    const primaryUserId = (typeof uiPrefs.primaryUserId === 'string' && uiPrefs.primaryUserId.trim())
+    const legacyPrimaryId = (typeof uiPrefs.primaryUserId === 'string' && uiPrefs.primaryUserId.trim())
         ? uiPrefs.primaryUserId.trim()
         : client.id;
 
-    const primaryDays = Array.isArray(activePlan?.days_json) ? activePlan.days_json : [];
-    const primaryUser = {
-        id: primaryUserId,
-        name: client.name || 'Atleta',
-        days: primaryDays,
-    };
+    const allPlans = Array.isArray(allPlansRaw) ? allPlansRaw : [];
+    const allPlanIds = new Set(allPlans.map(p => p.id));
+    const activePlans = allPlans.filter(p => p.is_active);
+
+    // Ogni scheda attiva del PT diventa una voce selezionabile col suo titolo esatto
+    const ptPlanUsers = activePlans.map((plan, idx) => ({
+        id: plan.id,
+        name: (typeof plan.title === 'string' && plan.title.trim())
+            ? plan.title.trim()
+            : `Scheda ${activePlans.length - idx} - ${client.name || 'Atleta'}`,
+        days: Array.isArray(plan.days_json) ? plan.days_json : [],
+        totalWeeks: clampInt(plan.total_weeks, 6, 9, 6),
+        isPtPlan: true,
+    }));
 
     const rawExtras = Array.isArray(progress?.extra_users_json) ? progress.extra_users_json : [];
-    const extraUsers = rawExtras.filter(u => isPlainObject(u) && typeof u.id === 'string' && u.id !== primaryUserId);
-    const users = [primaryUser, ...extraUsers];
+    const extraUsers = rawExtras.filter(u =>
+        isPlainObject(u) &&
+        typeof u.id === 'string' &&
+        !u.isPtPlan &&
+        !u.isPlaceholder &&
+        !allPlanIds.has(u.id)
+    );
 
-    const storedCurrentUserId = typeof progress?.current_user_id === 'string' ? progress.current_user_id : null;
-    const currentUserId = users.some(u => u.id === storedCurrentUserId) ? storedCurrentUserId : primaryUserId;
+    let users;
+    if (ptPlanUsers.length > 0 || extraUsers.length > 0) {
+        users = [...ptPlanUsers, ...extraUsers];
+    } else {
+        users = [{
+            id: legacyPrimaryId,
+            name: client.name || 'Atleta',
+            days: [],
+            isPlaceholder: true,
+        }];
+    }
 
     const progressTs = Number(progress?.updated_at) || 0;
-    const planTs = activePlan?.updated_at ? (Date.parse(activePlan.updated_at) || 0) : 0;
-    const effectiveUpdatedAt = Math.max(progressTs, planTs);
+    let maxPlanTs = 0;
+    for (const p of allPlans) {
+        const ts = p?.updated_at ? (Date.parse(p.updated_at) || 0) : 0;
+        if (ts > maxPlanTs) maxPlanTs = ts;
+    }
+    const effectiveUpdatedAt = Math.max(progressTs, maxPlanTs);
+
+    // Se il PT ha pubblicato una nuova scheda dopo l'ultimo salvataggio del client, selezionala in automatico
+    const newestPlan = activePlans[0] || null;
+    const newestCreatedTs = newestPlan?.created_at ? (Date.parse(newestPlan.created_at) || 0) : 0;
+    const storedCurrentUserId = typeof progress?.current_user_id === 'string' ? progress.current_user_id : null;
+
+    let currentUserId;
+    if (newestPlan && newestCreatedTs > progressTs) {
+        currentUserId = newestPlan.id;
+    } else if (storedCurrentUserId && users.some(u => u.id === storedCurrentUserId)) {
+        currentUserId = storedCurrentUserId;
+    } else {
+        currentUserId = users[0]?.id || null;
+    }
+
+    const activeUserObj = users.find(u => u.id === currentUserId) || users[0] || null;
+    const activeTotalWeeks = clampInt(activeUserObj?.totalWeeks ?? newestPlan?.total_weeks, 6, 9, 6);
+
+    // Rimappa eventuali log/pesi salvati col vecchio formato (client.id) verso la scheda corrispondente
+    const oldestActivePlanId = activePlans.length > 0 ? activePlans[activePlans.length - 1].id : null;
+    const shouldRemapLegacy = ptPlanUsers.length > 0 && legacyPrimaryId && !allPlanIds.has(legacyPrimaryId);
+
+    const logs = shouldRemapLegacy
+        ? remapLegacyLogsForPlans(progress?.logs, legacyPrimaryId, allPlans, oldestActivePlanId)
+        : (isPlainObject(progress?.logs) ? progress.logs : {});
+
+    const carried = shouldRemapLegacy
+        ? remapLegacyLogsForPlans(progress?.carried, legacyPrimaryId, allPlans, oldestActivePlanId)
+        : (isPlainObject(progress?.carried) ? progress.carried : {});
+
+    const bodyWeight = isPlainObject(progress?.body_weight) ? { ...progress.body_weight } : {};
+    const bodyWeightGoal = isPlainObject(progress?.body_weight_goal) ? { ...progress.body_weight_goal } : {};
+
+    if (shouldRemapLegacy && oldestActivePlanId) {
+        if (bodyWeight[legacyPrimaryId] && !bodyWeight[oldestActivePlanId]) {
+            bodyWeight[oldestActivePlanId] = bodyWeight[legacyPrimaryId];
+        }
+        if (bodyWeightGoal[legacyPrimaryId] != null && bodyWeightGoal[oldestActivePlanId] == null) {
+            bodyWeightGoal[oldestActivePlanId] = bodyWeightGoal[legacyPrimaryId];
+        }
+    }
 
     return {
         users,
         currentUserId,
-        week: clampInt(progress?.current_week, 0, 12, 1),
-        totalWeeks: clampInt(activePlan?.total_weeks, 6, 9, 6),
-        logs: isPlainObject(progress?.logs) ? progress.logs : {},
-        carried: isPlainObject(progress?.carried) ? progress.carried : {},
-        bodyWeight: isPlainObject(progress?.body_weight) ? progress.body_weight : {},
-        bodyWeightGoal: isPlainObject(progress?.body_weight_goal) ? progress.body_weight_goal : {},
+        week: clampInt(progress?.current_week, 0, activeTotalWeeks, 1),
+        totalWeeks: activeTotalWeeks,
+        logs,
+        carried,
+        bodyWeight,
+        bodyWeightGoal,
         theme: typeof uiPrefs.theme === 'string' && uiPrefs.theme ? uiPrefs.theme : 'red',
         mode: uiPrefs.mode === 'light' ? 'light' : 'dark',
         bgStyle: clampInt(uiPrefs.bgStyle, 1, 18, 1),
@@ -198,7 +298,7 @@ module.exports = async (req, res) => {
     const headers = buildSupabaseHeaders(SERVICE_KEY);
 
     try {
-        // ---------- GET: lettura isolata (ZERO campi segreti PT) ----------
+        // ---------- GET: lettura di tutte le schede attive (ZERO campi segreti PT) ----------
         if (req.method === 'GET') {
             const clientUrl = `${SUPABASE_URL}/rest/v1/clients?client_code_hash=eq.${encodeURIComponent(codeHash)}&select=id,name&limit=1`;
             const cRes = await fetch(clientUrl, { headers });
@@ -210,11 +310,11 @@ module.exports = async (req, res) => {
                 return res.status(200).json({ state: null });
             }
 
-            const planUrl = `${SUPABASE_URL}/rest/v1/workout_plans?client_id=eq.${encodeURIComponent(client.id)}&is_active=eq.true&select=id,total_weeks,days_json,updated_at&limit=1`;
+            const plansUrl = `${SUPABASE_URL}/rest/v1/workout_plans?client_id=eq.${encodeURIComponent(client.id)}&select=id,title,total_weeks,days_json,is_active,created_at,updated_at&order=created_at.desc`;
             const progUrl = `${SUPABASE_URL}/rest/v1/client_progress?client_id=eq.${encodeURIComponent(client.id)}&select=current_user_id,extra_users_json,current_week,logs,carried,body_weight,body_weight_goal,ui_prefs,updated_at&limit=1`;
 
             const [pRes, prRes] = await Promise.all([
-                fetch(planUrl, { headers }),
+                fetch(plansUrl, { headers }),
                 fetch(progUrl, { headers }),
             ]);
 
@@ -223,11 +323,11 @@ module.exports = async (req, res) => {
             }
 
             const [plans, progresses] = await Promise.all([pRes.json(), prRes.json()]);
-            const state = buildClientStatePayload(client, plans[0] || null, progresses[0] || null);
+            const state = buildClientStatePayload(client, plans, progresses[0] || null);
             return res.status(200).json({ state });
         }
 
-        // ---------- POST: scrittura relazionale offline-safe ----------
+        // ---------- POST: scrittura relazionale multi-scheda offline-safe ----------
         if (req.method === 'POST') {
             const contentLength = Number(req.headers['content-length']);
             if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) {
@@ -276,12 +376,9 @@ module.exports = async (req, res) => {
             }
 
             const primaryUser = state.users[0] || null;
-            const extraUsers = state.users.slice(1);
             const primaryName = (typeof primaryUser?.name === 'string' && primaryUser.name.trim())
                 ? primaryUser.name.trim().slice(0, 120)
                 : 'Atleta';
-            const primaryDays = Array.isArray(primaryUser?.days) ? primaryUser.days : [];
-            const totalWeeks = clampInt(state.totalWeeks, 6, 9, 6);
 
             // 1. Trova o crea il profilo in public.clients
             const lookupUrl = `${SUPABASE_URL}/rest/v1/clients?client_code_hash=eq.${encodeURIComponent(codeHash)}&select=id,name,trainer_id&limit=1`;
@@ -308,8 +405,8 @@ module.exports = async (req, res) => {
                 }
                 const created = await createRes.json();
                 client = created[0];
-            } else if (primaryUser && primaryName && primaryName !== client.name) {
-                // Aggiorna solo il nome visibile (mai trainer_id, phone o private_notes)
+            } else if (!client.trainer_id && primaryUser && !primaryUser.isPtPlan && primaryName && primaryName !== client.name) {
+                // Aggiorna clients.name solo per profili autonomi (mai per clienti gestiti da un PT)
                 const patchClientUrl = `${SUPABASE_URL}/rest/v1/clients?id=eq.${encodeURIComponent(client.id)}`;
                 await fetch(patchClientUrl, {
                     method: 'PATCH',
@@ -318,27 +415,27 @@ module.exports = async (req, res) => {
                 });
             }
 
-            // 2. Aggiorna o crea la scheda attiva (mai toccare channel, price, is_paid, recontact_date)
-            const activePlanUrl = `${SUPABASE_URL}/rest/v1/workout_plans?client_id=eq.${encodeURIComponent(client.id)}&is_active=eq.true&select=id&limit=1`;
-            const activePlanRes = await fetch(activePlanUrl, { headers });
-            if (!activePlanRes.ok) {
-                return res.status(activePlanRes.status).json({ error: 'Errore controllo scheda attiva' });
+            // 2. Legge tutte le schede del cliente in DB per aggiornare solo la scheda modificata
+            const existingPlansUrl = `${SUPABASE_URL}/rest/v1/workout_plans?client_id=eq.${encodeURIComponent(client.id)}&select=id,is_active,total_weeks,days_json`;
+            const existingPlansRes = await fetch(existingPlansUrl, { headers });
+            if (!existingPlansRes.ok) {
+                return res.status(existingPlansRes.status).json({ error: 'Errore controllo schede' });
             }
-            const activePlans = await activePlanRes.json();
-            const activePlan = activePlans[0] || null;
+            const existingPlans = await existingPlansRes.json();
+            const dbPlanMap = new Map((Array.isArray(existingPlans) ? existingPlans : []).map(p => [p.id, p]));
 
-            let planSavePromise;
-            if (activePlan) {
-                const patchPlanUrl = `${SUPABASE_URL}/rest/v1/workout_plans?id=eq.${encodeURIComponent(activePlan.id)}`;
-                planSavePromise = fetch(patchPlanUrl, {
-                    method: 'PATCH',
-                    headers: buildSupabaseHeaders(SERVICE_KEY, { Prefer: 'return=minimal' }),
-                    body: JSON.stringify({
-                        days_json: primaryDays,
-                        total_weeks: totalWeeks,
-                    }),
-                });
-            } else {
+            const extraUsers = state.users.filter(u =>
+                isPlainObject(u) &&
+                !u.isPtPlan &&
+                !u.isPlaceholder &&
+                !dbPlanMap.has(u.id)
+            );
+
+            let planSavePromise = Promise.resolve({ ok: true });
+
+            if (dbPlanMap.size === 0 && primaryUser && !primaryUser.isPlaceholder && Array.isArray(primaryUser.days) && primaryUser.days.length > 0) {
+                // Primo salvataggio di un utente autonomo senza PT
+                const totalWeeks = clampInt(primaryUser.totalWeeks ?? state.totalWeeks, 6, 9, 6);
                 const insertPlanUrl = `${SUPABASE_URL}/rest/v1/workout_plans`;
                 planSavePromise = fetch(insertPlanUrl, {
                     method: 'POST',
@@ -346,12 +443,35 @@ module.exports = async (req, res) => {
                     body: JSON.stringify({
                         client_id: client.id,
                         trainer_id: client.trainer_id || null,
-                        title: 'Scheda 1',
+                        title: `Scheda 1 - ${client.name || primaryName}`.slice(0, 120),
                         total_weeks: totalWeeks,
-                        days_json: primaryDays,
+                        days_json: primaryUser.days,
                         is_active: true,
                     }),
                 });
+            } else if (dbPlanMap.size > 0) {
+                // Aggiorna la scheda PT selezionata solo se il client ne ha effettivamente modificato giorni/settimane
+                // (mai toccare title, is_active, channel, price, is_paid, recontact_date)
+                const selectedPlanUser = state.users.find(u => u.id === state.currentUserId && dbPlanMap.has(u.id));
+                if (selectedPlanUser) {
+                    const dbPlan = dbPlanMap.get(selectedPlanUser.id);
+                    const nextDays = Array.isArray(selectedPlanUser.days) ? selectedPlanUser.days : [];
+                    const nextWeeks = clampInt(selectedPlanUser.totalWeeks ?? state.totalWeeks, 6, 9, 6);
+                    const daysChanged = JSON.stringify(nextDays) !== JSON.stringify(dbPlan.days_json || []);
+                    const weeksChanged = nextWeeks !== clampInt(dbPlan.total_weeks, 6, 9, 6);
+
+                    if (daysChanged || weeksChanged) {
+                        const patchPlanUrl = `${SUPABASE_URL}/rest/v1/workout_plans?id=eq.${encodeURIComponent(selectedPlanUser.id)}`;
+                        planSavePromise = fetch(patchPlanUrl, {
+                            method: 'PATCH',
+                            headers: buildSupabaseHeaders(SERVICE_KEY, { Prefer: 'return=minimal' }),
+                            body: JSON.stringify({
+                                days_json: nextDays,
+                                total_weeks: nextWeeks,
+                            }),
+                        });
+                    }
+                }
             }
 
             // 3. Upsert stato allenamento in public.client_progress

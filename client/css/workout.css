@@ -2,6 +2,59 @@
    AVANGUARD WORKOUT v3.1 — WORKOUT VIEW, CARDS, SHINE, NOTES & TIMER
    ==================================================================== */
 
+/* ---------- PLAN SWITCHER STRIP (MULTI-SCHEDA PT) ---------- */
+.plan-tabs-strip {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    overflow-x: auto;
+    padding: 2px 0 10px;
+    scroll-snap-type: x proximity;
+}
+
+.plan-switch-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 12px;
+    background: var(--card-glass-bg);
+    backdrop-filter: blur(12px) saturate(145%);
+    -webkit-backdrop-filter: blur(12px) saturate(145%);
+    border: 1px solid var(--card-glass-border);
+    color: var(--text-muted);
+    font-size: 11.5px;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+    flex-shrink: 0;
+    scroll-snap-align: start;
+    transition: all 0.16s ease;
+}
+.plan-switch-pill:hover {
+    color: var(--text);
+    border-color: var(--border-strong);
+}
+.plan-switch-pill.active {
+    background: var(--brand-100);
+    border-color: var(--brand-500);
+    color: var(--text);
+    box-shadow: 0 3px 12px rgba(var(--brand-rgb), 0.22);
+}
+.plan-switch-pill.is-terminated:not(.active) {
+    opacity: 0.72;
+}
+.plan-switch-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--brand-500);
+    flex-shrink: 0;
+}
+.plan-switch-pill.is-terminated .plan-switch-dot {
+    background: var(--text-dim);
+}
+
 /* ---------- WEEK 0 CALIBRATION BANNER ---------- */
 .week0-banner {
     display: flex;
