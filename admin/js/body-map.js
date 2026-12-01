@@ -74,9 +74,9 @@ function buildBackdropHtml() {
                         <rect width="800" height="460" fill="url(#avFadeMask)"/>
                     </mask>
                     <linearGradient id="ringStroke" x1="0" y1="0" x2="1" y2="1">
-                        <stop offset="0%" stop-color="rgba(226,184,59,0.28)"/>
-                        <stop offset="50%" stop-color="rgba(255,255,255,0.06)"/>
-                        <stop offset="100%" stop-color="rgba(96,165,250,0.22)"/>
+                        <stop offset="0%" stop-color="var(--amber, #e2b83b)" stop-opacity="0.34"/>
+                        <stop offset="50%" stop-color="#ffffff" stop-opacity="0.06"/>
+                        <stop offset="100%" stop-color="#60a5fa" stop-opacity="0.22"/>
                     </linearGradient>
                 </defs>
 
@@ -90,8 +90,8 @@ function buildBackdropHtml() {
                 <!-- Assi e micro-mirini -->
                 <line x1="120" y1="222" x2="680" y2="222" stroke="rgba(255,255,255,0.035)" stroke-width="1"/>
                 <line x1="400" y1="36" x2="400" y2="412" stroke="rgba(255,255,255,0.035)" stroke-width="1"/>
-                <circle cx="282" cy="222" r="2.5" fill="rgba(226,184,59,0.55)"/>
-                <circle cx="518" cy="222" r="2.5" fill="rgba(226,184,59,0.55)"/>
+                <circle cx="282" cy="222" r="2.5" fill="var(--amber, #e2b83b)" fill-opacity="0.65"/>
+                <circle cx="518" cy="222" r="2.5" fill="var(--amber, #e2b83b)" fill-opacity="0.65"/>
             </svg>
 
             <div class="stage-backdrop-content">

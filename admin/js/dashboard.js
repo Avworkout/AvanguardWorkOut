@@ -34,7 +34,7 @@ function renderClientTypesDonut(breakdown) {
     const r = 38;
     const c = 2 * Math.PI * r;
     const segs = [
-        { label: 'Privato', count: priv, pct: pPriv, color: '#e2b83b' },
+        { label: 'Privato', count: priv, pct: pPriv, color: 'var(--amber)' },
         { label: 'Studio',  count: stud, pct: pStud, color: '#94a3b8' },
         { label: 'Online',  count: onl,  pct: pOnl,  color: '#60a5fa' },
     ];
@@ -55,7 +55,7 @@ function renderClientTypesDonut(breakdown) {
             <svg viewBox="0 0 104 104" width="104" height="104">
                 <circle cx="52" cy="52" r="${r}" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="11"/>
                 ${circlesSvg}
-                <text x="52" y="56" text-anchor="middle" fill="#f3f5f8" font-size="20" font-weight="800" font-family="Inter, sans-serif">${totalCenter}</text>
+                <text x="${cx.toFixed(1)}" y="${H - 6}" text-anchor="middle" fill="${isLast ? 'var(--amber)' : '#667085'}" font-size="10" font-weight="700" font-family="Inter, sans-serif">${escapeHtml(b.label)}</text>
             </svg>
         </div>
         <div class="donut-legend">
@@ -116,12 +116,12 @@ function renderMonthlyRevenueBars(buckets) {
         <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;">
             <defs>
                 <linearGradient id="barGradActive" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="#f5d061"/>
-                    <stop offset="100%" stop-color="#b88a28"/>
+                    <stop offset="0%" stop-color="var(--amber-strong, #f5d061)"/>
+                    <stop offset="100%" stop-color="var(--amber-dark, #b88a22)"/>
                 </linearGradient>
                 <linearGradient id="barGradSoft" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="rgba(226, 184, 59, 0.72)"/>
-                    <stop offset="100%" stop-color="rgba(148, 163, 184, 0.28)"/>
+                    <stop offset="0%" stop-color="var(--amber, #e2b83b)" stop-opacity="0.72"/>
+                    <stop offset="100%" stop-color="#94a3b8" stop-opacity="0.28"/>
                 </linearGradient>
             </defs>
             ${barsSvg}

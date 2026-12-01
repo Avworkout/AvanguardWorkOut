@@ -7,26 +7,26 @@ import { escapeHtml, showToast } from './state.js';
 const PREFS_KEY = 'avanguard_pt_appearance_v1';
 
 export const ADMIN_THEMES = [
-    { id: 'gold',     name: 'Oro Avanguard', primary: '#e2b83b', strong: '#f5d061', rgb: '226, 184, 59',  contrast: '#111318' },
-    { id: 'crimson',  name: 'Cremisi',       primary: '#f43f5e', strong: '#fb7185', rgb: '244, 63, 94',   contrast: '#ffffff' },
-    { id: 'emerald',  name: 'Smeraldo',      primary: '#10b981', strong: '#34d399', rgb: '16, 185, 129',  contrast: '#042319' },
-    { id: 'cobalt',   name: 'Cobalto',       primary: '#3b82f6', strong: '#60a5fa', rgb: '59, 130, 246',  contrast: '#ffffff' },
-    { id: 'amethyst', name: 'Ametista',      primary: '#a855f7', strong: '#c084fc', rgb: '168, 85, 247',  contrast: '#ffffff' },
-    { id: 'platinum', name: 'Platino',       primary: '#e4e4e7', strong: '#ffffff', rgb: '228, 228, 231', contrast: '#09090b' },
+    { id: 'gold',     name: 'Oro Avanguard', primary: '#e2b83b', strong: '#f5d061', dark: '#b88a22', rgb: '226, 184, 59',  contrast: '#111318', logoFilter: 'brightness(0)' },
+    { id: 'crimson',  name: 'Cremisi',       primary: '#f43f5e', strong: '#fb7185', dark: '#be123c', rgb: '244, 63, 94',   contrast: '#ffffff', logoFilter: 'brightness(0) invert(1)' },
+    { id: 'emerald',  name: 'Smeraldo',      primary: '#10b981', strong: '#34d399', dark: '#047857', rgb: '16, 185, 129',  contrast: '#042319', logoFilter: 'brightness(0)' },
+    { id: 'cobalt',   name: 'Cobalto',       primary: '#3b82f6', strong: '#60a5fa', dark: '#1d4ed8', rgb: '59, 130, 246',  contrast: '#ffffff', logoFilter: 'brightness(0) invert(1)' },
+    { id: 'amethyst', name: 'Ametista',      primary: '#a855f7', strong: '#c084fc', dark: '#7e22ce', rgb: '168, 85, 247',  contrast: '#ffffff', logoFilter: 'brightness(0) invert(1)' },
+    { id: 'platinum', name: 'Platino',       primary: '#e4e4e7', strong: '#ffffff', dark: '#a1a1aa', rgb: '228, 228, 231', contrast: '#09090b', logoFilter: 'brightness(0)' },
 ];
 
 export const SITE_BACKGROUNDS = [
-    { id: '1', name: 'Ossidiana Glow',  desc: 'Luci ambientali calde',  preview: 'radial-gradient(circle at 20% 20%, rgba(226,184,59,0.38), transparent 60%), #080a0f' },
-    { id: '2', name: 'Carbon Grid',     desc: 'Micro-griglia tecnica',  preview: 'linear-gradient(rgba(255,255,255,0.08) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.08) 1px, transparent 1px), #07090d' },
-    { id: '3', name: 'Aurora Notturna', desc: 'Sfumatura blu/viola',    preview: 'radial-gradient(circle at 18% 22%, rgba(99,102,241,0.45), transparent 55%), radial-gradient(circle at 82% 80%, rgba(14,165,233,0.35), transparent 55%), #070812' },
-    { id: '4', name: 'AMOLED Nero',     desc: 'Contrasto assoluto',     preview: '#020203' },
+    { id: '1', name: 'Ossidiana Glow',  desc: 'Luci ambientali del tema', preview: 'radial-gradient(circle at 20% 20%, rgba(var(--amber-rgb, 226,184,59), 0.45), transparent 60%), #080a0f' },
+    { id: '2', name: 'Carbon Grid',     desc: 'Micro-griglia tecnica',    preview: 'linear-gradient(rgba(255,255,255,0.12) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.12) 1px, transparent 1px), #07090d' },
+    { id: '3', name: 'Aurora Notturna', desc: 'Sfumatura blu / viola',    preview: 'radial-gradient(circle at 18% 22%, rgba(99,102,241,0.55), transparent 55%), radial-gradient(circle at 82% 80%, rgba(14,165,233,0.45), transparent 55%), #070812' },
+    { id: '4', name: 'AMOLED Nero',     desc: 'Nero puro assoluto',       preview: '#000000' },
 ];
 
 export const CARD_BACKGROUNDS = [
-    { id: '1', name: 'Vetro Ossidiana', desc: 'Glass pulito di serie',  preview: 'linear-gradient(155deg, rgba(255,255,255,0.10), rgba(15,18,26,0.92))' },
-    { id: '2', name: 'Bagliore Tema',   desc: 'Aura del tema attivo',   preview: 'radial-gradient(circle at 50% 15%, rgba(226,184,59,0.38), transparent 70%), #0e1118' },
-    { id: '3', name: 'Griglia Studio',  desc: 'Pattern blueprint',      preview: 'linear-gradient(rgba(255,255,255,0.09) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.09) 1px, transparent 1px), #10141d' },
-    { id: '4', name: 'Carbonio Scuro',  desc: 'Trama sportiva matte',   preview: 'repeating-linear-gradient(45deg, #161922 0 4px, #0d1016 4px 8px)' },
+    { id: '1', name: 'Vetro Ossidiana', desc: 'Glass scuro pulito',     preview: 'linear-gradient(155deg, rgba(255,255,255,0.12), rgba(14,17,25,0.92))' },
+    { id: '2', name: 'Bagliore Tema',   desc: 'Aura viva del tema',     preview: 'radial-gradient(circle at 50% 20%, rgba(var(--amber-rgb, 226,184,59), 0.50), transparent 72%), #0d1018' },
+    { id: '3', name: 'Griglia Studio',  desc: 'Pattern blueprint',      preview: 'linear-gradient(rgba(255,255,255,0.13) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.13) 1px, transparent 1px), #0f141e' },
+    { id: '4', name: 'Carbonio Scuro',  desc: 'Trama carbonio matte',   preview: 'repeating-linear-gradient(135deg, #222733 0 4px, #0b0e14 4px 9px)' },
 ];
 
 const DEFAULT_PREFS = { theme: 'gold', siteBg: '1', cardBg: '1' };
@@ -68,10 +68,13 @@ export function applyAdminAppearance() {
 
     root.style.setProperty('--amber', theme.primary);
     root.style.setProperty('--amber-strong', theme.strong);
+    root.style.setProperty('--amber-hover', theme.strong);
+    root.style.setProperty('--amber-dark', theme.dark);
     root.style.setProperty('--amber-rgb', theme.rgb);
-    root.style.setProperty('--amber-soft', `rgba(${theme.rgb}, 0.14)`);
-    root.style.setProperty('--amber-border', `rgba(${theme.rgb}, 0.38)`);
+    root.style.setProperty('--amber-soft', `rgba(${theme.rgb}, 0.15)`);
+    root.style.setProperty('--amber-border', `rgba(${theme.rgb}, 0.42)`);
     root.style.setProperty('--amber-contrast', theme.contrast);
+    root.style.setProperty('--logo-img-filter', theme.logoFilter);
 }
 
 export function renderSettingsView() {
@@ -90,7 +93,7 @@ export function renderSettingsView() {
     if (themesEl) {
         themesEl.innerHTML = ADMIN_THEMES.map(t => `
             <button type="button" class="settings-choice-card ${t.id === _prefs.theme ? 'active' : ''}" data-set-theme="${escapeHtml(t.id)}">
-                <span class="settings-theme-swatch" style="background:linear-gradient(135deg, ${t.strong}, ${t.primary});"></span>
+                <span class="settings-theme-swatch" style="background:linear-gradient(135deg, ${t.strong}, ${t.primary}, ${t.dark});"></span>
                 <span class="settings-choice-name">${escapeHtml(t.name)}</span>
             </button>
         `).join('');
