@@ -55,7 +55,7 @@ function renderClientTypesDonut(breakdown) {
             <svg viewBox="0 0 104 104" width="104" height="104">
                 <circle cx="52" cy="52" r="${r}" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="11"/>
                 ${circlesSvg}
-                <text x="${cx.toFixed(1)}" y="${H - 6}" text-anchor="middle" fill="${isLast ? 'var(--amber)' : '#667085'}" font-size="10" font-weight="700" font-family="Inter, sans-serif">${escapeHtml(b.label)}</text>
+                <text x="52" y="56" text-anchor="middle" fill="#f3f5f8" font-size="20" font-weight="800" font-family="Inter, sans-serif">${totalCenter}</text>
             </svg>
         </div>
         <div class="donut-legend">
@@ -107,7 +107,7 @@ function renderMonthlyRevenueBars(buckets) {
                     <title>${escapeHtml(b.label)}: ${escapeHtml(formatEur(val))} (${b.plans || 0} schede)</title>
                 </rect>
                 ${val > 0 ? `<text x="${cx.toFixed(1)}" y="${(by - 5).toFixed(1)}" text-anchor="middle" fill="${isLast ? '#f3f5f8' : '#98a2b3'}" font-size="9" font-weight="700" font-family="Inter, sans-serif">${escapeHtml(formatEur(val))}</text>` : ''}
-                <text x="${cx.toFixed(1)}" y="${H - 6}" text-anchor="middle" fill="${isLast ? '#e2b83b' : '#667085'}" font-size="10" font-weight="700" font-family="Inter, sans-serif">${escapeHtml(b.label)}</text>
+                <text x="${cx.toFixed(1)}" y="${H - 6}" text-anchor="middle" fill="${isLast ? 'var(--amber)' : '#667085'}" font-size="10" font-weight="700" font-family="Inter, sans-serif">${escapeHtml(b.label)}</text>
             </g>
         `;
     }).join('');
@@ -140,7 +140,6 @@ export function renderDashboardView() {
     const notifDot = document.getElementById('notif-badge');
     if (notifDot) notifDot.classList.toggle('hidden', !(kpis.expiring_soon > 0));
 
-    // Banner urgenza compatto
     const urgentEl = document.getElementById('dash-urgent-banner');
     const firstUrgent = (follow_ups || []).find(f => f.is_expiring) || (follow_ups || [])[0] || null;
     if (urgentEl) {
@@ -166,7 +165,6 @@ export function renderDashboardView() {
         }
     }
 
-    // Lista Da Ricontattare
     const countEl = document.getElementById('followups-count');
     if (countEl) countEl.textContent = String((follow_ups || []).length);
 
@@ -363,7 +361,6 @@ export function initDashboardEvents() {
         document.getElementById('dash-followups-list')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
 
-    // Click sulla lista Da Ricontattare (toggle rapido Saldata o apertura cliente)
     document.getElementById('dash-followups-list')?.addEventListener('click', async (e) => {
         const paidBtn = e.target.closest('[data-quick-paid]');
         if (paidBtn) {
@@ -390,7 +387,6 @@ export function initDashboardEvents() {
         }
     });
 
-    // Ricerca globale istantanea in memoria
     const searchInput = document.getElementById('global-search-input');
     const searchBox = document.getElementById('global-search-results');
 
