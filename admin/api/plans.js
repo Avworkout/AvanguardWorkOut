@@ -1,5 +1,6 @@
 /* ====================================================================
-   AVANGUARD ADMIN v3.1 - WORKOUT PLANS CRUD, ACTIVE TOGGLE & PT BILLING
+   AVANGUARD ADMIN v3.1 - WORKOUT PLANS CRUD, MULTI-ATTIVE & PT BILLING
+   Formato "Scheda N - Nome", "(terminata)" auto senza disattivare
    ==================================================================== */
 
 const {
@@ -70,19 +71,16 @@ function ensureNumberedPlanTitle(rawTitle, indexOneBased, clientName) {
     const cleanClient = String(clientName || 'Cliente').trim();
     const raw = String(rawTitle || '').trim();
 
-    // Ha già il formato "Scheda N - Nome"
     const fullMatch = raw.match(/^scheda\s+(\d+)\s*[-–—]\s*(.+)$/i);
     if (fullMatch) {
         return `Scheda ${fullMatch[1]} - ${fullMatch[2].trim()}`.slice(0, 120);
     }
 
-    // È solo "Scheda N" senza nome dopo il trattino
     const onlyNumMatch = raw.match(/^scheda\s+(\d+)$/i);
     if (onlyNumMatch) {
         return `Scheda ${onlyNumMatch[1]} - ${cleanClient}`.slice(0, 120);
     }
 
-    // Nome vuoto o scritto "nudo" (es. "Ipertrofia" -> "Scheda 2 - Ipertrofia")
     const baseName = raw || cleanClient;
     return `Scheda ${indexOneBased} - ${baseName}`.slice(0, 120);
 }
@@ -115,7 +113,7 @@ async function markPreviousActivePlansTerminated(cfg, clientId, trainerId, exclu
             {
                 method: 'PATCH',
                 prefer: 'return=minimal',
-                body: { title: terminatedTitle }, // is_active resta invariato (true)
+                body: { title: terminatedTitle },
             }
         );
         if (!patchRes.ok) return false;
@@ -148,7 +146,7 @@ module.exports = async (req, res) => {
     const tid = encodeURIComponent(trainer.id);
 
     try {
-        // ---------- GET: schede del PT (opzionalmente filtrate per client_id o plan_id) ----------
+        // ---------- GET ----------
         if (req.method === 'GET') {
             let q = `workout_plans?trainer_id=eq.${tid}&select=id,client_id,trainer_id,title,total_weeks,days_json,is_active,channel,price,is_paid,start_date,recontact_date,created_at,updated_at&order=created_at.desc`;
 
@@ -173,8 +171,16 @@ module.exports = async (req, res) => {
             return res.status(200).json({ plans: planIdParam ? (plans[0] || null) : plans });
         }
 
-        // ---------- POST: crea nuova scheda per un cliente del PT ----------
+        // ---------- POST ----------
         if (req.method === 'POST') {
+            const body = parseJsonBody(req, res, 512 * 1024);
+            if (!body) return;
+
+            const clientId = typeof body.client_id === 'string' ? body.client_id.trim() : '';
+            if (!isValidUuid(clientId)) {
+                return res.status(400).json({ error: 'client_id obbligatorio e valido.' });
+            }
+
             const [clientCheck, existingPlansRes] = await Promise.all([
                 sbRequest(cfg, `clients?id=eq.${encodeURIComponent(clientId)}&trainer_id=eq.${tid}&select=id,name&limit=1`),
                 sbRequest(cfg, `workout_plans?client_id=eq.${encodeURIComponent(clientId)}&trainer_id=eq.${tid}&select=id`),
@@ -213,9 +219,35 @@ module.exports = async (req, res) => {
                     return res.status(502).json({ error: 'Errore aggiornamento titolo schede precedenti.' });
                 }
             }
+
+            const insertRes = await sbRequest(cfg, 'workout_plans', {
+                method: 'POST',
+                prefer: 'return=representation',
+                body: {
+                    client_id: clientId,
+                    trainer_id: trainer.id,
+                    title,
+                    total_weeks: totalWeeks,
+                    days_json: daysJson,
+                    is_active: isActive,
+                    channel: cp.channel,
+                    price: cp.price,
+                    is_paid: isPaid,
+                    start_date: startDate,
+                    recontact_date: recontactDate,
+                },
+            });
+
+            if (!insertRes.ok || !Array.isArray(insertRes.data) || !insertRes.data[0]) {
+                return res.status(502).json({
+                    error: insertRes.message || 'Errore salvataggio nuova scheda.',
+                });
+            }
+
+            return res.status(201).json({ ok: true, plan: insertRes.data[0] });
         }
 
-        // ---------- PATCH: aggiorna scheda, flag saldata, canale/prezzo, scadenza o attiva/archivio ----------
+        // ---------- PATCH ----------
         if (req.method === 'PATCH') {
             const body = parseJsonBody(req, res, 512 * 1024);
             if (!body) return;
@@ -317,7 +349,7 @@ module.exports = async (req, res) => {
             return res.status(200).json({ ok: true, plan: patchRes.data[0] });
         }
 
-        // ---------- DELETE: elimina scheda del PT ----------
+        // ---------- DELETE ----------
         if (req.method === 'DELETE') {
             const queryId = typeof req.query?.id === 'string' ? req.query.id.trim() : '';
             let bodyId = '';

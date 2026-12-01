@@ -448,6 +448,10 @@ export function openPlanEditorForClient(client, existingPlan = null) {
     setTextAiStatus('');
 
     adminHooks.navigateTo('plan-editor', { force: true });
+    document.querySelector('.plan-editor-grid-65')?.classList.remove('is-preview-full');
+    document.querySelectorAll('[data-editor-pane]').forEach(b => {
+        b.classList.toggle('active', b.dataset.editorPane === 'editor');
+    });
     syncMetaInputsFromState();
     setEditorMode('visual', { syncTextFromVisual: false });
     renderPlanEditorBody();
@@ -1090,13 +1094,13 @@ export function initPlanEditorEvents() {
         adminHooks.navigateTo('archive');
     });
 
-    // Switch mobile Editor / Anteprima
+    // Switch Editor (65/35) / Anteprima a tutto schermo (Desktop + Mobile)
     document.querySelectorAll('[data-editor-pane]').forEach((btn) => {
         btn.addEventListener('click', () => {
-            const pane = btn.dataset.editorPane;
+            const isFullPreview = btn.dataset.editorPane === 'preview';
             document.querySelectorAll('[data-editor-pane]').forEach(b => b.classList.toggle('active', b === btn));
-            document.getElementById('editor-pane-editor')?.classList.toggle('is-mobile-hidden', pane !== 'editor');
-            document.getElementById('editor-pane-preview')?.classList.toggle('is-mobile-hidden', pane !== 'preview');
+            document.querySelector('.plan-editor-grid-65')?.classList.toggle('is-preview-full', isFullPreview);
+            if (isFullPreview) renderPlanLivePreview();
         });
     });
 
