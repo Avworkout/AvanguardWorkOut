@@ -1,5 +1,5 @@
 // Service Worker v2 — Avanguard PT Admin PWA (resiliente su preview + cache body assets)
-const CACHE_NAME = 'avanguard-admin-v4';
+const CACHE_NAME = 'avanguard-admin-v5';
 
 const CORE_ASSETS = [
     './',

@@ -70,15 +70,14 @@ function populateMuscleDropdowns() {
 }
 
 export function renderExercisesView() {
-    const safeVideoUrl = /^https?:\/\//i.test(String(ex.video_url || '').trim())
-            ? String(ex.video_url).trim()
-            : '';
-        const videoLinkHtml = safeVideoUrl
-            ? `<a href="${escapeHtml(safeVideoUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">Video ↗</a>`
-            : '';
+    const {
+        muscle = 'all',
+        search = '',
+        equipment = 'all',
+        difficulty = 'all',
+        source = 'all',
+    } = adminState.exerciseFilters;
 
-
-    const { muscle, search, equipment, difficulty, source } = adminState.exerciseFilters;
     const all = getAllExercises();
     const counts = getExerciseCountByMuscle();
 
@@ -104,7 +103,7 @@ export function renderExercisesView() {
         strip.innerHTML = pillsHtml;
     }
 
-    const q = search.trim().toLowerCase();
+    const q = String(search || '').trim().toLowerCase();
     const filtered = all.filter((ex) => {
         if (muscle !== 'all' && ex.muscle_group !== muscle) return false;
         if (equipment !== 'all' && String(ex.equipment || '').toLowerCase() !== equipment.toLowerCase()) return false;
@@ -138,16 +137,18 @@ export function renderExercisesView() {
     grid.innerHTML = filtered.map((ex) => {
         const isCustom = ex.source === 'custom';
         const muscleLbl = MUSCLE_LABEL_MAP[ex.muscle_group] || ex.muscle_group;
-        const secLabels = (ex.secondary_muscles || [])
-            .map(s => MUSCLE_LABEL_MAP[s] || s)
-            .join(', ');
+        const secList = Array.isArray(ex.secondary_muscles) ? ex.secondary_muscles : [];
+        const secLabels = secList.map(s => MUSCLE_LABEL_MAP[s] || s).join(', ');
 
         const authorBadgeHtml = isCustom
             ? `<span class="ex-author-badge">★ ${escapeHtml(ex.added_by_label || `Aggiunto da ${ex.created_by_name || 'PT'}`)}</span>`
             : '';
 
-        const videoLinkHtml = ex.video_url
-            ? `<a href="${escapeHtml(ex.video_url)}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">Video ↗</a>`
+        const safeVideoUrl = /^https?:\/\//i.test(String(ex.video_url || '').trim())
+            ? String(ex.video_url).trim()
+            : '';
+        const videoLinkHtml = safeVideoUrl
+            ? `<a href="${escapeHtml(safeVideoUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">Video ↗</a>`
             : '';
 
         const ownerActionsHtml = (isCustom && ex.is_owner)
@@ -307,10 +308,6 @@ export function initExercisesEvents() {
 
     // Submit form aggiunta / modifica esercizio custom
     document.getElementById('exercise-form')?.addEventListener('submit', async (e) => {
-        if (payload.video_url && !/^https?:\/\//i.test(payload.video_url)) {
-            showToast('Il link video deve iniziare con https:// o http://', 'err');
-            return;
-        }
         e.preventDefault();
         const submitBtn = document.getElementById('ex-form-submit');
         const id = document.getElementById('ex-form-id').value.trim();
@@ -334,6 +331,10 @@ export function initExercisesEvents() {
         };
 
         if (!payload.name) return;
+        if (payload.video_url && !/^https?:\/\//i.test(payload.video_url)) {
+            showToast('Il link video deve iniziare con https:// o http://', 'err');
+            return;
+        }
 
         if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Salvataggio...'; }
         try {
