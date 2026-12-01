@@ -2,7 +2,7 @@
    AVANGUARD PT v3.1 — GENERATORE PDF PULITO (SCHEDE & CALENDARIO TURNI)
    ==================================================================== */
 
-import showToast from './state.js';
+import { showToast } from './state.js';
 
 function safeText(str) {
     return String(str ?? '')
@@ -133,12 +133,12 @@ export function exportPlanToPdf(clientName, plan, trainerName = '') {
             doc.setFont('helvetica', 'bold');
             doc.setFontSize(8.5);
             doc.setTextColor(160, 120, 16);
-            doc.text(safeText(target), margin + 94, y + 4.8, { maxWidth: 32 });
+            doc.text(safeText(targetLines[0]), margin + 94, y + 4.8, { maxWidth: 32 });
 
             doc.setFont('helvetica', 'normal');
             doc.setFontSize(8.3);
             doc.setTextColor(80, 88, 102);
-            doc.text(safeText(restStr), margin + 128, y + 4.8, { maxWidth: 22 });
+            doc.text(safeText(restLines[0]), margin + 128, y + 4.8, { maxWidth: 22 });
 
             doc.setFontSize(7.6);
             doc.text(noteLines, margin + 152, y + 4.6);
