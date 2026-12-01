@@ -1,11 +1,14 @@
 /* ====================================================================
    AVANGUARD PT v3.1 — DASHBOARD KPI, GRAFICI SVG, SCADENZE & SEARCH
+   Ricerca globale istantanea in memoria (0 chiamate API per tasto)
    ==================================================================== */
 
 import { api } from './api.js';
 import {
     adminState,
     adminHooks,
+    getAllExercises,
+    MUSCLE_LABEL_MAP,
     escapeHtml,
     formatEur,
     formatDateIt,
@@ -13,10 +16,6 @@ import {
     showToast,
 } from './state.js';
 import { renderBodyMap } from './body-map.js';
-
-let _searchTimer = null;
-let _searchSeq = 0;
-
 
 function renderClientTypesDonut(breakdown) {
     const host = document.getElementById('chart-client-types');
@@ -217,15 +216,83 @@ export async function refreshDashboard() {
     }
 }
 
+function searchLocally(rawQuery) {
+    const q = String(rawQuery || '').trim().toLowerCase();
+    const clients = [];
+    const plans = [];
+    const planExercises = [];
+
+    for (const c of adminState.clients || []) {
+        const hayClient = `${c.name || ''} ${c.phone || ''} ${c.private_notes || ''}`.toLowerCase();
+        if (clients.length < 8 && hayClient.includes(q)) {
+            clients.push({
+                id: c.id,
+                name: c.name,
+                active_plan_title: c.active_plan?.title || null,
+                channel: c.active_plan?.channel || null,
+            });
+        }
+
+        for (const p of c.plans_history || []) {
+            if (plans.length < 8) {
+                const hayPlan = `${p.title || ''} ${c.name || ''}`.toLowerCase();
+                if (hayPlan.includes(q)) {
+                    plans.push({
+                        id: p.id,
+                        client_id: c.id,
+                        client_name: c.name,
+                        title: p.title,
+                        is_active: !!p.is_active,
+                        channel: p.channel || 'privato',
+                    });
+                }
+            }
+
+            if (planExercises.length < 10 && Array.isArray(p.days_json)) {
+                for (const d of p.days_json) {
+                    if (!Array.isArray(d?.exercises)) continue;
+                    for (const ex of d.exercises) {
+                        if (String(ex?.name || '').toLowerCase().includes(q)) {
+                            planExercises.push({
+                                client_id: c.id,
+                                client_name: c.name,
+                                day_name: d.name || '',
+                                exercise_name: ex.name,
+                            });
+                            if (planExercises.length >= 10) break;
+                        }
+                    }
+                    if (planExercises.length >= 10) break;
+                }
+            }
+        }
+    }
+
+    const libraryExercises = getAllExercises()
+        .filter((ex) => {
+            const hay = `${ex.name || ''} ${ex.equipment || ''} ${MUSCLE_LABEL_MAP[ex.muscle_group] || ''}`.toLowerCase();
+            return hay.includes(q);
+        })
+        .slice(0, 6);
+
+    return { clients, plans, planExercises, libraryExercises };
+}
+
 function renderGlobalSearchDropdown(results) {
     const box = document.getElementById('global-search-results');
     if (!box) return;
 
     const clients = results?.clients || [];
     const plans = results?.plans || [];
-    const exercises = results?.exercises || [];
+    const planExercises = results?.planExercises || [];
+    const libraryExercises = results?.libraryExercises || [];
 
-    if (clients.length === 0 && plans.length === 0 && exercises.length === 0) {
+    if (
+        clients.length === 0 &&
+        plans.length === 0 &&
+        planExercises.length === 0 &&
+        libraryExercises.length === 0
+    ) {
         box.innerHTML = '<div class="search-group-title">Nessun risultato trovato</div>';
         box.classList.remove('hidden');
         return;
@@ -250,12 +317,21 @@ function renderGlobalSearchDropdown(results) {
             </button>
         `).join('');
     }
-    if (exercises.length > 0) {
+    if (planExercises.length > 0) {
         html += '<div class="search-group-title">Esercizi nelle schede</div>';
-        html += exercises.map(e => `
+        html += planExercises.map(e => `
             <button type="button" class="search-row-btn" data-search-client="${escapeHtml(e.client_id)}">
                 <span>${escapeHtml(e.exercise_name)} <small style="color:var(--text-muted)">· ${escapeHtml(e.client_name)}</small></span>
                 <span style="font-size:11px;color:var(--text-dim);">${escapeHtml(e.day_name)}</span>
+            </button>
+        `).join('');
+    }
+    if (libraryExercises.length > 0) {
+        html += '<div class="search-group-title">Libreria esercizi</div>';
+        html += libraryExercises.map(ex => `
+            <button type="button" class="search-row-btn" data-search-lib-muscle="${escapeHtml(ex.muscle_group || 'all')}" data-search-lib-name="${escapeHtml(ex.name || '')}">
+                <span>${escapeHtml(ex.name)}</span>
+                <span class="badge badge-privato">${escapeHtml(MUSCLE_LABEL_MAP[ex.muscle_group] || ex.muscle_group)}</span>
             </button>
         `).join('');
     }
@@ -267,7 +343,7 @@ function renderGlobalSearchDropdown(results) {
 export function initDashboardEvents() {
     document.getElementById('dash-refresh-btn')?.addEventListener('click', async () => {
         try {
-            await refreshDashboard();
+            await Promise.all([refreshDashboard(), adminHooks.refreshArchive()]);
             showToast('Dashboard aggiornata.');
         } catch (err) {
             showToast(err.message || 'Errore aggiornamento dashboard.', 'err');
@@ -314,28 +390,48 @@ export function initDashboardEvents() {
         }
     });
 
-    // Ricerca globale con debounce
+    // Ricerca globale istantanea in memoria
     const searchInput = document.getElementById('global-search-input');
     const searchBox = document.getElementById('global-search-results');
 
-    _searchTimer = setTimeout(async () => {
-            const reqId = ++_searchSeq;
-            try {
-                const res = await api.getDashboard(q);
-                if (reqId !== _searchSeq) return;
-                renderGlobalSearchDropdown(res.search_results);
-            } catch (_) {
-                if (reqId === _searchSeq) searchBox?.classList.add('hidden');
-            }
-        }, 260);
+    const runSearch = () => {
+        const q = searchInput?.value.trim() || '';
+        if (q.length < 2) {
+            searchBox?.classList.add('hidden');
+            return;
+        }
+        renderGlobalSearchDropdown(searchLocally(q));
+    };
+
+    searchInput?.addEventListener('input', runSearch);
+    searchInput?.addEventListener('focus', runSearch);
+    searchInput?.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            searchBox?.classList.add('hidden');
+            searchInput.blur();
+        }
+    });
 
     searchBox?.addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-search-client]');
-        if (!btn) return;
-        adminState.selectedClientId = btn.dataset.searchClient;
-        searchBox.classList.add('hidden');
-        if (searchInput) searchInput.value = '';
-        adminHooks.navigateTo('archive');
+        const clientBtn = e.target.closest('[data-search-client]');
+        if (clientBtn) {
+            adminState.selectedClientId = clientBtn.dataset.searchClient;
+            searchBox.classList.add('hidden');
+            if (searchInput) searchInput.value = '';
+            adminHooks.navigateTo('archive');
+            return;
+        }
+
+        const libBtn = e.target.closest('[data-search-lib-name]');
+        if (libBtn) {
+            adminState.exerciseFilters.muscle = libBtn.dataset.searchLibMuscle || 'all';
+            adminState.exerciseFilters.search = libBtn.dataset.searchLibName || '';
+            const exSearchInp = document.getElementById('ex-filter-search');
+            if (exSearchInp) exSearchInp.value = adminState.exerciseFilters.search;
+            searchBox.classList.add('hidden');
+            if (searchInput) searchInput.value = '';
+            adminHooks.navigateTo('exercises');
+        }
     });
 
     document.addEventListener('click', (e) => {
