@@ -11,7 +11,10 @@ import {
     escapeHtml,
 } from './config.js';
 
-import {switchUser} from './workout.js';
+import {
+    switchUser,
+    openDislikeModal,
+} from './workout.js';
 
 import {
     appState,
@@ -319,6 +322,10 @@ export function setupDelegatedEvents() {
             switch (action) {
                 case 'select-day':
                     selectDay(actionEl.dataset.dayId);
+                    return;
+
+                case 'open-dislike':
+                    openDislikeModal(actionEl.dataset.dayId, actionEl.dataset.exId);
                     return;
                 case 'open-add-day':
                     openAddDayModal();

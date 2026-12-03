@@ -88,6 +88,26 @@ function buildUnifiedNotifications() {
         });
     }
 
+    const feedbacks = Array.isArray(adminState.dashboard.exercise_feedbacks)
+        ? adminState.dashboard.exercise_feedbacks
+        : [];
+
+    // 4. Viola: Segnalazione esercizio non gradito dall'atleta
+    for (const fb of feedbacks) {
+        const dayPrefix = fb.day_name ? `${fb.day_name} · ` : '';
+        items.push({
+            kind: 'dislike',
+            tag: 'Non piace',
+            feedback_id: fb.id,
+            client_id: fb.client_id,
+            client_name: fb.client_name,
+            client_phone: fb.client_phone || '',
+            subtitle: `${dayPrefix}${fb.exercise_name}: "${fb.reason}"`,
+            plan_id: null,
+            sortOrder: 0.5,
+        });
+    }
+
     items.sort((a, b) => a.sortOrder - b.sortOrder);
     return items;
 }
@@ -118,11 +138,17 @@ function renderNotificationsOverlay() {
 
     listEl.innerHTML = filtered.map((item) => {
         const waUrl = buildWaHref(item.client_phone);
-        const actionHtml = item.kind === 'unpaid'
-            ? `<button type="button" class="paid-toggle-btn" data-notif-paid="${escapeHtml(item.plan_id)}">Segna saldata</button>`
-            : (waUrl
-                ? `<a href="${waUrl}" target="_blank" rel="noopener noreferrer" class="wa-mini-btn" data-stop-open="1">WA ↗</a>`
-                : '');
+        let actionHtml = '';
+        if (item.kind === 'unpaid') {
+            actionHtml = `<button type="button" class="paid-toggle-btn" data-notif-paid="${escapeHtml(item.plan_id)}">Segna saldata</button>`;
+        } else if (item.kind === 'dislike') {
+            actionHtml = `
+                ${waUrl ? `<a href="${waUrl}" target="_blank" rel="noopener noreferrer" class="wa-mini-btn" data-stop-open="1">WA ↗</a>` : ''}
+                <button type="button" class="paid-toggle-btn" data-notif-resolve="${escapeHtml(item.feedback_id)}">✓ Visto</button>
+            `;
+        } else if (waUrl) {
+            actionHtml = `<a href="${waUrl}" target="_blank" rel="noopener noreferrer" class="wa-mini-btn" data-stop-open="1">WA ↗</a>`;
+        }
 
         return `
             <div class="notif-card is-${escapeHtml(item.kind)}" data-notif-open-client="${escapeHtml(item.client_id)}">
@@ -141,7 +167,6 @@ function renderNotificationsOverlay() {
         `;
     }).join('');
 }
-
 export function setNotificationsOverlayOpen(open) {
     _notifOpen = !!open;
     const overlay = document.getElementById('dash-notif-overlay');
@@ -297,49 +322,24 @@ function renderMonthlyRevenueBars(buckets) {
     }
 
     const maxRev = Math.max(100, ...list.map(b => Number(b.revenue) || 0));
-    const W = 340;
-    const H = 122;
-    const padX = 18;
-    const topY = 18;
-    const botY = 98;
-    const usableH = botY - topY;
-    const slotW = (W - padX * 2) / list.length;
-    const barW = Math.min(26, slotW * 0.48);
-
-    const barsSvg = list.map((b, idx) => {
-        const val = Number(b.revenue) || 0;
-        const barH = Math.max(4, (val / maxRev) * usableH);
-        const cx = padX + slotW * idx + slotW / 2;
-        const bx = cx - barW / 2;
-        const by = botY - barH;
-        const isLast = idx === list.length - 1;
-
-        return `
-            <g>
-                <rect x="${bx.toFixed(1)}" y="${topY}" width="${barW.toFixed(1)}" height="${usableH}" rx="5" fill="rgba(255,255,255,0.045)"/>
-                <rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${barH.toFixed(1)}" rx="5" fill="${isLast ? 'url(#barGradActive)' : 'url(#barGradSoft)'}">
-                    <title>${escapeHtml(b.label)}: ${escapeHtml(formatEur(val))} (${b.plans || 0} schede)</title>
-                </rect>
-                ${val > 0 ? `<text x="${cx.toFixed(1)}" y="${(by - 5).toFixed(1)}" text-anchor="middle" fill="${isLast ? '#f3f5f8' : '#98a2b3'}" font-size="9" font-weight="700" font-family="Inter, sans-serif">${escapeHtml(formatEur(val))}</text>` : ''}
-                <text x="${cx.toFixed(1)}" y="${H - 6}" text-anchor="middle" fill="${isLast ? 'var(--amber)' : '#667085'}" font-size="10" font-weight="700" font-family="Inter, sans-serif">${escapeHtml(b.label)}</text>
-            </g>
-        `;
-    }).join('');
 
     host.innerHTML = `
-        <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;">
-            <defs>
-                <linearGradient id="barGradActive" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="var(--amber-strong, #f5d061)"/>
-                    <stop offset="100%" stop-color="var(--amber-dark, #b88a22)"/>
-                </linearGradient>
-                <linearGradient id="barGradSoft" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="var(--amber, #e2b83b)" stop-opacity="0.72"/>
-                    <stop offset="100%" stop-color="#94a3b8" stop-opacity="0.28"/>
-                </linearGradient>
-            </defs>
-            ${barsSvg}
-        </svg>
+        <div class="rev-bars-grid">
+            ${list.map((b, idx) => {
+                const val = Number(b.revenue) || 0;
+                const pct = val > 0 ? Math.max(8, Math.round((val / maxRev) * 100)) : 4;
+                const isLast = idx === list.length - 1;
+                return `
+                    <div class="rev-bar-col ${isLast ? 'is-current' : ''}" title="${escapeHtml(b.label)}: ${escapeHtml(formatEur(val))} (${b.plans || 0} schede)">
+                        <span class="rev-bar-val tabular-nums">${val > 0 ? escapeHtml(formatEur(val)) : ''}</span>
+                        <div class="rev-bar-track">
+                            <div class="rev-bar-fill" style="height:${pct}%;"></div>
+                        </div>
+                        <span class="rev-bar-lbl">${escapeHtml(b.label)}</span>
+                    </div>
+                `;
+            }).join('')}
+        </div>
     `;
 }
 
@@ -470,6 +470,7 @@ export async function refreshDashboard() {
         inactive_clients: Array.isArray(data.inactive_clients) ? data.inactive_clients : [],
         follow_ups: data.follow_ups || [],
         tasks: Array.isArray(data.tasks) ? data.tasks : [],
+        exercise_feedbacks: Array.isArray(data.exercise_feedbacks) ? data.exercise_feedbacks : [],
     };
     if (adminState.activeView === 'dashboard') {
         renderDashboardView();
@@ -659,6 +660,23 @@ export function initDashboardEvents() {
         if (e.target.closest('[data-stop-open]')) return;
 
         const paidBtn = e.target.closest('[data-notif-paid]');
+        const resolveBtn = e.target.closest('[data-notif-resolve]');
+        if (resolveBtn) {
+            e.stopPropagation();
+            const fbId = resolveBtn.dataset.notifResolve;
+            resolveBtn.disabled = true;
+            try {
+                await api.resolveFeedback(fbId);
+                adminState.dashboard.exercise_feedbacks = (adminState.dashboard.exercise_feedbacks || []).filter(f => f.id !== fbId);
+                renderNotificationsOverlay();
+                showToast('Segnalazione archiviata.');
+            } catch (err) {
+                showToast(err.message || 'Errore archiviazione segnalazione.', 'err');
+            } finally {
+                resolveBtn.disabled = false;
+            }
+            return;
+        }
         if (paidBtn) {
             e.stopPropagation();
             const planId = paidBtn.dataset.notifPaid;

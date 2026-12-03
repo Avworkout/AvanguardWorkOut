@@ -48,6 +48,7 @@ let _justLitBlockClearTimer = null;
 let tempTargetDayId = null;
 let tempEditDayId = null;
 let tempEditExId = null;
+let tempDislikeTarget = null;
 let tempEditScope = 'only';
 const _modalProgDraft = { single: null, edit: null };
 let tempSelectedNewDayIcon = 'dumbbell';
@@ -427,6 +428,9 @@ function renderExerciseCardInternal(dayId, ex, logKey, log, blocks, restsArray, 
         `;
     }).join('');
 
+    const feedbackKey = `${appState.currentUserId}_${dayId}_${ex.id}`;
+    const hasDislike = !!(appState.dislikes && appState.dislikes[feedbackKey]?.reason);
+
     const carriedLabel = appState.week === 1 ? 'da S0' : `S${appState.week - 1}`;
     const carriedBadge = isCarried
         ? `<span class="carried-badge" data-carried-for="${escapeHtml(logKey)}">${UI_SVG.arrowUp} ${carriedLabel}</span>`
@@ -463,6 +467,14 @@ function renderExerciseCardInternal(dayId, ex, logKey, log, blocks, restsArray, 
                     ${coachNoteHtml}
                 </div>
                 <div class="flex items-center gap-0.5 flex-shrink-0">
+                    <button type="button"
+                        data-action="open-dislike"
+                        data-day-id="${escapeHtml(dayId)}"
+                        data-ex-id="${escapeHtml(ex.id)}"
+                        class="mini-action-btn dislike-btn ${hasDislike ? 'has-dislike' : ''}"
+                        title="${hasDislike ? 'Modifica segnalazione al Coach' : 'Questo esercizio non mi piace'}">
+                        ${UI_SVG.sadFace}
+                    </button>
                     <button type="button"
                         data-action="toggle-note"
                         data-log-key="${escapeHtml(logKey)}"
@@ -1424,4 +1436,78 @@ export function jumpToWeek(weekNum) {
         saveData();
         hooks.renderApp();
     }
+}
+
+// ============================================================
+//  SEGNALAZIONE ESERCIZIO NON GRADITO (FACCINA TRISTE -> PT)
+// ============================================================
+export function openDislikeModal(dayId, exId) {
+    const currentUser = getCurrentUser();
+    const day = currentUser?.days.find(d => d.id === dayId);
+    const ex = day?.exercises.find(e => e.id === exId);
+    if (!currentUser || !day || !ex) return;
+
+    const feedbackKey = `${currentUser.id}_${day.id}_${ex.id}`;
+    const existing = appState.dislikes?.[feedbackKey] || null;
+
+    tempDislikeTarget = {
+        feedbackKey,
+        planId: currentUser.id,
+        dayId: day.id,
+        dayName: day.name || '',
+        exerciseId: ex.id,
+        exerciseName: ex.name || 'Esercizio',
+    };
+
+    const nameEl = document.getElementById('dislike-ex-name');
+    const reasonEl = document.getElementById('dislike-ex-reason');
+    const removeBtn = document.getElementById('dislike-ex-remove-btn');
+
+    if (nameEl) nameEl.textContent = ex.name;
+    if (reasonEl) reasonEl.value = existing?.reason || '';
+    if (removeBtn) removeBtn.classList.toggle('hidden', !existing);
+
+    hooks.openModal('dislike-ex-modal');
+    setTimeout(() => reasonEl?.focus(), 70);
+}
+
+export function saveDislikeFeedback() {
+    if (!tempDislikeTarget) return;
+    const reasonEl = document.getElementById('dislike-ex-reason');
+    const reason = String(reasonEl?.value || '').trim().slice(0, 400);
+    if (!reason) {
+        alert('Scrivi brevemente perché questo esercizio non ti piace.');
+        reasonEl?.focus();
+        return;
+    }
+
+    if (!appState.dislikes || typeof appState.dislikes !== 'object') {
+        appState.dislikes = {};
+    }
+
+    appState.dislikes[tempDislikeTarget.feedbackKey] = {
+        planId: tempDislikeTarget.planId,
+        dayId: tempDislikeTarget.dayId,
+        dayName: tempDislikeTarget.dayName,
+        exerciseId: tempDislikeTarget.exerciseId,
+        exerciseName: tempDislikeTarget.exerciseName,
+        reason,
+        updatedAt: Date.now(),
+    };
+
+    saveData({ immediate: true });
+    hooks.closeModal('dislike-ex-modal');
+    tempDislikeTarget = null;
+    hooks.renderApp();
+}
+
+export function removeDislikeFeedback() {
+    if (!tempDislikeTarget) return;
+    if (appState.dislikes) {
+        delete appState.dislikes[tempDislikeTarget.feedbackKey];
+    }
+    saveData({ immediate: true });
+    hooks.closeModal('dislike-ex-modal');
+    tempDislikeTarget = null;
+    hooks.renderApp();
 }

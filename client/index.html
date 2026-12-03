@@ -811,6 +811,34 @@
         </div>
     </div>
 
+    <!-- DISLIKE EXERCISE FEEDBACK (SEGNALA AL COACH) -->
+    <div id="dislike-ex-modal" class="fixed inset-0 modal-overlay z-50 hidden flex-col justify-end sm:justify-center p-3 sm:p-4">
+        <div class="modal-card w-full max-w-md mx-auto p-5">
+            <div class="flex justify-between items-center mb-3">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0" style="background:rgba(168,85,247,0.18);color:#c084fc;">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M16 16s-1.5-2-4-2-4 2-4 2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
+                    </span>
+                    <div class="min-w-0">
+                        <h3 class="text-base font-extrabold leading-tight">Questo esercizio non mi piace</h3>
+                        <p id="dislike-ex-name" class="text-xs text-muted truncate mt-0.5">—</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeModal('dislike-ex-modal')" class="icon-btn !w-8 !h-8">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+
+            <label class="micro-label" for="dislike-ex-reason">Spiega il motivo al tuo Coach</label>
+            <textarea id="dislike-ex-reason" rows="3" maxlength="400" class="field !text-sm mb-4" placeholder="Es. Mi dà fastidio alla spalla, macchinario sempre occupato, non sento bene il muscolo..."></textarea>
+
+            <div class="flex gap-2">
+                <button type="button" id="dislike-ex-remove-btn" onclick="removeDislikeFeedback()" class="btn btn-danger hidden">Rimuovi</button>
+                <button type="button" onclick="saveDislikeFeedback()" class="btn btn-primary flex-1">Invia al Coach</button>
+            </div>
+        </div>
+    </div>
+
     <!-- NEW ACCOUNT / CLEAN SESSION -->
     <div id="new-account-modal" class="fixed inset-0 modal-overlay z-50 hidden flex-col justify-end sm:justify-center p-3 sm:p-4">
         <div class="modal-card w-full max-w-md mx-auto p-5">

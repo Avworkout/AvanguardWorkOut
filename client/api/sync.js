@@ -75,9 +75,15 @@ function makeCodeHint(rawCode) {
 }
 
 function validateStateSchema(state) {
+
     if (!isPlainObject(state)) {
         return 'Oggetto state non valido';
     }
+
+    if (state.dislikes !== undefined && !isPlainObject(state.dislikes)) {
+        return 'Campo dislikes non valido';
+    }
+    
     if (!Array.isArray(state.users)) {
         return 'Schema state non valido: users deve essere un array';
     }
@@ -161,7 +167,7 @@ function remapLegacyLogsForPlans(sourceMap, legacyUserId, allPlans, fallbackPlan
     return out;
 }
 
-function buildClientStatePayload(client, allPlansRaw, progress) {
+function buildClientStatePayload(client, allPlansRaw, progress, feedbackRows) {
     const uiPrefs = isPlainObject(progress?.ui_prefs) ? progress.ui_prefs : {};
     const legacyPrimaryId = (typeof uiPrefs.primaryUserId === 'string' && uiPrefs.primaryUserId.trim())
         ? uiPrefs.primaryUserId.trim()
@@ -252,6 +258,21 @@ function buildClientStatePayload(client, allPlansRaw, progress) {
         }
     }
 
+    const dislikes = {};
+    for (const row of Array.isArray(feedbackRows) ? feedbackRows : []) {
+        if (!row || !row.feedback_key || !row.reason) continue;
+        dislikes[row.feedback_key] = {
+            planId: row.plan_id || '',
+            dayId: row.day_id || '',
+            dayName: row.day_name || '',
+            exerciseId: row.exercise_id || '',
+            exerciseName: row.exercise_name || '',
+            reason: row.reason,
+            resolved: !!row.is_resolved,
+            updatedAt: Number(row.updated_at) || 0,
+        };
+    }
+
     return {
         users,
         currentUserId,
@@ -265,6 +286,7 @@ function buildClientStatePayload(client, allPlansRaw, progress) {
         mode: uiPrefs.mode === 'light' ? 'light' : 'dark',
         bgStyle: clampInt(uiPrefs.bgStyle, 1, 18, 1),
         updatedAt: effectiveUpdatedAt,
+        dislikes,
     };
 }
 
@@ -320,10 +342,12 @@ module.exports = async (req, res) => {
 
             const plansUrl = `${SUPABASE_URL}/rest/v1/workout_plans?client_id=eq.${encodeURIComponent(client.id)}&select=id,title,total_weeks,days_json,is_active,created_at,updated_at&order=created_at.desc`;
             const progUrl = `${SUPABASE_URL}/rest/v1/client_progress?client_id=eq.${encodeURIComponent(client.id)}&select=current_user_id,extra_users_json,current_week,logs,carried,body_weight,body_weight_goal,ui_prefs,updated_at&limit=1`;
+            const fbUrl = `${SUPABASE_URL}/rest/v1/exercise_feedback?client_id=eq.${encodeURIComponent(client.id)}&select=feedback_key,plan_id,day_id,exercise_id,exercise_name,day_name,reason,is_resolved,updated_at`;
 
-            const [pRes, prRes] = await Promise.all([
+            const [pRes, prRes, fbRes] = await Promise.all([
                 fetch(plansUrl, { headers }),
                 fetch(progUrl, { headers }),
+                fetch(fbUrl, { headers }),
             ]);
 
             if (!pRes.ok || !prRes.ok) {
@@ -331,7 +355,8 @@ module.exports = async (req, res) => {
             }
 
             const [plans, progresses] = await Promise.all([pRes.json(), prRes.json()]);
-            const state = buildClientStatePayload(client, plans, progresses[0] || null);
+            const feedbacks = fbRes.ok ? await fbRes.json().catch(() => []) : [];
+            const state = buildClientStatePayload(client, plans, progresses[0] || null, feedbacks);
             return res.status(200).json({ state });
         }
 
@@ -520,6 +545,78 @@ module.exports = async (req, res) => {
             const [planSaveRes, progressSaveRes] = await Promise.all([planSavePromise, progressSavePromise]);
             if (!planSaveRes.ok || !progressSaveRes.ok) {
                 return res.status(502).json({ error: 'Errore salvataggio DB relazionale' });
+            }
+
+            // 4. Sincronizza eventuali segnalazioni "esercizio non gradito"
+            if (isPlainObject(state.dislikes)) {
+                try {
+                    const exFbRes = await fetch(
+                        `${SUPABASE_URL}/rest/v1/exercise_feedback?client_id=eq.${encodeURIComponent(client.id)}&select=id,feedback_key,reason,updated_at`,
+                        { headers }
+                    );
+                    if (exFbRes.ok) {
+                        const existingRows = await exFbRes.json().catch(() => []);
+                        const existingByKey = new Map((Array.isArray(existingRows) ? existingRows : []).map(r => [r.feedback_key, r]));
+                        const incomingEntries = Object.entries(state.dislikes).slice(0, 100);
+                        const incomingKeys = new Set();
+                        const rowsToUpsert = [];
+
+                        for (const [fbKey, item] of incomingEntries) {
+                            if (!fbKey || !isPlainObject(item)) continue;
+                            const cleanKey = String(fbKey).trim().slice(0, 180);
+                            const reason = typeof item.reason === 'string' ? item.reason.trim().slice(0, 400) : '';
+                            const exName = typeof item.exerciseName === 'string' ? item.exerciseName.trim().slice(0, 140) : '';
+                            if (!cleanKey || !reason || !exName) continue;
+
+                            incomingKeys.add(cleanKey);
+                            const prev = existingByKey.get(cleanKey);
+                            const nextTs = Number.isFinite(Number(item.updatedAt)) ? Math.floor(Number(item.updatedAt)) : Date.now();
+                            const changed = !prev || nextTs > (Number(prev.updated_at) || 0) || reason !== prev.reason;
+
+                            if (changed) {
+                                rowsToUpsert.push({
+                                    client_id: client.id,
+                                    trainer_id: client.trainer_id || null,
+                                    feedback_key: cleanKey,
+                                    plan_id: String(item.planId || '').slice(0, 80),
+                                    day_id: String(item.dayId || '').slice(0, 80),
+                                    exercise_id: String(item.exerciseId || '').slice(0, 80),
+                                    exercise_name: exName,
+                                    day_name: String(item.dayName || '').trim().slice(0, 100),
+                                    reason,
+                                    is_resolved: false,
+                                    updated_at: nextTs,
+                                });
+                            }
+                        }
+
+                        const ops = [];
+                        if (rowsToUpsert.length > 0) {
+                            ops.push(fetch(
+                                `${SUPABASE_URL}/rest/v1/exercise_feedback?on_conflict=client_id,feedback_key`,
+                                {
+                                    method: 'POST',
+                                    headers: buildSupabaseHeaders(SERVICE_KEY, { Prefer: 'resolution=merge-duplicates,return=minimal' }),
+                                    body: JSON.stringify(rowsToUpsert),
+                                }
+                            ));
+                        }
+
+                        const idsToDelete = (Array.isArray(existingRows) ? existingRows : [])
+                            .filter(r => !incomingKeys.has(r.feedback_key))
+                            .map(r => r.id);
+                        if (idsToDelete.length > 0) {
+                            ops.push(fetch(
+                                `${SUPABASE_URL}/rest/v1/exercise_feedback?id=in.(${idsToDelete.join(',')})&client_id=eq.${encodeURIComponent(client.id)}`,
+                                { method: 'DELETE', headers: buildSupabaseHeaders(SERVICE_KEY, { Prefer: 'return=minimal' }) }
+                            ));
+                        }
+
+                        if (ops.length > 0) await Promise.all(ops);
+                    }
+                } catch (fbErr) {
+                    console.error('Errore sync exercise_feedback:', fbErr);
+                }
             }
 
             return res.status(200).json({ ok: true });

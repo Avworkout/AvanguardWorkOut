@@ -16,6 +16,7 @@ export let appState = {
     week: 1,
     totalWeeks: DEFAULT_PROGRAM_WEEKS,
     logs: {},
+    dislikes: {},
     bodyWeight: {},
     bodyWeightGoal: {},
     theme: 'red',
@@ -70,6 +71,7 @@ export function createBlankAppState({ keepAppearance = true } = {}) {
         week: 1,
         totalWeeks: DEFAULT_PROGRAM_WEEKS,
         logs: {},
+        dislikes: {},
         bodyWeight: {},
         bodyWeightGoal: {},
         theme: keepAppearance ? (appState.theme || 'red') : 'red',
@@ -108,6 +110,7 @@ export function mergeStateSafely(incoming) {
         totalWeeks: incomingTotalWeeks,
         users: Array.isArray(incoming.users) ? incoming.users : (appState.users || []),
         logs: (incoming.logs && typeof incoming.logs === 'object' && !Array.isArray(incoming.logs)) ? incoming.logs : (appState.logs || {}),
+        dislikes: (incoming.dislikes && typeof incoming.dislikes === 'object' && !Array.isArray(incoming.dislikes)) ? incoming.dislikes : (appState.dislikes || {}),
         bodyWeight: (incoming.bodyWeight && typeof incoming.bodyWeight === 'object' && !Array.isArray(incoming.bodyWeight)) ? incoming.bodyWeight : (appState.bodyWeight || {}),
         bodyWeightGoal: (incoming.bodyWeightGoal && typeof incoming.bodyWeightGoal === 'object' && !Array.isArray(incoming.bodyWeightGoal)) ? incoming.bodyWeightGoal : (appState.bodyWeightGoal || {}),
         carried: (incoming.carried && typeof incoming.carried === 'object' && !Array.isArray(incoming.carried)) ? incoming.carried : (appState.carried || {}),
@@ -209,6 +212,9 @@ function deleteMatchingLogKeys(predicate) {
 export function cleanupExerciseLogs(userId, dayId, exId) {
     const suffix = `${userId}_${dayId}_${exId}`;
     deleteMatchingLogKeys(k => /^w\d+_/.test(k) && k.replace(/^w\d+_/, '') === suffix);
+    if (appState.dislikes && typeof appState.dislikes === 'object') {
+        delete appState.dislikes[suffix];
+    }
 }
 
 export function cleanupDayLogs(userId, dayId, dayObj = null) {
@@ -221,11 +227,21 @@ export function cleanupDayLogs(userId, dayId, dayObj = null) {
         const rest = k.replace(/^w\d+_/, '');
         return exactSuffixes.has(rest) || rest.startsWith(prefix);
     });
+    if (appState.dislikes && typeof appState.dislikes === 'object') {
+        Object.keys(appState.dislikes).forEach(k => {
+            if (exactSuffixes.has(k) || k.startsWith(prefix)) delete appState.dislikes[k];
+        });
+    }
 }
 
 export function cleanupUserLogs(userId) {
     const prefix = `${userId}_`;
     deleteMatchingLogKeys(k => /^w\d+_/.test(k) && k.replace(/^w\d+_/, '').startsWith(prefix));
+    if (appState.dislikes && typeof appState.dislikes === 'object') {
+        Object.keys(appState.dislikes).forEach(k => {
+            if (k.startsWith(prefix)) delete appState.dislikes[k];
+        });
+    }
     if (appState.bodyWeight && typeof appState.bodyWeight === 'object') {
         delete appState.bodyWeight[userId];
     }

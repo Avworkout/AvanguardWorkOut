@@ -79,6 +79,11 @@ export const api = {
         return apiRequest(`/api/dashboard${qs}`);
     },
 
+    resolveFeedback: (id) => apiRequest('/api/dashboard', {
+        method: 'PATCH',
+        body: { action: 'resolve_feedback', id },
+    }),
+
     // Clients
     getClients: (params = {}) => {
         const sp = new URLSearchParams();

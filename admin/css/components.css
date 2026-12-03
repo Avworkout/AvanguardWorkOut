@@ -2500,6 +2500,102 @@ html[data-card-bg="5"] #body-stage .stage-backdrop-content::before {
     }
 }
 
-.bar-chart-wrap svg {
-    max-height: 126px;
+/* Grafico Incassi Mensili a tutta larghezza */
+.bar-chart-wrap {
+    width: 100%;
+    flex: 1;
+    min-height: 128px;
+    display: flex;
+    align-items: stretch;
+}
+
+.rev-bars-grid {
+    width: 100%;
+    height: 100%;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 12px;
+    align-items: stretch;
+    padding-top: 2px;
+}
+
+.rev-bar-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    height: 100%;
+}
+
+.rev-bar-val {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--text-muted);
+    line-height: 1.1;
+    min-height: 14px;
+    white-space: nowrap;
+}
+.rev-bar-col.is-current .rev-bar-val {
+    color: var(--text);
+    font-weight: 800;
+}
+
+.rev-bar-track {
+    width: 100%;
+    max-width: 44px;
+    flex: 1;
+    min-height: 78px;
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.045);
+    display: flex;
+    align-items: flex-end;
+    overflow: hidden;
+}
+
+.rev-bar-fill {
+    width: 100%;
+    border-radius: 9px;
+    background: linear-gradient(180deg, rgba(var(--amber-rgb, 226, 184, 59), 0.78) 0%, rgba(148, 163, 184, 0.28) 100%);
+    transition: height 0.25s ease, filter 0.15s ease;
+}
+.rev-bar-col.is-current .rev-bar-fill {
+    background: linear-gradient(180deg, var(--amber-strong, #f5d061) 0%, var(--amber-dark, #b88a22) 100%);
+    box-shadow: 0 0 18px rgba(var(--amber-rgb, 226, 184, 59), 0.35);
+}
+.rev-bar-col:hover .rev-bar-fill {
+    filter: brightness(1.12);
+}
+
+.rev-bar-lbl {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--text-dim);
+    line-height: 1.1;
+}
+.rev-bar-col.is-current .rev-bar-lbl {
+    color: var(--amber);
+    font-weight: 800;
+}
+
+/* Viola = Esercizio non gradito dall'atleta */
+.notif-filter-btn.is-dislike.active {
+    background: rgba(168, 85, 247, 0.24);
+    border-color: rgba(192, 132, 252, 0.56);
+    color: #e9d5ff;
+}
+
+.notif-card.is-dislike {
+    background: linear-gradient(135deg, rgba(168, 85, 247, 0.18) 0%, rgba(168, 85, 247, 0.06) 100%);
+    border-color: rgba(192, 132, 252, 0.40);
+    border-left: 3px solid #a855f7;
+}
+.notif-card.is-dislike .notif-kind-tag {
+    background: rgba(168, 85, 247, 0.24);
+    color: #e9d5ff;
+    border-color: rgba(192, 132, 252, 0.48);
+}
+.notif-card.is-dislike .notif-card-sub {
+    white-space: normal;
+    line-height: 1.38;
 }

@@ -9,9 +9,14 @@ const {
     sbRequest,
     todayIsoDate,
     addDaysIso,
+    parseJsonBody,
 } = require('./_lib/db');
 
-const { authenticateTrainer } = require('./_lib/crypto');
+const { 
+    authenticateTrainer,
+    isValidUuid,
+
+} = require('./_lib/crypto');
 
 const INACTIVE_DAYS_THRESHOLD = 7;
 
@@ -67,9 +72,9 @@ async function fetchProgressForClients(cfg, clientIds) {
 module.exports = async (req, res) => {
     setSecurityHeaders(res);
 
-    if (req.method !== 'GET') {
-        res.setHeader('Allow', 'GET');
-        return res.status(405).json({ error: 'Metodo non consentito. Usa GET.' });
+    if (req.method !== 'GET' && req.method !== 'PATCH') {
+        res.setHeader('Allow', 'GET, PATCH');
+        return res.status(405).json({ error: 'Metodo non consentito.' });
     }
 
     const cfg = getSupabaseConfig();
@@ -84,12 +89,30 @@ module.exports = async (req, res) => {
     const trainer = await authenticateTrainer(req, res, cfg);
     if (!trainer) return;
 
+    if (req.method === 'PATCH') {
+        const body = parseJsonBody(req, res, 8 * 1024);
+        if (!body) return;
+        const id = typeof body.id === 'string' ? body.id.trim() : '';
+        if (body.action !== 'resolve_feedback' || !isValidUuid(id)) {
+            return res.status(400).json({ error: 'Richiesta non valida.' });
+        }
+        const tid = encodeURIComponent(trainer.id);
+        const updRes = await sbRequest(
+            cfg,
+            `exercise_feedback?id=eq.${encodeURIComponent(id)}&trainer_id=eq.${tid}`,
+            { method: 'PATCH', prefer: 'return=minimal', body: { is_resolved: true } }
+        );
+        if (!updRes.ok) return res.status(502).json({ error: 'Errore aggiornamento segnalazione.' });
+        return res.status(200).json({ ok: true, resolved_id: id });
+    }
+
     try {
         const tid = encodeURIComponent(trainer.id);
-        const [clientsRes, plansRes, tasksRes] = await Promise.all([
+        const [clientsRes, plansRes, tasksRes, feedbackRes] = await Promise.all([
             sbRequest(cfg, `clients?trainer_id=eq.${tid}&select=id,name,phone,client_code_hint,private_notes,created_at,updated_at&order=name.asc`),
             sbRequest(cfg, `workout_plans?trainer_id=eq.${tid}&select=id,client_id,title,total_weeks,is_active,channel,price,is_paid,start_date,recontact_date,created_at,updated_at&order=created_at.desc`),
             sbRequest(cfg, `trainer_tasks?trainer_id=eq.${tid}&select=id,title,status,priority,sort_order,created_at,updated_at&order=sort_order.asc,created_at.desc`),
+            sbRequest(cfg, `exercise_feedback?trainer_id=eq.${tid}&is_resolved=eq.false&select=id,client_id,plan_id,day_id,exercise_id,exercise_name,day_name,reason,updated_at,created_at&order=updated_at.desc&limit=30`),
         ]);
 
         if (!clientsRes.ok || !plansRes.ok) {
@@ -226,6 +249,24 @@ module.exports = async (req, res) => {
             return (b.days_inactive || 0) - (a.days_inactive || 0);
         });
 
+        const rawFeedbacks = feedbackRes.ok && Array.isArray(feedbackRes.data) ? feedbackRes.data : [];
+        const exerciseFeedbacks = rawFeedbacks
+            .map(fb => {
+                const cl = clientMap.get(fb.client_id);
+                if (!cl) return null;
+                return {
+                    id: fb.id,
+                    client_id: fb.client_id,
+                    client_name: cl.name,
+                    client_phone: cl.phone || '',
+                    exercise_name: fb.exercise_name,
+                    day_name: fb.day_name || '',
+                    reason: fb.reason,
+                    updated_at: Number(fb.updated_at) || 0,
+                };
+            })
+            .filter(Boolean);
+
         return res.status(200).json({
             trainer: { id: trainer.id, name: trainer.name },
             kpis: {
@@ -245,6 +286,7 @@ module.exports = async (req, res) => {
             inactive_clients: inactiveClients.slice(0, 25),
             follow_ups: expiringPlans.slice(0, 25),
             tasks,
+            exercise_feedbacks: exerciseFeedbacks,
         });
     } catch (err) {
         console.error('Errore interno /api/dashboard:', err);

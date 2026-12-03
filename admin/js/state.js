@@ -41,6 +41,7 @@ function createInitialState() {
             inactive_clients: [],
             follow_ups: [],
             tasks: [],
+            exercise_feedbacks: [],
         },
 
         bodySide: 'sfondo',

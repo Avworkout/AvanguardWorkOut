@@ -211,10 +211,13 @@ export async function exportPlanToPdf(clientName, plan, coachName = '') {
         }
 
         const titleX = margin + 21;
+        const coachHeaderText = coachName
+            ? `COACH: ${safeText(coachName).toUpperCase()}`
+            : 'COACH: AVANGUARD PT';
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(8);
+        doc.setFontSize(8.5);
         doc.setTextColor(...GOLD);
-        doc.text('AVANGUARD PT  ·  SCHEDA DI ALLENAMENTO', titleX, 11.2);
+        doc.text(coachHeaderText, titleX, 11.2);
 
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(15.5);
@@ -295,7 +298,7 @@ export async function exportPlanToPdf(clientName, plan, coachName = '') {
             doc.setTextColor(255, 255, 255);
             doc.text(`${safeText(clientName || 'Cliente')}  ·  ${safeText(plan?.title || 'Scheda')}`, margin + 10, 7);
             doc.setTextColor(...GOLD);
-            doc.text('AVANGUARD PT', pageW - margin, 7, { align: 'right' });
+            doc.text(coachHeaderText, pageW - margin, 7, { align: 'right' });
 
             y = 16;
             if (dayName) drawTableHeader(dayName, true);

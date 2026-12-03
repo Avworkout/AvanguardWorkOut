@@ -38,6 +38,8 @@ import {
     saveEditEx,
     changeWeek,
     flushPendingWorkoutInputs,
+    saveDislikeFeedback,
+    removeDislikeFeedback,
 } from './workout.js';
 import { saveWeightAndGoal } from './weight.js';
 import {
@@ -132,6 +134,8 @@ Object.assign(window, {
     adjustRestTimer,
     toggleRestTimerPause,
     stopRestTimer,
+    saveDislikeFeedback,
+    removeDislikeFeedback,
 });
 
 async function init() {
