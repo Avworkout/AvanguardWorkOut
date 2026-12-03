@@ -1,7 +1,10 @@
 /* ====================================================================
-   AVANGUARD PT v3.1 — STAGE CENTRALE: SFONDO MODERNO & DOPPIO SVG BODY
-   Zero dipendenze esterne, Front + Back affiancati e interattivi
+    AVANGUARD PT v3.1 — STAGE CENTRALE: SFONDO MODERNO & DOPPIO SVG BODY
+    Zero dipendenze esterne, Front + Back affiancati e interattivi
    ==================================================================== */
+
+import { getAdminAppearance, getActiveThemeGrainColors } from './settings.js';
+import { mountGrainMass, unmountGrainMass } from './grain-mass.js';
 
 import {
     adminState,
@@ -56,6 +59,7 @@ function buildBackdropHtml() {
 
     return `
         <div class="stage-backdrop-hero">
+            <div id="dash-grain-bg" class="grain-mass-layer grain-mass-card-layer" aria-hidden="true"></div>
             <div class="backdrop-orb-amber" aria-hidden="true"></div>
             <div class="backdrop-orb-cool" aria-hidden="true"></div>
 
@@ -117,6 +121,8 @@ function buildBackdropHtml() {
 
             <span class="backdrop-corner-meta mono">AVANGUARD PT · STUDIO OS</span>
         </div>
+
+        
     `;
 }
 
@@ -363,12 +369,30 @@ export function renderBodyMap() {
     const host = document.getElementById('body-map-host');
     if (!host) return;
 
+    // Smonta eventuale canvas WebGL precedente prima di ridisegnare
+    const prevGrain = host.querySelector('#dash-grain-bg');
+    if (prevGrain) unmountGrainMass(prevGrain);
+
     const mode = getSafeMode(adminState.bodySide);
     adminState.bodySide = mode;
     syncModeButtons();
 
     if (mode === 'sfondo') {
         host.innerHTML = buildBackdropHtml();
+
+        if (getAdminAppearance().cardBg === '5') {
+            const grainHost = host.querySelector('#dash-grain-bg');
+            if (grainHost) {
+                const { color1, color2 } = getActiveThemeGrainColors();
+                mountGrainMass(grainHost, {
+                    color1,
+                    color2,
+                    density: 'compact',
+                    intensity: 0.92,
+                    interactive: true,
+                });
+            }
+        }
 
         host.querySelector('#backdrop-open-body-btn')?.addEventListener('click', () => {
             adminState.bodySide = 'body';

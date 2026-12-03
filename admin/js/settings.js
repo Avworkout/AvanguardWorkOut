@@ -1,18 +1,19 @@
 /* ====================================================================
-   AVANGUARD PT v3.1 — IMPOSTAZIONI (6 TEMI · 4 SFONDI SITO · 4 CARD)
+   AVANGUARD PT v3.1 — IMPOSTAZIONI (6 TEMI · 4 SFONDI SITO · 5 CARD)
    ==================================================================== */
 
 import { escapeHtml, showToast } from './state.js';
+import { syncGrainMassTheme } from './grain-mass.js';
 
 const PREFS_KEY = 'avanguard_pt_appearance_v1';
 
 export const ADMIN_THEMES = [
-    { id: 'gold',     name: 'Oro Avanguard', primary: '#e2b83b', strong: '#f5d061', dark: '#b88a22', rgb: '226, 184, 59',  contrast: '#111318', logoFilter: 'brightness(0)' },
-    { id: 'crimson',  name: 'Cremisi',       primary: '#f43f5e', strong: '#fb7185', dark: '#be123c', rgb: '244, 63, 94',   contrast: '#ffffff', logoFilter: 'brightness(0) invert(1)' },
-    { id: 'emerald',  name: 'Smeraldo',      primary: '#10b981', strong: '#34d399', dark: '#047857', rgb: '16, 185, 129',  contrast: '#042319', logoFilter: 'brightness(0)' },
-    { id: 'cobalt',   name: 'Cobalto',       primary: '#3b82f6', strong: '#60a5fa', dark: '#1d4ed8', rgb: '59, 130, 246',  contrast: '#ffffff', logoFilter: 'brightness(0) invert(1)' },
-    { id: 'amethyst', name: 'Ametista',      primary: '#a855f7', strong: '#c084fc', dark: '#7e22ce', rgb: '168, 85, 247',  contrast: '#ffffff', logoFilter: 'brightness(0) invert(1)' },
-    { id: 'platinum', name: 'Platino',       primary: '#e4e4e7', strong: '#ffffff', dark: '#a1a1aa', rgb: '228, 228, 231', contrast: '#09090b', logoFilter: 'brightness(0)' },
+    { id: 'gold',     name: 'Oro Avanguard', primary: '#e2b83b', strong: '#f5d061', dark: '#b88a22', rgb: '226, 184, 59',  contrast: '#111318', logoFilter: 'brightness(0)',           grain1: '#f5d061', grain2: '#9a5812' },
+    { id: 'crimson',  name: 'Cremisi',       primary: '#f43f5e', strong: '#fb7185', dark: '#be123c', rgb: '244, 63, 94',   contrast: '#ffffff', logoFilter: 'brightness(0) invert(1)', grain1: '#fb7185', grain2: '#9f1239' },
+    { id: 'emerald',  name: 'Smeraldo',      primary: '#10b981', strong: '#34d399', dark: '#047857', rgb: '16, 185, 129',  contrast: '#042319', logoFilter: 'brightness(0)',           grain1: '#34d399', grain2: '#0f766e' },
+    { id: 'cobalt',   name: 'Cobalto',       primary: '#3b82f6', strong: '#60a5fa', dark: '#1d4ed8', rgb: '59, 130, 246',  contrast: '#ffffff', logoFilter: 'brightness(0) invert(1)', grain1: '#60a5fa', grain2: '#3730a3' },
+    { id: 'amethyst', name: 'Ametista',      primary: '#a855f7', strong: '#c084fc', dark: '#7e22ce', rgb: '168, 85, 247',  contrast: '#ffffff', logoFilter: 'brightness(0) invert(1)', grain1: '#c084fc', grain2: '#6b21a8' },
+    { id: 'platinum', name: 'Platino',       primary: '#e4e4e7', strong: '#ffffff', dark: '#a1a1aa', rgb: '228, 228, 231', contrast: '#09090b', logoFilter: 'brightness(0)',           grain1: '#f4f4f5', grain2: '#52525b' },
 ];
 
 export const SITE_BACKGROUNDS = [
@@ -27,14 +28,20 @@ export const CARD_BACKGROUNDS = [
     { id: '2', name: 'Bagliore Tema',   desc: 'Aura viva del tema',     preview: 'radial-gradient(circle at 50% 20%, rgba(var(--amber-rgb, 226,184,59), 0.50), transparent 72%), #0d1018' },
     { id: '3', name: 'Griglia Studio',  desc: 'Pattern blueprint',      preview: 'linear-gradient(rgba(255,255,255,0.13) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.13) 1px, transparent 1px), #0f141e' },
     { id: '4', name: 'Carbonio Scuro',  desc: 'Trama carbonio matte',   preview: 'repeating-linear-gradient(135deg, #222733 0 4px, #0b0e14 4px 9px)' },
+    { id: '5', name: 'Grain Mass',      desc: 'Seta particellare live', preview: 'radial-gradient(ellipse 90% 48% at 32% 62%, var(--grain-1, #f5d061) 0%, transparent 62%), radial-gradient(ellipse 85% 44% at 72% 38%, var(--grain-2, #9a5812) 0%, transparent 64%), #07090f' },
 ];
 
-const DEFAULT_PREFS = { theme: 'gold', siteBg: '1', cardBg: '1' };
+const DEFAULT_PREFS = { theme: 'gold', siteBg: '1', cardBg: '5' };
 
 let _prefs = { ...DEFAULT_PREFS };
 
 export function getAdminAppearance() {
     return { ..._prefs };
+}
+
+export function getActiveThemeGrainColors() {
+    const theme = ADMIN_THEMES.find(t => t.id === _prefs.theme) || ADMIN_THEMES[0];
+    return { color1: theme.grain1, color2: theme.grain2 };
 }
 
 function loadPrefs() {
@@ -75,6 +82,10 @@ export function applyAdminAppearance() {
     root.style.setProperty('--amber-border', `rgba(${theme.rgb}, 0.42)`);
     root.style.setProperty('--amber-contrast', theme.contrast);
     root.style.setProperty('--logo-img-filter', theme.logoFilter);
+    root.style.setProperty('--grain-1', theme.grain1);
+    root.style.setProperty('--grain-2', theme.grain2);
+
+    syncGrainMassTheme(theme.grain1, theme.grain2);
 }
 
 export function renderSettingsView() {
@@ -114,7 +125,7 @@ export function renderSettingsView() {
     if (cardEl) {
         cardEl.innerHTML = CARD_BACKGROUNDS.map(bg => `
             <button type="button" class="settings-choice-card is-bg ${bg.id === _prefs.cardBg ? 'active' : ''}" data-set-card-bg="${escapeHtml(bg.id)}">
-                <span class="settings-bg-thumb" style="background:${bg.preview};background-size:14px 14px;"></span>
+                <span class="settings-bg-thumb" style="background:${bg.preview};background-size:${bg.id === '3' ? '14px 14px' : 'cover'};"></span>
                 <span class="settings-choice-name">${escapeHtml(bg.name)}</span>
                 <span class="settings-choice-desc">${escapeHtml(bg.desc)}</span>
             </button>

@@ -10,6 +10,8 @@ import {
 } from './api.js';
 
 import { adminState, resetAdminState, getInitials, showToast } from './state.js';
+import { getActiveThemeGrainColors } from './settings.js';
+import { mountGrainMass, unmountGrainMass } from './grain-mass.js';
 
 let _onAuthenticated = null;
 
@@ -38,11 +40,24 @@ function updateTrainerHeader(trainer) {
 export function showAuthScreen() {
     document.getElementById('auth-screen')?.classList.remove('hidden');
     document.getElementById('admin-shell')?.classList.add('hidden');
+
+    const grainHost = document.getElementById('auth-grain-bg');
+    if (grainHost) {
+        const { color1, color2 } = getActiveThemeGrainColors();
+        mountGrainMass(grainHost, {
+            color1,
+            color2,
+            density: 'normal',
+            intensity: 1.05,
+            interactive: true,
+        });
+    }
 }
 
 export function showAdminShell(trainer) {
     adminState.trainer = trainer;
     updateTrainerHeader(trainer);
+    unmountGrainMass(document.getElementById('auth-grain-bg'));
     document.getElementById('auth-screen')?.classList.add('hidden');
     document.getElementById('admin-shell')?.classList.remove('hidden');
 }
