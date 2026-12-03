@@ -45,10 +45,9 @@ module.exports = async (req, res) => {
     try {
         // ---------- GET: lista clienti del PT + schede + riepilogo progressi ----------
         if (req.method === 'GET') {
-            const [clientsRes, plansRes, progressRes] = await Promise.all([
+            const [clientsRes, plansRes] = await Promise.all([
                 sbRequest(cfg, `clients?trainer_id=eq.${tid}&select=id,trainer_id,client_code_hint,name,phone,private_notes,created_at,updated_at&order=name.asc`),
                 sbRequest(cfg, `workout_plans?trainer_id=eq.${tid}&select=id,client_id,title,total_weeks,days_json,is_active,channel,price,is_paid,start_date,recontact_date,created_at,updated_at&order=created_at.desc`),
-                sbRequest(cfg, `client_progress?select=client_id,current_week,updated_at`),
             ]);
 
             if (!clientsRes.ok || !plansRes.ok) {
@@ -57,12 +56,15 @@ module.exports = async (req, res) => {
 
             const clients = Array.isArray(clientsRes.data) ? clientsRes.data : [];
             const plans = Array.isArray(plansRes.data) ? plansRes.data : [];
-            const progresses = progressRes.ok && Array.isArray(progressRes.data) ? progressRes.data : [];
 
-            const plansByClient = new Map();
-            for (const p of plans) {
-                if (!plansByClient.has(p.client_id)) plansByClient.set(p.client_id, []);
-                plansByClient.get(p.client_id).push(p);
+            const progresses = [];
+            for (let i = 0; i < clients.length; i += 80) {
+                const ids = clients.slice(i, i + 80).map(c => c.id).join(',');
+                const prRes = await sbRequest(
+                    cfg,
+                    `client_progress?client_id=in.(${ids})&select=client_id,current_week,updated_at`
+                );
+                if (prRes.ok && Array.isArray(prRes.data)) progresses.push(...prRes.data);
             }
 
             const progByClient = new Map(progresses.map(pr => [pr.client_id, pr]));

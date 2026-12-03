@@ -371,8 +371,8 @@
 
 /* ---------- MAIN STAGE ---------- */
 .main-stage {
-    padding: calc(var(--topbar-h) + 10px) 20px 24px calc(var(--dock-w) + 34px);
-    max-width: 1540px;
+    padding: calc(var(--topbar-h) + 10px) 18px 22px calc(var(--dock-w) + 30px);
+    max-width: 100%;
     margin: 0 auto;
     min-height: 100vh;
 }
@@ -416,13 +416,19 @@
     color: var(--text-muted);
 }
 
-/* ---------- DASHBOARD GRID (STILE FLOATING GLASSMORPHISM) ---------- */
+/* ---------- DASHBOARD GRID 3 COLONNE (KANBAN | CENTRO | DESTRA) ---------- */
 .dash-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 330px;
-    gap: 16px;
+    grid-template-columns: minmax(320px, 390px) minmax(0, 1fr) 330px;
+    gap: 14px;
     align-items: stretch;
-    min-height: calc(100vh - var(--topbar-h) - 38px);
+    min-height: calc(100vh - var(--topbar-h) - 34px);
+}
+
+.dash-left-col {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
 }
 
 .dash-main-col {
@@ -435,14 +441,14 @@
 
 .dash-bottom-charts {
     display: grid;
-    grid-template-columns: minmax(240px, 0.85fr) minmax(0, 1.35fr);
+    grid-template-columns: minmax(220px, 0.85fr) minmax(0, 1.35fr);
     gap: 14px;
 }
 
 .dash-right-col {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
     min-width: 0;
 }
 
@@ -488,17 +494,14 @@
 }
 
 /* ---------- RESPONSIVE TABLET & MOBILE ---------- */
-@media (max-width: 1120px) {
+@media (max-width: 1280px) {
     .dash-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr) 320px;
         min-height: auto;
     }
-    .dash-right-col {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .dash-right-col .urgent-banner {
+    .dash-left-col {
         grid-column: 1 / -1;
+        order: 3;
     }
     .archive-split {
         grid-template-columns: 290px minmax(0, 1fr);
@@ -511,6 +514,19 @@
     }
     .plan-editor-split .is-mobile-hidden {
         display: none;
+    }
+}
+
+@media (max-width: 960px) {
+    .dash-grid {
+        grid-template-columns: 1fr;
+    }
+    .dash-right-col {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .dash-right-col .urgent-banner {
+        grid-column: 1 / -1;
     }
 }
 
@@ -553,10 +569,6 @@
     }
     .dock-sep {
         display: none;
-    }
-
-    .main-stage {
-        padding: calc(var(--topbar-h) + 8px) 12px calc(86px + env(safe-area-inset-bottom)) 12px;
     }
 
     .dash-bottom-charts,

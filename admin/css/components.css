@@ -1813,3 +1813,280 @@ html[data-card-bg="5"] #body-stage .stage-backdrop-content::before {
 .settings-choices-grid.is-4 {
     grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
 }
+
+/* ====================================================================
+   KANBAN 6 COMPATTO (TO DO / DONE) + RIGHT PANELS (SCADENZA / INATTIVI)
+   ==================================================================== */
+
+.kanban-panel {
+    padding: 14px;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.kanban-add-form {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 12px;
+}
+.kanban-add-input {
+    padding: 7px 10px;
+    font-size: 12.5px;
+    flex: 1;
+    min-width: 0;
+}
+.kanban-prio-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    border: 1px solid var(--glass-border);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text-dim);
+    font-size: 13px;
+    font-weight: 900;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: all 0.14s ease;
+}
+.kanban-prio-btn:hover {
+    color: var(--text);
+    border-color: var(--glass-border-strong);
+}
+.kanban-prio-btn.is-high {
+    background: var(--crimson-soft);
+    border-color: var(--crimson-border);
+    color: #fda4af;
+}
+.kanban-add-btn {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    font-size: 16px;
+    line-height: 1;
+    flex-shrink: 0;
+}
+
+.kanban-cols-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    flex: 1;
+    min-height: 0;
+}
+
+.kanban-col {
+    display: flex;
+    flex-direction: column;
+    min-height: 260px;
+    padding: 8px;
+    border-radius: 13px;
+    background: rgba(9, 11, 16, 0.50);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.kanban-col.is-drag-over {
+    border-color: var(--amber);
+    background: rgba(var(--amber-rgb, 226, 184, 59), 0.09);
+}
+
+.kanban-col-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 2px 3px 8px;
+    margin-bottom: 6px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+.kanban-col-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+}
+.kanban-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+.kanban-dot.is-todo {
+    background: var(--amber);
+    box-shadow: 0 0 8px rgba(var(--amber-rgb, 226, 184, 59), 0.7);
+}
+.kanban-dot.is-done {
+    background: var(--ok);
+    box-shadow: 0 0 8px rgba(34, 197, 94, 0.55);
+}
+.kanban-col-count {
+    font-size: 10.5px;
+    font-weight: 800;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.07);
+    color: var(--text-muted);
+}
+
+.kanban-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex: 1;
+    overflow-y: auto;
+    max-height: calc(100vh - 220px);
+    padding-right: 2px;
+}
+
+.kanban-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    padding: 8px;
+    border-radius: 10px;
+    background: rgba(22, 26, 36, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.075);
+    cursor: grab;
+    transition: border-color 0.14s ease, transform 0.12s ease, opacity 0.14s ease;
+}
+.kanban-card:hover {
+    border-color: var(--glass-border-strong);
+    background: rgba(28, 33, 46, 0.90);
+}
+.kanban-card.is-dragging {
+    opacity: 0.45;
+    transform: scale(0.97);
+}
+.kanban-card.is-high {
+    border-left: 2.5px solid var(--crimson-bright);
+}
+.kanban-card.is-done {
+    opacity: 0.68;
+    background: rgba(15, 19, 27, 0.62);
+}
+
+.kanban-check-btn {
+    width: 16px;
+    height: 16px;
+    margin-top: 1px;
+    border-radius: 5px;
+    border: 1.5px solid rgba(255, 255, 255, 0.24);
+    background: transparent;
+    color: transparent;
+    font-size: 10px;
+    font-weight: 900;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    cursor: pointer;
+    transition: all 0.14s ease;
+}
+.kanban-check-btn:hover {
+    border-color: var(--amber);
+}
+.kanban-card.is-done .kanban-check-btn {
+    background: var(--ok);
+    border-color: var(--ok);
+    color: #052e16;
+}
+
+.kanban-card-title {
+    flex: 1;
+    min-width: 0;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--text);
+    word-break: break-word;
+}
+.kanban-card.is-done .kanban-card-title {
+    text-decoration: line-through;
+    color: var(--text-muted);
+}
+
+.kanban-del-btn {
+    border: 0;
+    background: transparent;
+    color: var(--text-dim);
+    font-size: 13px;
+    line-height: 1;
+    padding: 0 2px;
+    cursor: pointer;
+    opacity: 0.45;
+    flex-shrink: 0;
+}
+.kanban-card:hover .kanban-del-btn {
+    opacity: 1;
+    color: #fca5a5;
+}
+
+.kanban-empty {
+    font-size: 11px;
+    color: var(--text-dim);
+    text-align: center;
+    padding: 18px 6px;
+    border: 1px dashed rgba(255, 255, 255, 0.07);
+    border-radius: 9px;
+}
+
+/* Pannelli destra divisi: In Scadenza + Da Ricontattare (ZERO vuoto nero) */
+.right-list-panel {
+    padding: 13px 14px;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 175px;
+    max-height: 290px;
+}
+
+.right-scroll-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: 2px;
+}
+
+.wa-mini-btn {
+    border: 1px solid rgba(34, 197, 94, 0.32);
+    background: rgba(34, 197, 94, 0.12);
+    color: #86efac;
+    border-radius: 8px;
+    padding: 4px 8px;
+    font-size: 10.5px;
+    font-weight: 700;
+    text-decoration: none;
+    flex-shrink: 0;
+    transition: all 0.14s ease;
+}
+.wa-mini-btn:hover {
+    background: rgba(34, 197, 94, 0.24);
+    color: #ffffff;
+}
+
+@media (max-width: 1280px) {
+    .kanban-list {
+        max-height: 260px;
+    }
+    .right-list-panel {
+        max-height: 250px;
+    }
+}
+
+@media (max-width: 520px) {
+    .kanban-cols-2 {
+        grid-template-columns: 1fr;
+    }
+    .kanban-col {
+        min-height: 150px;
+    }
+}

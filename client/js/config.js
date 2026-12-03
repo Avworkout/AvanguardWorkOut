@@ -5,7 +5,7 @@
 export const CLOUD_ENABLED = true;
 export const STORAGE_KEY = 'gym_tracker_pro_v6';
 export const DIRTY_KEY = 'avanguard_dirty';
-export const CLOUD_DEBOUNCE_MS = 1200;
+export const CLOUD_DEBOUNCE_MS = 4000;
 export const WEIGHT_INPUT_DEBOUNCE_MS = 500;
 
 export const DEFAULT_PROGRAM_WEEKS = 6;

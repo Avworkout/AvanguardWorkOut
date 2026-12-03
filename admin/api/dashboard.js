@@ -1,5 +1,5 @@
 /* ====================================================================
-   AVANGUARD ADMIN v3.1 - DASHBOARD KPI, STATS, EXPIRING & SEARCH
+   AVANGUARD ADMIN v3.1 - DASHBOARD KPI, SCADENZE, INATTIVI & KANBAN
    ==================================================================== */
 
 const {
@@ -13,10 +13,12 @@ const {
 
 const { authenticateTrainer } = require('./_lib/crypto');
 
+const INACTIVE_DAYS_THRESHOLD = 7;
+
 function buildLastSixMonthsBuckets(refIsoDate) {
     const [yStr, mStr] = refIsoDate.split('-');
     let year = Number(yStr);
-    let month = Number(mStr); // 1..12
+    let month = Number(mStr);
     const buckets = [];
 
     for (let i = 5; i >= 0; i--) {
@@ -41,9 +43,25 @@ function buildLastSixMonthsBuckets(refIsoDate) {
     return buckets;
 }
 
-function countExercisesInDays(daysJson) {
-    if (!Array.isArray(daysJson)) return 0;
-    return daysJson.reduce((sum, d) => sum + (Array.isArray(d?.exercises) ? d.exercises.length : 0), 0);
+async function fetchProgressForClients(cfg, clientIds) {
+    if (!Array.isArray(clientIds) || clientIds.length === 0) return [];
+    const chunks = [];
+    for (let i = 0; i < clientIds.length; i += 80) {
+        chunks.push(clientIds.slice(i, i + 80));
+    }
+    const results = await Promise.all(
+        chunks.map(chunk =>
+            sbRequest(
+                cfg,
+                `client_progress?client_id=in.(${chunk.join(',')})&select=client_id,current_week,updated_at`
+            )
+        )
+    );
+    const rows = [];
+    for (const r of results) {
+        if (r.ok && Array.isArray(r.data)) rows.push(...r.data);
+    }
+    return rows;
 }
 
 module.exports = async (req, res) => {
@@ -68,10 +86,10 @@ module.exports = async (req, res) => {
 
     try {
         const tid = encodeURIComponent(trainer.id);
-        const [clientsRes, plansRes, progressRes] = await Promise.all([
+        const [clientsRes, plansRes, tasksRes] = await Promise.all([
             sbRequest(cfg, `clients?trainer_id=eq.${tid}&select=id,name,phone,client_code_hint,private_notes,created_at,updated_at&order=name.asc`),
-            sbRequest(cfg, `workout_plans?trainer_id=eq.${tid}&select=id,client_id,title,total_weeks,days_json,is_active,channel,price,is_paid,start_date,recontact_date,created_at,updated_at&order=created_at.desc`),
-            sbRequest(cfg, `client_progress?select=client_id,current_week,updated_at`),
+            sbRequest(cfg, `workout_plans?trainer_id=eq.${tid}&select=id,client_id,title,total_weeks,is_active,channel,price,is_paid,start_date,recontact_date,created_at,updated_at&order=created_at.desc`),
+            sbRequest(cfg, `trainer_tasks?trainer_id=eq.${tid}&select=id,title,status,priority,sort_order,created_at,updated_at&order=sort_order.asc,created_at.desc`),
         ]);
 
         if (!clientsRes.ok || !plansRes.ok) {
@@ -80,7 +98,10 @@ module.exports = async (req, res) => {
 
         const clients = Array.isArray(clientsRes.data) ? clientsRes.data : [];
         const plans = Array.isArray(plansRes.data) ? plansRes.data : [];
-        const progresses = progressRes.ok && Array.isArray(progressRes.data) ? progressRes.data : [];
+        const tasks = tasksRes.ok && Array.isArray(tasksRes.data) ? tasksRes.data : [];
+
+        // Carica i progressi SOLO per i clienti di questo PT
+        const progresses = await fetchProgressForClients(cfg, clients.map(c => c.id));
 
         const clientMap = new Map(clients.map(c => [c.id, c]));
         const progressMap = new Map(progresses.map(p => [p.client_id, p]));
@@ -99,7 +120,7 @@ module.exports = async (req, res) => {
         const bucketMap = new Map(monthBuckets.map(b => [b.key, b]));
 
         const activePlanByClient = new Map();
-        const followUps = [];
+        const expiringPlans = [];
 
         for (const plan of plans) {
             const client = clientMap.get(plan.client_id);
@@ -144,15 +165,14 @@ module.exports = async (req, res) => {
                 expiringSoon += 1;
             }
 
-            const needsFollowUp = isExpiring || (plan.channel !== 'studio' && !plan.is_paid && validPrice > 0);
-            if (needsFollowUp) {
+            const needsAction = isExpiring || (plan.channel !== 'studio' && !plan.is_paid && validPrice > 0);
+            if (needsAction) {
                 const prog = progressMap.get(plan.client_id) || null;
-                followUps.push({
+                expiringPlans.push({
                     plan_id: plan.id,
                     client_id: plan.client_id,
                     client_name: client.name,
                     client_phone: client.phone || '',
-                    client_code_hint: client.client_code_hint || '',
                     plan_title: plan.title,
                     channel: plan.channel,
                     price: plan.channel === 'studio' ? null : validPrice,
@@ -166,86 +186,45 @@ module.exports = async (req, res) => {
             }
         }
 
-        followUps.sort((a, b) => {
+        expiringPlans.sort((a, b) => {
             if (a.is_expiring !== b.is_expiring) return a.is_expiring ? -1 : 1;
             if (a.is_paid !== b.is_paid) return a.is_paid ? 1 : -1;
             return String(a.recontact_date || '9999-99-99').localeCompare(String(b.recontact_date || '9999-99-99'));
         });
 
-        const qRaw = typeof req.query?.q === 'string' ? req.query.q.trim().toLowerCase() : '';
-        let searchResults = null;
+        // Clienti "Da Ricontattare": hanno una scheda attiva ma non sincronizzano l'app da >= 7 giorni (o mai)
+        const nowMs = Date.now();
+        const inactiveClients = [];
+        for (const client of clients) {
+            const activePlan = activePlanByClient.get(client.id);
+            if (!activePlan) continue;
 
-        if (qRaw) {
-            const matchedClients = clients
-                .filter(c =>
-                    c.name.toLowerCase().includes(qRaw) ||
-                    String(c.phone || '').toLowerCase().includes(qRaw) ||
-                    String(c.private_notes || '').toLowerCase().includes(qRaw)
-                )
-                .slice(0, 12)
-                .map(c => {
-                    const ap = activePlanByClient.get(c.id) || null;
-                    return {
-                        id: c.id,
-                        name: c.name,
-                        phone: c.phone || '',
-                        client_code_hint: c.client_code_hint || '',
-                        active_plan_title: ap ? ap.title : null,
-                        channel: ap ? ap.channel : null,
-                        is_paid: ap ? !!ap.is_paid : true,
-                    };
+            const prog = progressMap.get(client.id) || null;
+            const lastSyncMs = prog ? Number(prog.updated_at) || 0 : 0;
+            const neverSynced = lastSyncMs <= 0;
+            const daysInactive = neverSynced
+                ? null
+                : Math.floor((nowMs - lastSyncMs) / (1000 * 60 * 60 * 24));
+
+            if (neverSynced || daysInactive >= INACTIVE_DAYS_THRESHOLD) {
+                inactiveClients.push({
+                    client_id: client.id,
+                    client_name: client.name,
+                    client_phone: client.phone || '',
+                    channel: activePlan.channel || 'privato',
+                    plan_title: activePlan.title || '',
+                    current_week: prog ? Number(prog.current_week) || 1 : 1,
+                    last_sync_at: lastSyncMs,
+                    days_inactive: daysInactive,
+                    never_synced: neverSynced,
                 });
-
-            const matchedPlans = plans
-                .filter(p => {
-                    const cl = clientMap.get(p.client_id);
-                    const clName = cl ? cl.name.toLowerCase() : '';
-                    return p.title.toLowerCase().includes(qRaw) || clName.includes(qRaw);
-                })
-                .slice(0, 12)
-                .map(p => ({
-                    id: p.id,
-                    client_id: p.client_id,
-                    client_name: clientMap.get(p.client_id)?.name || 'Cliente',
-                    title: p.title,
-                    is_active: !!p.is_active,
-                    channel: p.channel,
-                    price: p.channel === 'studio' ? null : p.price,
-                    is_paid: !!p.is_paid,
-                    recontact_date: p.recontact_date,
-                    exercises_count: countExercisesInDays(p.days_json),
-                }));
-
-            const matchedExercises = [];
-            for (const p of plans) {
-                if (!Array.isArray(p.days_json)) continue;
-                const clName = clientMap.get(p.client_id)?.name || 'Cliente';
-                for (const d of p.days_json) {
-                    if (!Array.isArray(d?.exercises)) continue;
-                    for (const ex of d.exercises) {
-                        if (String(ex?.name || '').toLowerCase().includes(qRaw)) {
-                            matchedExercises.push({
-                                plan_id: p.id,
-                                client_id: p.client_id,
-                                client_name: clName,
-                                day_name: d.name || '',
-                                exercise_name: ex.name,
-                            });
-                            if (matchedExercises.length >= 15) break;
-                        }
-                    }
-                    if (matchedExercises.length >= 15) break;
-                }
-                if (matchedExercises.length >= 15) break;
             }
-
-            searchResults = {
-                query: qRaw,
-                clients: matchedClients,
-                plans: matchedPlans,
-                exercises: matchedExercises,
-            };
         }
+
+        inactiveClients.sort((a, b) => {
+            if (a.never_synced !== b.never_synced) return a.never_synced ? 1 : -1;
+            return (b.days_inactive || 0) - (a.days_inactive || 0);
+        });
 
         return res.status(200).json({
             trainer: { id: trainer.id, name: trainer.name },
@@ -262,8 +241,10 @@ module.exports = async (req, res) => {
                 online: channelCounts.online,
             },
             monthly_revenue_chart: monthBuckets,
-            follow_ups: followUps.slice(0, 20),
-            search_results: searchResults,
+            expiring_plans: expiringPlans.slice(0, 25),
+            inactive_clients: inactiveClients.slice(0, 25),
+            follow_ups: expiringPlans.slice(0, 25),
+            tasks,
         });
     } catch (err) {
         console.error('Errore interno /api/dashboard:', err);

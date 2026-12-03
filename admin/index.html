@@ -28,6 +28,7 @@
 
     <!-- ============ SCHERMATA LOGIN PT ============ -->
     <div id="auth-screen" class="auth-screen">
+        <div id="auth-grain-bg" class="grain-mass-layer" aria-hidden="true"></div>
         <div class="auth-card glass-panel">
             <div class="auth-brand">
                 <span class="brand-logo-box">
@@ -157,17 +158,58 @@
         <!-- AREA PRINCIPALE -->
         <main class="main-stage">
 
-            <!-- ========== VIEW 1: DASHBOARD GLASSMORPHISM + OMONE ========== -->
+            <!-- ========== VIEW 1: DASHBOARD 3 COLONNE (KANBAN | CENTRO | DESTRA) ========== -->
             <section id="view-dashboard" class="view-section">
                 <div class="dash-grid">
 
-                    <!-- SINISTRA/CENTRO: CANVAS OMONE + 2 GRAFICI INFERIORI -->
+                    <!-- COLONNA SINISTRA: KANBAN COMPATTO TO DO / DONE -->
+                    <aside class="dash-left-col">
+                        <article class="glass-panel kanban-panel">
+                            <div class="card-head" style="margin-bottom:10px;">
+                                <div style="display:flex;align-items:center;gap:7px;">
+                                    <h2 class="card-title">Attività PT</h2>
+                                    <span class="card-sub tabular-nums" id="kanban-total-count">0</span>
+                                </div>
+                                <button type="button" class="link-btn hidden" id="kanban-clear-done-btn" title="Rimuovi tutti i task completati">Pulisci fatte</button>
+                            </div>
+
+                            <form id="kanban-add-form" class="kanban-add-form" autocomplete="off">
+                                <input id="kanban-new-title" type="text" class="input-field kanban-add-input" placeholder="Nuovo task..." maxlength="180" required>
+                                <button type="button" id="kanban-priority-toggle" class="kanban-prio-btn" data-priority="normal" title="Priorità alta (clicca per attivare)">!</button>
+                                <button type="submit" class="btn btn-amber btn-sm kanban-add-btn" title="Aggiungi task">+</button>
+                            </form>
+
+                            <div class="kanban-cols-2">
+                                <div class="kanban-col" data-kanban-drop="todo">
+                                    <div class="kanban-col-head">
+                                        <span class="kanban-col-label">
+                                            <span class="kanban-dot is-todo"></span>
+                                            <span>To Do</span>
+                                        </span>
+                                        <span class="kanban-col-count tabular-nums" id="kanban-todo-count">0</span>
+                                    </div>
+                                    <div id="kanban-todo-list" class="kanban-list"></div>
+                                </div>
+
+                                <div class="kanban-col" data-kanban-drop="done">
+                                    <div class="kanban-col-head">
+                                        <span class="kanban-col-label">
+                                            <span class="kanban-dot is-done"></span>
+                                            <span>Done</span>
+                                        </span>
+                                        <span class="kanban-col-count tabular-nums" id="kanban-done-count">0</span>
+                                    </div>
+                                    <div id="kanban-done-list" class="kanban-list"></div>
+                                </div>
+                            </div>
+                        </article>
+                    </aside>
+
+                    <!-- CENTRO: CANVAS SFONDO/BODY + 2 GRAFICI INFERIORI -->
                     <div class="dash-main-col">
                         <div class="body-stage dash-featured-card" id="body-stage">
-                            <!-- Canvas SVG anatomico + badge flottante singolo muscolo -->
                             <div id="body-map-host" class="body-map-host"></div>
 
-                            <!-- Controlli vista Sfondo / Body sul bordo destro -->
                             <div class="body-side-controls" role="group" aria-label="Modalità vista centrale">
                                 <button type="button" class="glass-chip-btn active" data-body-side="sfondo">Sfondo</button>
                                 <button type="button" class="glass-chip-btn" data-body-side="body">Body</button>
@@ -175,7 +217,6 @@
                         </div>
 
                         <div class="dash-bottom-charts">
-                            <!-- Card 1: Tipologia Clienti (Donut SVG) -->
                             <article class="glass-panel chart-card">
                                 <div class="card-head">
                                     <h2 class="card-title">Tipologia Clienti</h2>
@@ -183,7 +224,6 @@
                                 <div id="chart-client-types" class="donut-layout"></div>
                             </article>
 
-                            <!-- Card 2: Incassi Mensili (Bar Chart SVG) -->
                             <article class="glass-panel chart-card">
                                 <div class="card-head">
                                     <h2 class="card-title">Incassi Mensili</h2>
@@ -194,9 +234,8 @@
                         </div>
                     </div>
 
-                    <!-- COLONNA DESTRA: 3 CARD IMPILATE -->
+                    <!-- COLONNA DESTRA: KPI + URGENZA + IN SCADENZA + DA RICONTATTARE -->
                     <aside class="dash-right-col">
-                        <!-- Card 1: Panoramica Mese (Griglia 2x2 KPI) -->
                         <article class="glass-panel kpi-panel">
                             <div class="card-head">
                                 <h2 class="card-title">Panoramica Mese</h2>
@@ -222,19 +261,30 @@
                             </div>
                         </article>
 
-                        <!-- Card 2: Banner Urgenza Compatto -->
                         <article id="dash-urgent-banner" class="glass-panel urgent-banner">
                             <span class="urgent-dot"></span>
                             <span class="urgent-text">Nessuna scadenza urgente oggi</span>
                         </article>
 
-                        <!-- Card 3: Da Ricontattare -->
-                        <article class="glass-panel followups-panel">
-                            <div class="card-head">
-                                <h2 class="card-title">Da Ricontattare</h2>
-                                <span class="card-sub" id="followups-count">0</span>
+                        <!-- Card 3: In Scadenza & Da Saldare -->
+                        <article class="glass-panel right-list-panel">
+                            <div class="card-head" style="margin-bottom:8px;">
+                                <h2 class="card-title">In Scadenza</h2>
+                                <span class="card-sub tabular-nums" id="expiring-count">0</span>
                             </div>
-                            <div id="dash-followups-list" class="followups-list"></div>
+                            <div id="dash-expiring-list" class="right-scroll-list"></div>
+                        </article>
+
+                        <!-- Card 4: Da Ricontattare (inattivi 7+ gg) -->
+                        <article class="glass-panel right-list-panel">
+                            <div class="card-head" style="margin-bottom:8px;">
+                                <div style="display:flex;align-items:center;gap:6px;">
+                                    <h2 class="card-title">Da Ricontattare</h2>
+                                    <span class="badge badge-studio" style="font-size:9.5px;padding:1px 6px;">7+ gg</span>
+                                </div>
+                                <span class="card-sub tabular-nums" id="inactive-count">0</span>
+                            </div>
+                            <div id="dash-inactive-list" class="right-scroll-list"></div>
                         </article>
                     </aside>
 
@@ -536,10 +586,10 @@
 
                     <div class="glass-panel settings-block">
                         <div class="card-head" style="margin-bottom:12px;">
-                            <h2 class="card-title">Sfondo Sito Intero (4)</h2>
-                            <span class="badge badge-studio" id="settings-site-bg-label">Ossidiana Glow</span>
+                            <h2 class="card-title">Sfondo Card Dashboard (5)</h2>
+                            <span class="badge badge-studio" id="settings-card-bg-label">Grain Mass</span>
                         </div>
-                        <div id="settings-site-bg-grid" class="settings-choices-grid is-4"></div>
+                        <div id="settings-card-bg-grid" class="settings-choices-grid is-4"></div>
                     </div>
 
                     <div class="glass-panel settings-block">

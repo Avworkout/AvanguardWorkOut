@@ -1,6 +1,5 @@
 /* ====================================================================
-   AVANGUARD PT v3.1 — DASHBOARD KPI, GRAFICI SVG, SCADENZE & SEARCH
-   Ricerca globale istantanea in memoria (0 chiamate API per tasto)
+   AVANGUARD PT v3.1 — DASHBOARD KPI, KANBAN, SCADENZE, INATTIVI & SEARCH
    ==================================================================== */
 
 import { api } from './api.js';
@@ -17,6 +16,89 @@ import {
 } from './state.js';
 import { renderBodyMap } from './body-map.js';
 
+let _draggedTaskId = null;
+
+function buildWaHref(phone) {
+    let digits = String(phone || '').replace(/[^\d+]/g, '').replace(/^\+/, '');
+    if (!digits) return '';
+    if (digits.length >= 9 && digits.length <= 10 && !digits.startsWith('39')) {
+        digits = `39${digits}`;
+    }
+    return `https://wa.me/${encodeURIComponent(digits)}`;
+}
+
+/* ---------- KANBAN 6 (TO DO / DONE) ---------- */
+function renderKanbanBoard() {
+    const tasks = Array.isArray(adminState.dashboard.tasks) ? adminState.dashboard.tasks : [];
+    const todos = tasks.filter(t => t.status !== 'done');
+    const dones = tasks.filter(t => t.status === 'done');
+
+    const totalEl = document.getElementById('kanban-total-count');
+    const todoCountEl = document.getElementById('kanban-todo-count');
+    const doneCountEl = document.getElementById('kanban-done-count');
+    const clearDoneBtn = document.getElementById('kanban-clear-done-btn');
+
+    if (totalEl) totalEl.textContent = String(tasks.length);
+    if (todoCountEl) todoCountEl.textContent = String(todos.length);
+    if (doneCountEl) doneCountEl.textContent = String(dones.length);
+    if (clearDoneBtn) clearDoneBtn.classList.toggle('hidden', dones.length === 0);
+
+    const renderCard = (t) => {
+        const isDone = t.status === 'done';
+        const isHigh = t.priority === 'high';
+        return `
+            <div class="kanban-card ${isDone ? 'is-done' : ''} ${isHigh ? 'is-high' : ''}"
+                 draggable="true"
+                 data-task-id="${escapeHtml(t.id)}"
+                 data-task-status="${isDone ? 'done' : 'todo'}">
+                <button type="button"
+                        class="kanban-check-btn"
+                        data-task-toggle="${escapeHtml(t.id)}"
+                        data-next-status="${isDone ? 'todo' : 'done'}"
+                        title="${isDone ? 'Riporta in To Do' : 'Segna come fatto'}">✓</button>
+                <span class="kanban-card-title">${escapeHtml(t.title)}</span>
+                <button type="button"
+                        class="kanban-del-btn"
+                        data-task-del="${escapeHtml(t.id)}"
+                        title="Elimina task">×</button>
+            </div>
+        `;
+    };
+
+    const todoHost = document.getElementById('kanban-todo-list');
+    const doneHost = document.getElementById('kanban-done-list');
+
+    if (todoHost) {
+        todoHost.innerHTML = todos.length > 0
+            ? todos.map(renderCard).join('')
+            : '<div class="kanban-empty">Nessun task da fare</div>';
+    }
+    if (doneHost) {
+        doneHost.innerHTML = dones.length > 0
+            ? dones.map(renderCard).join('')
+            : '<div class="kanban-empty">Trascina qui o spunta</div>';
+    }
+}
+
+async function moveKanbanTask(taskId, nextStatus) {
+    const tasks = adminState.dashboard.tasks || [];
+    const target = tasks.find(t => t.id === taskId);
+    if (!target || target.status === nextStatus) return;
+
+    const prevStatus = target.status;
+    target.status = nextStatus;
+    renderKanbanBoard();
+
+    try {
+        await api.updateTask({ id: taskId, status: nextStatus });
+    } catch (err) {
+        target.status = prevStatus;
+        renderKanbanBoard();
+        showToast(err.message || 'Errore aggiornamento task.', 'err');
+    }
+}
+
+/* ---------- GRAFICI SVG ---------- */
 function renderClientTypesDonut(breakdown) {
     const host = document.getElementById('chart-client-types');
     if (!host) return;
@@ -129,8 +211,18 @@ function renderMonthlyRevenueBars(buckets) {
     `;
 }
 
+/* ---------- RENDER DASHBOARD ---------- */
 export function renderDashboardView() {
-    const { kpis, client_breakdown, monthly_revenue_chart, follow_ups } = adminState.dashboard;
+    const {
+        kpis,
+        client_breakdown,
+        monthly_revenue_chart,
+        expiring_plans,
+        inactive_clients,
+    } = adminState.dashboard;
+
+    const expiring = Array.isArray(expiring_plans) ? expiring_plans : [];
+    const inactive = Array.isArray(inactive_clients) ? inactive_clients : [];
 
     document.getElementById('kpi-plans-month').textContent = String(kpis.plans_month || 0);
     document.getElementById('kpi-expiring-soon').textContent = String(kpis.expiring_soon || 0);
@@ -138,10 +230,11 @@ export function renderDashboardView() {
     document.getElementById('kpi-unpaid-amount').textContent = formatEur(kpis.unpaid_amount || 0);
 
     const notifDot = document.getElementById('notif-badge');
-    if (notifDot) notifDot.classList.toggle('hidden', !(kpis.expiring_soon > 0));
+    if (notifDot) notifDot.classList.toggle('hidden', !(kpis.expiring_soon > 0 || inactive.length > 0));
 
+    // Banner urgenza compatto
     const urgentEl = document.getElementById('dash-urgent-banner');
-    const firstUrgent = (follow_ups || []).find(f => f.is_expiring) || (follow_ups || [])[0] || null;
+    const firstUrgent = expiring.find(f => f.is_expiring) || expiring[0] || null;
     if (urgentEl) {
         if (firstUrgent) {
             urgentEl.classList.remove('is-clear');
@@ -165,18 +258,19 @@ export function renderDashboardView() {
         }
     }
 
-    const countEl = document.getElementById('followups-count');
-    if (countEl) countEl.textContent = String((follow_ups || []).length);
+    // Card 1 Destra: In Scadenza & Da Saldare
+    const expCountEl = document.getElementById('expiring-count');
+    if (expCountEl) expCountEl.textContent = String(expiring.length);
 
-    const listEl = document.getElementById('dash-followups-list');
-    if (listEl) {
-        if (!follow_ups || follow_ups.length === 0) {
-            listEl.innerHTML = '<div class="empty-state-box">Tutti i clienti sono aggiornati e saldati.</div>';
+    const expListEl = document.getElementById('dash-expiring-list');
+    if (expListEl) {
+        if (expiring.length === 0) {
+            expListEl.innerHTML = '<div class="empty-state-box" style="padding:18px 12px;">Nessuna scheda in scadenza o da saldare.</div>';
         } else {
-            listEl.innerHTML = follow_ups.map(item => {
+            expListEl.innerHTML = expiring.map(item => {
                 const chClass = `badge-${item.channel || 'privato'}`;
                 const paidBtn = item.channel !== 'studio'
-                    ? `<button type="button" class="paid-toggle-btn ${item.is_paid ? 'is-paid' : ''}" data-quick-paid="${escapeHtml(item.plan_id)}" data-next-paid="${item.is_paid ? '0' : '1'}">${item.is_paid ? '✓ Saldata' : 'Segna saldata'}</button>`
+                    ? `<button type="button" class="paid-toggle-btn ${item.is_paid ? 'is-paid' : ''}" data-quick-paid="${escapeHtml(item.plan_id)}" data-next-paid="${item.is_paid ? '0' : '1'}">${item.is_paid ? '✓ Saldata' : 'Salda'}</button>`
                     : `<span class="badge badge-studio">Studio</span>`;
 
                 return `
@@ -196,6 +290,41 @@ export function renderDashboardView() {
         }
     }
 
+    // Card 2 Destra: Da Ricontattare (non usano l'app da >= 7 giorni o mai)
+    const inactCountEl = document.getElementById('inactive-count');
+    if (inactCountEl) inactCountEl.textContent = String(inactive.length);
+
+    const inactListEl = document.getElementById('dash-inactive-list');
+    if (inactListEl) {
+        if (inactive.length === 0) {
+            inactListEl.innerHTML = '<div class="empty-state-box" style="padding:18px 12px;">Tutti gli atleti stanno usando l\'app regolarmente.</div>';
+        } else {
+            inactListEl.innerHTML = inactive.map(item => {
+                const waUrl = buildWaHref(item.client_phone);
+                const statusTxt = item.never_synced
+                    ? 'Mai sincronizzato'
+                    : `Fermo da ${item.days_inactive} gg`;
+                const waBtn = waUrl
+                    ? `<a href="${waUrl}" target="_blank" rel="noopener noreferrer" class="wa-mini-btn" data-stop-open="1">WA ↗</a>`
+                    : `<span class="badge badge-studio">S${item.current_week}</span>`;
+
+                return `
+                    <div class="followup-item" data-open-client="${escapeHtml(item.client_id)}">
+                        <span class="followup-avatar">${escapeHtml(getInitials(item.client_name))}</span>
+                        <div class="followup-main">
+                            <div class="followup-name">${escapeHtml(item.client_name)}</div>
+                            <div class="followup-meta">
+                                <span class="badge badge-unpaid">${escapeHtml(statusTxt)}</span>
+                            </div>
+                        </div>
+                        ${waBtn}
+                    </div>
+                `;
+            }).join('');
+        }
+    }
+
+    renderKanbanBoard();
     renderClientTypesDonut(client_breakdown);
     renderMonthlyRevenueBars(monthly_revenue_chart);
     renderBodyMap();
@@ -207,13 +336,17 @@ export async function refreshDashboard() {
         kpis: data.kpis || { plans_month: 0, expiring_soon: 0, revenue_month: 0, unpaid_amount: 0 },
         client_breakdown: data.client_breakdown || { total_active: 0, privato: 0, studio: 0, online: 0 },
         monthly_revenue_chart: data.monthly_revenue_chart || [],
+        expiring_plans: Array.isArray(data.expiring_plans) ? data.expiring_plans : (data.follow_ups || []),
+        inactive_clients: Array.isArray(data.inactive_clients) ? data.inactive_clients : [],
         follow_ups: data.follow_ups || [],
+        tasks: Array.isArray(data.tasks) ? data.tasks : [],
     };
     if (adminState.activeView === 'dashboard') {
         renderDashboardView();
     }
 }
 
+/* ---------- RICERCA GLOBALE IN MEMORIA ---------- */
 function searchLocally(rawQuery) {
     const q = String(rawQuery || '').trim().toLowerCase();
     const clients = [];
@@ -338,6 +471,7 @@ function renderGlobalSearchDropdown(results) {
     box.classList.remove('hidden');
 }
 
+/* ---------- EVENTI DASHBOARD & KANBAN ---------- */
 export function initDashboardEvents() {
     document.getElementById('dash-refresh-btn')?.addEventListener('click', async () => {
         try {
@@ -358,10 +492,11 @@ export function initDashboardEvents() {
 
     document.getElementById('notif-btn')?.addEventListener('click', () => {
         adminHooks.navigateTo('dashboard');
-        document.getElementById('dash-followups-list')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        document.getElementById('dash-expiring-list')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
 
-    document.getElementById('dash-followups-list')?.addEventListener('click', async (e) => {
+    // Eventi lista In Scadenza
+    document.getElementById('dash-expiring-list')?.addEventListener('click', async (e) => {
         const paidBtn = e.target.closest('[data-quick-paid]');
         if (paidBtn) {
             e.stopPropagation();
@@ -387,6 +522,123 @@ export function initDashboardEvents() {
         }
     });
 
+    // Eventi lista Da Ricontattare (inattivi 7+ gg)
+    document.getElementById('dash-inactive-list')?.addEventListener('click', (e) => {
+        if (e.target.closest('[data-stop-open]')) return;
+        const row = e.target.closest('[data-open-client]');
+        if (row) {
+            adminState.selectedClientId = row.dataset.openClient;
+            adminHooks.navigateTo('archive');
+        }
+    });
+
+    // Kanban: toggle priorità sul form
+    const prioBtn = document.getElementById('kanban-priority-toggle');
+    prioBtn?.addEventListener('click', () => {
+        const next = prioBtn.dataset.priority === 'high' ? 'normal' : 'high';
+        prioBtn.dataset.priority = next;
+        prioBtn.classList.toggle('is-high', next === 'high');
+    });
+
+    // Kanban: aggiungi task
+    document.getElementById('kanban-add-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const inp = document.getElementById('kanban-new-title');
+        const title = inp?.value.trim() || '';
+        if (!title) return;
+
+        const priority = prioBtn?.dataset.priority === 'high' ? 'high' : 'normal';
+        inp.disabled = true;
+        try {
+            const res = await api.createTask({ title, status: 'todo', priority });
+            if (res?.task) {
+                adminState.dashboard.tasks.unshift(res.task);
+                renderKanbanBoard();
+            }
+            inp.value = '';
+            if (prioBtn) {
+                prioBtn.dataset.priority = 'normal';
+                prioBtn.classList.remove('is-high');
+            }
+        } catch (err) {
+            showToast(err.message || 'Errore creazione task.', 'err');
+        } finally {
+            inp.disabled = false;
+            inp.focus();
+        }
+    });
+
+    // Kanban: pulisci tutti i completati
+    document.getElementById('kanban-clear-done-btn')?.addEventListener('click', async () => {
+        const prev = [...(adminState.dashboard.tasks || [])];
+        adminState.dashboard.tasks = prev.filter(t => t.status !== 'done');
+        renderKanbanBoard();
+        try {
+            await api.clearDoneTasks();
+            showToast('Task completati rimossi.');
+        } catch (err) {
+            adminState.dashboard.tasks = prev;
+            renderKanbanBoard();
+            showToast(err.message || 'Errore pulizia task.', 'err');
+        }
+    });
+
+    // Kanban: click spunta / elimina + drag & drop tra To Do e Done
+    const kanbanPanel = document.querySelector('.kanban-panel');
+    kanbanPanel?.addEventListener('click', async (e) => {
+        const toggleBtn = e.target.closest('[data-task-toggle]');
+        if (toggleBtn) {
+            await moveKanbanTask(toggleBtn.dataset.taskToggle, toggleBtn.dataset.nextStatus);
+            return;
+        }
+
+        const delBtn = e.target.closest('[data-task-del]');
+        if (delBtn) {
+            const id = delBtn.dataset.taskDel;
+            const prev = [...(adminState.dashboard.tasks || [])];
+            adminState.dashboard.tasks = prev.filter(t => t.id !== id);
+            renderKanbanBoard();
+            try {
+                await api.deleteTask(id);
+            } catch (err) {
+                adminState.dashboard.tasks = prev;
+                renderKanbanBoard();
+                showToast(err.message || 'Errore eliminazione task.', 'err');
+            }
+        }
+    });
+
+    kanbanPanel?.addEventListener('dragstart', (e) => {
+        const card = e.target.closest('[data-task-id]');
+        if (!card) return;
+        _draggedTaskId = card.dataset.taskId;
+        card.classList.add('is-dragging');
+        e.dataTransfer?.setData('text/plain', _draggedTaskId);
+    });
+
+    kanbanPanel?.addEventListener('dragend', (e) => {
+        e.target.closest('[data-task-id]')?.classList.remove('is-dragging');
+        kanbanPanel.querySelectorAll('[data-kanban-drop]').forEach(c => c.classList.remove('is-drag-over'));
+        _draggedTaskId = null;
+    });
+
+    kanbanPanel?.querySelectorAll('[data-kanban-drop]').forEach((col) => {
+        col.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            col.classList.add('is-drag-over');
+        });
+        col.addEventListener('dragleave', (e) => {
+            if (!col.contains(e.relatedTarget)) col.classList.remove('is-drag-over');
+        });
+        col.addEventListener('drop', async (e) => {
+            e.preventDefault();
+            col.classList.remove('is-drag-over');
+            const id = _draggedTaskId || e.dataTransfer?.getData('text/plain');
+            if (id) await moveKanbanTask(id, col.dataset.kanbanDrop);
+        });
+    });
+
+    // Ricerca globale istantanea in memoria
     const searchInput = document.getElementById('global-search-input');
     const searchBox = document.getElementById('global-search-results');
 

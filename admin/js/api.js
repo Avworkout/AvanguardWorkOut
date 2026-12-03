@@ -138,8 +138,12 @@ export const api = {
     updateCustomExercise: (payload) => apiRequest('/api/exercises', { method: 'PATCH', body: payload }),
     deleteCustomExercise: (id) => apiRequest(`/api/exercises?id=${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
-    // AI PDF / Photo parser
-    parsePdfWithAi: (files) => apiRequest('/api/parse-pdf', { method: 'POST', body: { files } }),
+    // Kanban PT Tasks
+    getTasks: () => apiRequest('/api/tasks'),
+    createTask: (payload) => apiRequest('/api/tasks', { method: 'POST', body: payload }),
+    updateTask: (payload) => apiRequest('/api/tasks', { method: 'PATCH', body: payload }),
+    deleteTask: (id) => apiRequest(`/api/tasks?id=${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    clearDoneTasks: () => apiRequest('/api/tasks?clear_done=1', { method: 'DELETE' }),
 
     // AI PDF / Photo / Text parser
     parsePdfWithAi: (files) => apiRequest('/api/parse-pdf', { method: 'POST', body: { files } }),

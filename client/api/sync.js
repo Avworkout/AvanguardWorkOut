@@ -5,10 +5,13 @@
 
 const crypto = require('crypto');
 
+
+const RATE_MAX_REQ_PER_IP = 600;
+const RATE_MAX_REQ_PER_KEY = 60;
 const MAX_BODY_BYTES = 512 * 1024; // 512 KB
 const RATE_WINDOW_MS = 60 * 1000;  // 1 minuto
 const RATE_MAX_REQ = 60;           // max 60 req/min per IP
-const RATE_MAX_BUCKETS = 2000;
+const RATE_MAX_BUCKETS = 3000;
 
 const rateBuckets = new Map();
 
@@ -24,7 +27,7 @@ function getClientIp(req) {
     return req.socket?.remoteAddress || 'unknown';
 }
 
-function checkRateLimit(ip) {
+function checkRateLimit(bucketKey, maxReq) {
     const now = Date.now();
     if (rateBuckets.size > RATE_MAX_BUCKETS) {
         for (const [k, entry] of rateBuckets) {
@@ -33,14 +36,14 @@ function checkRateLimit(ip) {
         if (rateBuckets.size > RATE_MAX_BUCKETS) rateBuckets.clear();
     }
 
-    const entry = rateBuckets.get(ip);
+    const entry = rateBuckets.get(bucketKey);
     if (!entry || now >= entry.resetAt) {
-        rateBuckets.set(ip, { count: 1, resetAt: now + RATE_WINDOW_MS });
+        rateBuckets.set(bucketKey, { count: 1, resetAt: now + RATE_WINDOW_MS });
         return { allowed: true, retryAfterSec: 0 };
     }
 
     entry.count += 1;
-    if (entry.count > RATE_MAX_REQ) {
+    if (entry.count > maxReq) {
         return {
             allowed: false,
             retryAfterSec: Math.max(1, Math.ceil((entry.resetAt - now) / 1000)),
@@ -283,10 +286,10 @@ module.exports = async (req, res) => {
     }
 
     const ip = getClientIp(req);
-    const rl = checkRateLimit(ip);
-    if (!rl.allowed) {
-        res.setHeader('Retry-After', String(rl.retryAfterSec));
-        return res.status(429).json({ error: 'Troppe richieste. Riprova tra poco.' });
+    const ipRl = checkRateLimit(`ip:${ip}`, RATE_MAX_REQ_PER_IP);
+    if (!ipRl.allowed) {
+        res.setHeader('Retry-After', String(ipRl.retryAfterSec));
+        return res.status(429).json({ error: 'Troppe richieste dalla rete. Riprova tra poco.' });
     }
 
     const syncKey = String(req.headers['x-sync-key'] || '').trim();
@@ -295,6 +298,11 @@ module.exports = async (req, res) => {
     }
 
     const codeHash = hashSyncCode(syncKey, CODE_HASH_PEPPER);
+    const keyRl = checkRateLimit(`key:${codeHash}`, RATE_MAX_REQ_PER_KEY);
+    if (!keyRl.allowed) {
+        res.setHeader('Retry-After', String(keyRl.retryAfterSec));
+        return res.status(429).json({ error: 'Troppe richieste. Riprova tra poco.' });
+    }
     const headers = buildSupabaseHeaders(SERVICE_KEY);
 
     try {

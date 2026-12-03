@@ -37,7 +37,10 @@ function createInitialState() {
             kpis: { plans_month: 0, expiring_soon: 0, revenue_month: 0, unpaid_amount: 0 },
             client_breakdown: { total_active: 0, privato: 0, studio: 0, online: 0 },
             monthly_revenue_chart: [],
+            expiring_plans: [],
+            inactive_clients: [],
             follow_ups: [],
+            tasks: [],
         },
 
         bodySide: 'sfondo',
