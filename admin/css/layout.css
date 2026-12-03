@@ -416,40 +416,67 @@
     color: var(--text-muted);
 }
 
-/* ---------- DASHBOARD GRID 3 COLONNE (KANBAN | CENTRO | DESTRA) ---------- */
+/* ---------- DASHBOARD GRID 3 COLONNE × 2 RIGHE ALLINEATE ---------- */
 .dash-grid {
     display: grid;
-    grid-template-columns: minmax(320px, 390px) minmax(0, 1fr) 330px;
+    grid-template-columns: minmax(310px, 380px) minmax(0, 1fr) 330px;
+    grid-template-rows: minmax(440px, 1fr) 198px;
     gap: 14px;
     align-items: stretch;
-    min-height: calc(100vh - var(--topbar-h) - 34px);
+    height: calc(100vh - var(--topbar-h) - 34px);
+    min-height: 652px;
 }
 
 .dash-left-col {
+    grid-column: 1;
+    grid-row: 1 / 3;
     display: flex;
     flex-direction: column;
     min-width: 0;
+    min-height: 0;
 }
 
-.dash-main-col {
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    gap: 14px;
+.dash-grid > #body-stage {
+    grid-column: 2;
+    grid-row: 1;
     min-width: 0;
+    min-height: 0;
 }
 
 .dash-bottom-charts {
+    grid-column: 2;
+    grid-row: 2;
     display: grid;
     grid-template-columns: minmax(220px, 0.85fr) minmax(0, 1.35fr);
     gap: 14px;
+    min-width: 0;
+    min-height: 0;
 }
 
-.dash-right-col {
+.dash-bottom-charts .chart-card {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+}
+
+.dash-right-top {
+    grid-column: 3;
+    grid-row: 1;
     display: flex;
     flex-direction: column;
     gap: 12px;
     min-width: 0;
+    min-height: 0;
+}
+
+.dash-right-bottom {
+    grid-column: 3;
+    grid-row: 2;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
 }
 
 /* ---------- ARCHIVE & PLAN EDITOR GRIDS ---------- */
@@ -497,12 +524,16 @@
 @media (max-width: 1280px) {
     .dash-grid {
         grid-template-columns: minmax(0, 1fr) 320px;
+        grid-template-rows: minmax(420px, auto) auto auto;
+        height: auto;
         min-height: auto;
     }
-    .dash-left-col {
-        grid-column: 1 / -1;
-        order: 3;
-    }
+    .dash-grid > #body-stage { grid-column: 1; grid-row: 1; }
+    .dash-bottom-charts      { grid-column: 1; grid-row: 2; }
+    .dash-right-top          { grid-column: 2; grid-row: 1; }
+    .dash-right-bottom       { grid-column: 2; grid-row: 2; }
+    .dash-left-col           { grid-column: 1 / 3; grid-row: 3; }
+
     .archive-split {
         grid-template-columns: 290px minmax(0, 1fr);
     }
@@ -520,28 +551,24 @@
 @media (max-width: 960px) {
     .dash-grid {
         grid-template-columns: 1fr;
+        grid-template-rows: auto;
     }
-    .dash-right-col {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .dash-right-col .urgent-banner {
-        grid-column: 1 / -1;
+    .dash-grid > #body-stage,
+    .dash-bottom-charts,
+    .dash-right-top,
+    .dash-right-bottom,
+    .dash-left-col {
+        grid-column: 1;
+        grid-row: auto;
     }
 }
 
 @media (max-width: 780px) {
-
-    .main-stage {
-        padding: calc(var(--topbar-h) + 8px) 12px calc(86px + env(safe-area-inset-bottom)) 12px;
-    }
     .topbar {
         padding: 8px 12px;
         gap: 8px;
     }
-    .brand-wordmark {
-        display: none;
-    }
+    .brand-wordmark,
     .profile-name {
         display: none;
     }
@@ -549,7 +576,6 @@
         padding: 4px;
     }
 
-    /* Slim dock diventa bottom nav nativa su smartphone */
     .slim-dock {
         left: 10px;
         right: 10px;
@@ -575,8 +601,11 @@
         display: none;
     }
 
+    .main-stage {
+        padding: calc(var(--topbar-h) + 8px) 12px calc(86px + env(safe-area-inset-bottom)) 12px;
+    }
+
     .dash-bottom-charts,
-    .dash-right-col,
     .archive-split {
         grid-template-columns: 1fr;
     }

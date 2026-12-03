@@ -732,90 +732,112 @@ export function renderPlanLivePreview() {
     `;
 }
 
-/* ---------- MODALE DETTAGLIO & PROGRESSIONE ESERCIZIO ---------- */
-function renderDetailModalBlockRests() {
+/* ---------- MODALE DETTAGLIO & PROGRESSIONE ESERCIZIO (NATIVO PT) ---------- */
+function buildBlockRestChipsHtml(blocks, rests, dataAttrName, rowKey) {
+    return blocks.map((blk, bi) => `
+        <label class="ex-pt-rest-chip">
+            <span>${escapeHtml(blk.replace(/x/gi, '×'))}</span>
+            <input type="text" class="mono" ${dataAttrName}="${rowKey !== null ? `${rowKey}:${bi}` : bi}" value="${escapeHtml(rests[bi] || '')}" placeholder="rec.">
+        </label>
+    `).join('');
+}
+
+function renderUniformRests() {
     if (!_detailDraft) return;
-    const wrap = document.getElementById('ex-det-rests-wrap');
+    const wrap = document.getElementById('ex-det-uniform-rests');
     if (!wrap) return;
 
-    const blocks = parseTargetBlocks(_detailDraft.mainTarget || '3x10');
-    while (_detailDraft.mainRests.length < blocks.length) _detailDraft.mainRests.push('');
-    _detailDraft.mainRests = _detailDraft.mainRests.slice(0, blocks.length);
+    const blocks = parseTargetBlocks(_detailDraft.uniformTarget || '3x10');
+    while (_detailDraft.uniformRests.length < blocks.length) _detailDraft.uniformRests.push('');
+    _detailDraft.uniformRests = _detailDraft.uniformRests.slice(0, blocks.length);
 
     wrap.innerHTML = blocks.map((blk, i) => `
         <div class="ex-det-rest-row">
             <span class="ex-det-rest-tag">${escapeHtml(blk.replace(/x/gi, '×'))}</span>
-            <input type="text" class="input-field mono" data-det-main-rest="${i}" value="${escapeHtml(_detailDraft.mainRests[i] || '')}" placeholder="es. 2' oppure 90s">
+            <input type="text" class="input-field mono" data-det-uniform-rest="${i}" value="${escapeHtml(_detailDraft.uniformRests[i] || '')}" placeholder="es. 2' oppure 90s">
         </div>
     `).join('');
 }
 
-function renderDetailModalWeeks() {
+function renderWeek0Box() {
     if (!_detailDraft) return;
-    const ed = adminState.editor;
-    const totalWeeks = ed.total_weeks;
-    const listEl = document.getElementById('ex-det-weeks-list');
     const w0Box = document.getElementById('ex-det-w0-box');
-    const badge = document.getElementById('ex-det-prog-badge');
+    const w0TargetInp = document.getElementById('ex-det-w0-target');
+    const w0RestsEl = document.getElementById('ex-det-w0-rests');
+    if (!w0Box) return;
 
-    const isUniform = _detailDraft.weeks.every((wk, idx) => {
-        if (idx === 0) return true;
-        return wk.target === _detailDraft.weeks[0].target &&
-            JSON.stringify(wk.rests) === JSON.stringify(_detailDraft.weeks[0].rests);
-    }) && !_detailDraft.hasWeek0;
+    w0Box.classList.toggle('hidden', !_detailDraft.hasWeek0);
+    if (!_detailDraft.hasWeek0) return;
 
-    if (badge) {
-        badge.textContent = isUniform ? 'UNIFORME' : 'DINAMICA';
-        badge.classList.toggle('is-var', !isUniform);
+    if (w0TargetInp && w0TargetInp.value !== _detailDraft.week0.target) {
+        w0TargetInp.value = _detailDraft.week0.target;
     }
-
-    if (w0Box) {
-        w0Box.classList.toggle('hidden', !_detailDraft.hasWeek0);
-        if (_detailDraft.hasWeek0) {
-            const w0Blocks = parseTargetBlocks(_detailDraft.week0.target || '3x10');
-            w0Box.innerHTML = `
-                <div class="ex-week-card">
-                    <div class="ex-week-row-top">
-                        <span class="ex-week-badge">S0</span>
-                        <input type="text" class="input-field mono" data-det-w0-target value="${escapeHtml(_detailDraft.week0.target)}">
-                        <span style="font-size:11px;color:var(--text-dim);">Test</span>
-                    </div>
-                    <div class="ex-week-rests-row">
-                        ${w0Blocks.map((b, bi) => `
-                            <div class="ex-week-rest-pill">
-                                <span>${escapeHtml(b.replace(/x/gi, '×'))}</span>
-                                <input type="text" data-det-w0-rest="${bi}" value="${escapeHtml(_detailDraft.week0.rests[bi] || '')}" placeholder="rec.">
-                            </div>
-                        `).join('')}
-                    </div>
-                </div>
-            `;
-        }
+    if (w0RestsEl) {
+        const blocks = parseTargetBlocks(_detailDraft.week0.target || '3x10');
+        while (_detailDraft.week0.rests.length < blocks.length) _detailDraft.week0.rests.push('');
+        _detailDraft.week0.rests = _detailDraft.week0.rests.slice(0, blocks.length);
+        w0RestsEl.innerHTML = buildBlockRestChipsHtml(blocks, _detailDraft.week0.rests, 'data-det-w0-rest', null);
     }
+}
 
+function renderWeeklyTableFull() {
+    if (!_detailDraft) return;
+    const listEl = document.getElementById('ex-det-weeks-list');
     if (!listEl) return;
+
+    const totalWeeks = adminState.editor.total_weeks;
     listEl.innerHTML = _detailDraft.weeks.slice(0, totalWeeks).map((wk, wIdx) => {
         const wNum = wIdx + 1;
         const blocks = parseTargetBlocks(wk.target || '3x10');
+        while (wk.rests.length < blocks.length) wk.rests.push('');
+        wk.rests = wk.rests.slice(0, blocks.length);
         const isFocus = wNum === _detailDraft.focusWeek;
+        const isLast = wNum === totalWeeks;
+
         return `
-            <div class="ex-week-card ${isFocus ? 'is-focus' : ''}">
-                <div class="ex-week-row-top">
-                    <span class="ex-week-badge">S${wNum}</span>
-                    <input type="text" class="input-field mono" data-det-wk-target="${wIdx}" value="${escapeHtml(wk.target)}">
-                    <button type="button" class="btn btn-ghost btn-sm" data-det-propagate="${wIdx}" title="Copia S${wNum} su tutte le settimane successive">Da S${wNum} in poi</button>
+            <div class="ex-pt-week-row ${isFocus ? 'is-focus' : ''}" data-wk-row="${wIdx}">
+                <span class="ex-pt-wk-tag">S${wNum}</span>
+                <input type="text" class="input-field mono" data-det-wk-target="${wIdx}" value="${escapeHtml(wk.target)}" placeholder="es. 3x10">
+                <div class="ex-pt-rests-inline" data-det-wk-rests="${wIdx}" data-blocks-sig="${escapeHtml(blocks.join('|'))}">
+                    ${buildBlockRestChipsHtml(blocks, wk.rests, 'data-det-wk-rest', wIdx)}
                 </div>
-                <div class="ex-week-rests-row">
-                    ${blocks.map((b, bi) => `
-                        <div class="ex-week-rest-pill">
-                            <span>${escapeHtml(b.replace(/x/gi, '×'))}</span>
-                            <input type="text" data-det-wk-rest="${wIdx}:${bi}" value="${escapeHtml(wk.rests[bi] || '')}" placeholder="rec.">
-                        </div>
-                    `).join('')}
-                </div>
+                ${isLast
+                    ? '<span></span>'
+                    : `<button type="button" class="btn btn-ghost btn-sm ex-pt-prop-btn" data-det-propagate="${wIdx}" title="Copia S${wNum} su S${wNum + 1}–S${totalWeeks}">↓</button>`}
             </div>
         `;
     }).join('');
+}
+
+function setDetailModalMode(nextMode) {
+    if (!_detailDraft) return;
+    const mode = nextMode === 'weekly' ? 'weekly' : 'uniform';
+
+    // Sincronizza i dati quando si passa da una tab all'altra
+    if (mode === 'weekly' && _detailDraft.mode === 'uniform') {
+        const t = _detailDraft.uniformTarget.trim() || '3x10';
+        const r = [..._detailDraft.uniformRests];
+        for (let i = 0; i < _detailDraft.weeks.length; i++) {
+            _detailDraft.weeks[i] = { target: t, rests: [...r] };
+        }
+        renderWeeklyTableFull();
+    } else if (mode === 'uniform' && _detailDraft.mode === 'weekly') {
+        const src = _detailDraft.weeks[_detailDraft.focusWeek - 1] || _detailDraft.weeks[0];
+        if (src) {
+            _detailDraft.uniformTarget = src.target;
+            _detailDraft.uniformRests = [...src.rests];
+            const inp = document.getElementById('ex-det-uniform-target');
+            if (inp) inp.value = src.target;
+            renderUniformRests();
+        }
+    }
+
+    _detailDraft.mode = mode;
+    document.querySelectorAll('[data-ex-det-mode]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.exDetMode === mode);
+    });
+    document.getElementById('ex-det-pane-uniform')?.classList.toggle('hidden', mode !== 'uniform');
+    document.getElementById('ex-det-pane-weekly')?.classList.toggle('hidden', mode !== 'weekly');
 }
 
 function openExerciseDetailModal(exIdx) {
@@ -835,20 +857,23 @@ function openExerciseDetailModal(exIdx) {
         return { target: t, rests: r.slice(0, bLen) };
     });
 
-    const mainT = weeks[focusWeek - 1].target;
-    const mainR = [...weeks[focusWeek - 1].rests];
-    const isVar = computeHasWeeklyProg(ex, totalWeeks);
+    // Verifica se le settimane S1..SN variano tra loro (indipendentemente da S0)
+    const variesAcrossWeeks = weeks.some((wk, idx) =>
+        idx > 0 && (wk.target !== weeks[0].target || JSON.stringify(wk.rests) !== JSON.stringify(weeks[0].rests))
+    );
+
+    const startMode = variesAcrossWeeks ? 'weekly' : 'uniform';
+    const focusObj = weeks[focusWeek - 1] || weeks[0];
 
     _detailDraft = {
         exIdx,
         focusWeek,
-        scope: isVar ? 'single' : 'all',
-        progOpen: isVar,
-        mainTarget: mainT,
-        mainRests: mainR,
+        mode: startMode,
+        uniformTarget: focusObj.target,
+        uniformRests: [...focusObj.rests],
         hasWeek0: !!ex.week0Target,
         week0: {
-            target: ex.week0Target || mainT,
+            target: ex.week0Target || weeks[0].target,
             rests: [...getExerciseRestsForWeek(ex, 0)],
         },
         weeks,
@@ -856,24 +881,20 @@ function openExerciseDetailModal(exIdx) {
 
     document.getElementById('ex-det-name').value = ex.name || '';
     document.getElementById('ex-det-note').value = ex.coachNote || '';
-    document.getElementById('ex-det-target-label').textContent = `Target (Settimana ${focusWeek})`;
-    document.getElementById('ex-det-target').value = mainT;
-    document.getElementById('ex-det-scope-s1').textContent = `Solo S${focusWeek}`;
-    document.getElementById('ex-det-scope-from').textContent = `Da S${focusWeek} in poi`;
-    document.getElementById('ex-det-scope-all').textContent = `Tutte (S1–S${totalWeeks})`;
-    document.getElementById('ex-det-prog-heading').textContent = `Progressione per settimana (S1–S${totalWeeks})`;
+    document.getElementById('ex-det-tab-weekly').textContent = `Progressione S1–S${totalWeeks}`;
+    document.getElementById('ex-det-uniform-target').value = _detailDraft.uniformTarget;
     document.getElementById('ex-det-w0-toggle').checked = _detailDraft.hasWeek0;
 
-    document.querySelectorAll('[data-ex-det-scope]').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.exDetScope === _detailDraft.scope);
+    renderUniformRests();
+    renderWeeklyTableFull();
+    renderWeek0Box();
+
+    document.querySelectorAll('[data-ex-det-mode]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.exDetMode === startMode);
     });
+    document.getElementById('ex-det-pane-uniform')?.classList.toggle('hidden', startMode !== 'uniform');
+    document.getElementById('ex-det-pane-weekly')?.classList.toggle('hidden', startMode !== 'weekly');
 
-    document.getElementById('ex-det-prog-body')?.classList.toggle('hidden', !_detailDraft.progOpen);
-    const chev = document.getElementById('ex-det-prog-chevron');
-    if (chev) chev.textContent = _detailDraft.progOpen ? '⌃' : '⌄';
-
-    renderDetailModalBlockRests();
-    renderDetailModalWeeks();
     openModal('exercise-detail-modal');
 }
 
@@ -893,34 +914,31 @@ function saveExerciseDetailModal() {
         return;
     }
 
-    // Se la fisarmonica NON è aperta, applica mainTarget/mainRests in base allo scope
-    if (!_detailDraft.progOpen) {
-        const cleanMainT = (_detailDraft.mainTarget || '3x10').trim().replace(/×/g, 'x');
-        const cleanMainR = _detailDraft.mainRests.map(normalizeRestLabel);
-        const fIdx = _detailDraft.focusWeek - 1;
-
-        for (let i = 0; i < totalWeeks; i++) {
-            const match =
-                _detailDraft.scope === 'all' ||
-                (_detailDraft.scope === 'single' && i === fIdx) ||
-                (_detailDraft.scope === 'from' && i >= fIdx);
-            if (match) {
-                _detailDraft.weeks[i] = {
-                    target: cleanMainT,
-                    rests: [...cleanMainR],
-                };
-            }
-        }
+    let finalWeeks;
+    if (_detailDraft.mode === 'uniform') {
+        const cleanT = (_detailDraft.uniformTarget || '3x10').trim().replace(/×/g, 'x');
+        const cleanR = _detailDraft.uniformRests.map(normalizeRestLabel);
+        finalWeeks = Array.from({ length: totalWeeks }, () => ({
+            target: cleanT,
+            rests: [...cleanR],
+        }));
+    } else {
+        finalWeeks = _detailDraft.weeks.slice(0, totalWeeks).map(w => ({
+            target: (w.target || '3x10').trim().replace(/×/g, 'x'),
+            rests: w.rests.map(normalizeRestLabel),
+        }));
     }
 
-    const progression = _detailDraft.weeks.slice(0, totalWeeks).map(w => (w.target || '3x10').trim().replace(/×/g, 'x'));
-    const restsPerWeek = _detailDraft.weeks.slice(0, totalWeeks).map((w, i) => {
+    const progression = finalWeeks.map(w => w.target);
+    const restsPerWeek = finalWeeks.map((w, i) => {
         const bCount = parseTargetBlocks(progression[i]).length;
         const arr = Array.from({ length: bCount }, (_, bi) => normalizeRestLabel(w.rests[bi] || ''));
         return arr.some(Boolean) ? arr : [];
     });
 
-    const w0Target = _detailDraft.hasWeek0 ? (_detailDraft.week0.target || progression[0]).trim().replace(/×/g, 'x') : null;
+    const w0Target = _detailDraft.hasWeek0
+        ? (_detailDraft.week0.target || progression[0]).trim().replace(/×/g, 'x')
+        : null;
     const w0Rests = _detailDraft.hasWeek0
         ? Array.from({ length: parseTargetBlocks(w0Target).length }, (_, bi) => normalizeRestLabel(_detailDraft.week0.rests[bi] || ''))
         : [];
@@ -1487,65 +1505,65 @@ export function initPlanEditorEvents() {
         }
     });
 
-    // Eventi Modale Modifica Esercizio & Progressioni S1..S9
-    document.getElementById('ex-det-target')?.addEventListener('input', (e) => {
-        if (!_detailDraft) return;
-        _detailDraft.mainTarget = e.target.value;
-        renderDetailModalBlockRests();
+    // Eventi Modale Modifica Esercizio (Nativo PT — zero perdita di focus)
+    document.querySelectorAll('[data-ex-det-mode]').forEach((btn) => {
+        btn.addEventListener('click', () => setDetailModalMode(btn.dataset.exDetMode));
     });
 
-    document.getElementById('ex-det-rests-wrap')?.addEventListener('input', (e) => {
+    document.getElementById('ex-det-uniform-target')?.addEventListener('input', (e) => {
         if (!_detailDraft) return;
-        const idx = e.target.dataset?.detMainRest;
-        if (idx !== undefined) {
-            _detailDraft.mainRests[Number(idx)] = e.target.value;
-        }
+        _detailDraft.uniformTarget = e.target.value;
+        renderUniformRests();
     });
 
-    document.querySelectorAll('[data-ex-det-scope]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-            if (!_detailDraft) return;
-            _detailDraft.scope = btn.dataset.exDetScope;
-            document.querySelectorAll('[data-ex-det-scope]').forEach(b => b.classList.toggle('active', b === btn));
-        });
-    });
-
-    document.getElementById('ex-det-prog-toggle')?.addEventListener('click', () => {
+    document.getElementById('ex-det-uniform-rests')?.addEventListener('input', (e) => {
         if (!_detailDraft) return;
-        _detailDraft.progOpen = !_detailDraft.progOpen;
-        document.getElementById('ex-det-prog-body')?.classList.toggle('hidden', !_detailDraft.progOpen);
-        const chev = document.getElementById('ex-det-prog-chevron');
-        if (chev) chev.textContent = _detailDraft.progOpen ? '⌃' : '⌄';
+        const idx = e.target.dataset?.detUniformRest;
+        if (idx !== undefined) _detailDraft.uniformRests[Number(idx)] = e.target.value;
     });
 
     document.getElementById('ex-det-w0-toggle')?.addEventListener('change', (e) => {
         if (!_detailDraft) return;
         _detailDraft.hasWeek0 = e.target.checked;
-        renderDetailModalWeeks();
+        renderWeek0Box();
     });
 
-    const progBody = document.getElementById('ex-det-prog-body');
-    progBody?.addEventListener('input', (e) => {
+    document.getElementById('ex-det-w0-target')?.addEventListener('input', (e) => {
         if (!_detailDraft) return;
-        if (e.target.hasAttribute('data-det-w0-target')) {
-            _detailDraft.week0.target = e.target.value;
-            renderDetailModalWeeks();
-            return;
+        _detailDraft.week0.target = e.target.value;
+        const w0RestsEl = document.getElementById('ex-det-w0-rests');
+        if (w0RestsEl) {
+            const blocks = parseTargetBlocks(e.target.value || '3x10');
+            while (_detailDraft.week0.rests.length < blocks.length) _detailDraft.week0.rests.push('');
+            _detailDraft.week0.rests = _detailDraft.week0.rests.slice(0, blocks.length);
+            w0RestsEl.innerHTML = buildBlockRestChipsHtml(blocks, _detailDraft.week0.rests, 'data-det-w0-rest', null);
         }
-        if (e.target.dataset?.detW0Rest !== undefined) {
-            _detailDraft.week0.rests[Number(e.target.dataset.detW0Rest)] = e.target.value;
-            return;
-        }
+    });
+
+    document.getElementById('ex-det-w0-rests')?.addEventListener('input', (e) => {
+        if (!_detailDraft) return;
+        const idx = e.target.dataset?.detW0Rest;
+        if (idx !== undefined) _detailDraft.week0.rests[Number(idx)] = e.target.value;
+    });
+
+    const weeksListEl = document.getElementById('ex-det-weeks-list');
+    weeksListEl?.addEventListener('input', (e) => {
+        if (!_detailDraft) return;
         if (e.target.dataset?.detWkTarget !== undefined) {
             const wIdx = Number(e.target.dataset.detWkTarget);
             _detailDraft.weeks[wIdx].target = e.target.value;
-            const prevFocus = e.target;
-            const selStart = prevFocus.selectionStart;
-            renderDetailModalWeeks();
-            const restored = progBody.querySelector(`[data-det-wk-target="${wIdx}"]`);
-            if (restored) {
-                restored.focus();
-                restored.setSelectionRange(selStart, selStart);
+
+            // Aggiorna SOLO i recuperi di questa riga se cambia il numero/nome dei blocchi
+            const restsBox = weeksListEl.querySelector(`[data-det-wk-rests="${wIdx}"]`);
+            if (restsBox) {
+                const blocks = parseTargetBlocks(e.target.value || '3x10');
+                const nextSig = blocks.join('|');
+                if (restsBox.dataset.blocksSig !== nextSig) {
+                    restsBox.dataset.blocksSig = nextSig;
+                    while (_detailDraft.weeks[wIdx].rests.length < blocks.length) _detailDraft.weeks[wIdx].rests.push('');
+                    _detailDraft.weeks[wIdx].rests = _detailDraft.weeks[wIdx].rests.slice(0, blocks.length);
+                    restsBox.innerHTML = buildBlockRestChipsHtml(blocks, _detailDraft.weeks[wIdx].rests, 'data-det-wk-rest', wIdx);
+                }
             }
             return;
         }
@@ -1555,7 +1573,7 @@ export function initPlanEditorEvents() {
         }
     });
 
-    progBody?.addEventListener('click', (e) => {
+    weeksListEl?.addEventListener('click', (e) => {
         const propBtn = e.target.closest('[data-det-propagate]');
         if (!propBtn || !_detailDraft) return;
         const fromIdx = Number(propBtn.dataset.detPropagate);
@@ -1566,7 +1584,7 @@ export function initPlanEditorEvents() {
                 rests: [...src.rests],
             };
         }
-        renderDetailModalWeeks();
+        renderWeeklyTableFull();
         showToast(`Copiato da S${fromIdx + 1} fino a S${adminState.editor.total_weeks}.`);
     });
 

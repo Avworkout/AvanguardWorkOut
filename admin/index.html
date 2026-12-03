@@ -158,11 +158,11 @@
         <!-- AREA PRINCIPALE -->
         <main class="main-stage">
 
-            <!-- ========== VIEW 1: DASHBOARD 3 COLONNE (KANBAN | CENTRO | DESTRA) ========== -->
+            <!-- ========== VIEW 1: DASHBOARD 3 COLONNE × 2 RIGHE ========== -->
             <section id="view-dashboard" class="view-section">
                 <div class="dash-grid">
 
-                    <!-- COLONNA SINISTRA: KANBAN COMPATTO TO DO / DONE -->
+                    <!-- COLONNA SINISTRA (SPAN 2 RIGHE): KANBAN TO DO / DONE -->
                     <aside class="dash-left-col">
                         <article class="glass-panel kanban-panel">
                             <div class="card-head" style="margin-bottom:10px;">
@@ -205,37 +205,56 @@
                         </article>
                     </aside>
 
-                    <!-- CENTRO: CANVAS SFONDO/BODY + 2 GRAFICI INFERIORI -->
-                    <div class="dash-main-col">
-                        <div class="body-stage dash-featured-card" id="body-stage">
-                            <div id="body-map-host" class="body-map-host"></div>
+                    <!-- CENTRO RIGA 1: CARD PRINCIPALE + OVERLAY NOTIFICHE MORPH -->
+                    <div class="body-stage dash-featured-card" id="body-stage">
+                        <div id="body-map-host" class="body-map-host"></div>
 
-                            <div class="body-side-controls" role="group" aria-label="Modalità vista centrale">
-                                <button type="button" class="glass-chip-btn active" data-body-side="sfondo">Sfondo</button>
-                                <button type="button" class="glass-chip-btn" data-body-side="body">Body</button>
+                        <!-- Centro Notifiche Morph (riempie la card principale al click sulla campanella) -->
+                        <div id="dash-notif-overlay" class="dash-notif-overlay" aria-hidden="true">
+                            <div class="notif-panel-head">
+                                <div class="notif-panel-title-wrap">
+                                    <h2 class="notif-panel-title">Centro Notifiche</h2>
+                                    <span class="badge badge-studio tabular-nums" id="notif-total-pill">0</span>
+                                </div>
+                                <div class="notif-head-actions">
+                                    <div class="notif-filter-pills" id="notif-filter-pills">
+                                        <button type="button" class="notif-filter-btn active" data-notif-filter="all">Tutte</button>
+                                        <button type="button" class="notif-filter-btn is-expiring" data-notif-filter="expiring">In scadenza</button>
+                                        <button type="button" class="notif-filter-btn is-unpaid" data-notif-filter="unpaid">Da pagare</button>
+                                        <button type="button" class="notif-filter-btn is-inactive" data-notif-filter="inactive">Inattivi</button>
+                                    </div>
+                                    <button type="button" class="modal-close" id="notif-overlay-close" title="Chiudi notifiche" aria-label="Chiudi notifiche">×</button>
+                                </div>
                             </div>
+                            <div id="dash-notif-list" class="dash-notif-list"></div>
                         </div>
 
-                        <div class="dash-bottom-charts">
-                            <article class="glass-panel chart-card">
-                                <div class="card-head">
-                                    <h2 class="card-title">Tipologia Clienti</h2>
-                                </div>
-                                <div id="chart-client-types" class="donut-layout"></div>
-                            </article>
-
-                            <article class="glass-panel chart-card">
-                                <div class="card-head">
-                                    <h2 class="card-title">Incassi Mensili</h2>
-                                    <span class="card-sub" id="chart-revenue-range">Ultimi 6 mesi</span>
-                                </div>
-                                <div id="chart-monthly-revenue" class="bar-chart-wrap"></div>
-                            </article>
+                        <div class="body-side-controls" role="group" aria-label="Modalità vista centrale">
+                            <button type="button" class="glass-chip-btn active" data-body-side="sfondo">Sfondo</button>
+                            <button type="button" class="glass-chip-btn" data-body-side="body">Body</button>
                         </div>
                     </div>
 
-                    <!-- COLONNA DESTRA: KPI + URGENZA + IN SCADENZA + DA RICONTATTARE -->
-                    <aside class="dash-right-col">
+                    <!-- CENTRO RIGA 2: 2 GRAFICI INFERIORI -->
+                    <div class="dash-bottom-charts">
+                        <article class="glass-panel chart-card">
+                            <div class="card-head">
+                                <h2 class="card-title">Tipologia Clienti</h2>
+                            </div>
+                            <div id="chart-client-types" class="donut-layout"></div>
+                        </article>
+
+                        <article class="glass-panel chart-card">
+                            <div class="card-head">
+                                <h2 class="card-title">Incassi Mensili</h2>
+                                <span class="card-sub" id="chart-revenue-range">Ultimi 6 mesi</span>
+                            </div>
+                            <div id="chart-monthly-revenue" class="bar-chart-wrap"></div>
+                        </article>
+                    </div>
+
+                    <!-- DESTRA RIGA 1 (A FILO CON LA CARD PRINCIPALE): KPI + URGENZA + IN SCADENZA -->
+                    <div class="dash-right-top">
                         <article class="glass-panel kpi-panel">
                             <div class="card-head">
                                 <h2 class="card-title">Panoramica Mese</h2>
@@ -266,7 +285,6 @@
                             <span class="urgent-text">Nessuna scadenza urgente oggi</span>
                         </article>
 
-                        <!-- Card 3: In Scadenza & Da Saldare -->
                         <article class="glass-panel right-list-panel">
                             <div class="card-head" style="margin-bottom:8px;">
                                 <h2 class="card-title">In Scadenza</h2>
@@ -274,19 +292,21 @@
                             </div>
                             <div id="dash-expiring-list" class="right-scroll-list"></div>
                         </article>
+                    </div>
 
-                        <!-- Card 4: Da Ricontattare (inattivi 7+ gg) -->
+                    <!-- DESTRA RIGA 2 (A FILO CON I GRAFICI): DA RICONTATTARE (INATTIVI 7+ GG) -->
+                    <div class="dash-right-bottom">
                         <article class="glass-panel right-list-panel">
                             <div class="card-head" style="margin-bottom:8px;">
                                 <div style="display:flex;align-items:center;gap:6px;">
                                     <h2 class="card-title">Da Ricontattare</h2>
-                                    <span class="badge badge-studio" style="font-size:9.5px;padding:1px 6px;">7+ gg</span>
+                                    <span class="badge badge-online" style="font-size:9.5px;padding:1px 6px;">7+ gg</span>
                                 </div>
                                 <span class="card-sub tabular-nums" id="inactive-count">0</span>
                             </div>
                             <div id="dash-inactive-list" class="right-scroll-list"></div>
                         </article>
-                    </aside>
+                    </div>
 
                 </div>
             </section>
@@ -833,69 +853,73 @@
         </div>
     </div>
 
-    <!-- MODALE DETTAGLIO & PROGRESSIONE ESERCIZIO (PARITÀ APP ATLETA) -->
+    <!-- MODALE DETTAGLIO & PROGRESSIONE ESERCIZIO (NATIVO PT) -->
     <div id="exercise-detail-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ex-det-title">
-        <div class="modal-box glass-panel ex-detail-modal-card">
+        <div class="modal-box modal-box-lg glass-panel ex-pt-modal">
             <div class="modal-head">
-                <h3 id="ex-det-title">Modifica Esercizio</h3>
+                <div>
+                    <h3 id="ex-det-title">Modifica Esercizio</h3>
+                    <p id="ex-det-sub" style="margin:2px 0 0;font-size:11.5px;color:var(--text-muted);">Configura serie, blocchi multipli, recuperi e progressione settimanale</p>
+                </div>
                 <button type="button" class="modal-close" data-close-modal="exercise-detail-modal" aria-label="Chiudi">×</button>
             </div>
 
-            <form id="ex-detail-form" class="ex-detail-form">
-                <div>
-                    <label class="field-label" for="ex-det-name">Nome</label>
-                    <input type="text" id="ex-det-name" class="input-field" required placeholder="es. Panca Piana Bilanciere">
-                </div>
-
-                <div>
-                    <label class="field-label" for="ex-det-note">Annotazione tecnica / TUT (svuota per rimuoverla)</label>
-                    <input type="text" id="ex-det-note" class="input-field" placeholder="es. 2&quot; ecc. · fermo 1&quot; al petto · squeeze sul 2x2">
-                </div>
-
-                <div>
-                    <label class="field-label" id="ex-det-target-label" for="ex-det-target">Target (Settimana 1)</label>
-                    <input type="text" id="ex-det-target" class="input-field mono" placeholder="es. 3x10 oppure 2x8 + 2x10">
-                </div>
-
-                <div>
-                    <label class="field-label">Recuperi per blocco (opzionale)</label>
-                    <div id="ex-det-rests-wrap" class="ex-det-rests-wrap"></div>
-                </div>
-
-                <div>
-                    <label class="field-label">Applica modifica target e recuperi a</label>
-                    <div class="ex-det-scope-grid">
-                        <button type="button" class="ex-scope-btn" data-ex-det-scope="single" id="ex-det-scope-s1">Solo S1</button>
-                        <button type="button" class="ex-scope-btn" data-ex-det-scope="from" id="ex-det-scope-from">Da S1 in poi</button>
-                        <button type="button" class="ex-scope-btn active" data-ex-det-scope="all" id="ex-det-scope-all">Tutte (S1–S6)</button>
+            <form id="ex-detail-form" class="ex-pt-form">
+                <div class="form-grid-2">
+                    <div>
+                        <label class="field-label" for="ex-det-name">Nome esercizio *</label>
+                        <input type="text" id="ex-det-name" class="input-field" required placeholder="es. Panca Piana Bilanciere">
+                    </div>
+                    <div>
+                        <label class="field-label" for="ex-det-note">Note tecniche / TUT (opzionale)</label>
+                        <input type="text" id="ex-det-note" class="input-field" placeholder="es. fermo 1&quot; · squeeze 2&quot; · buffer 1">
                     </div>
                 </div>
 
-                <div class="ex-prog-accordion">
-                    <button type="button" class="ex-prog-acc-head" id="ex-det-prog-toggle">
-                        <span class="ex-prog-acc-title">
-                            <span style="color:var(--crimson-bright);">↗</span>
-                            <span id="ex-det-prog-heading">Progressione per settimana (S1–S6)</span>
-                        </span>
-                        <span style="display:flex;align-items:center;gap:8px;">
-                            <span class="ex-prog-badge" id="ex-det-prog-badge">UNIFORME</span>
-                            <span class="ex-prog-chevron" id="ex-det-prog-chevron">⌄</span>
-                        </span>
-                    </button>
-
-                    <div id="ex-det-prog-body" class="ex-prog-acc-body hidden">
-                        <p class="ex-prog-acc-desc">
-                            Modifica ogni settimana singolarmente (target e recuperi per blocco). Con questa sezione aperta vengono salvati direttamente i valori S1–S9 qui sotto.
-                        </p>
-
-                        <label class="checkbox-card" style="margin-bottom:10px;padding:7px 10px;">
-                            <input type="checkbox" id="ex-det-w0-toggle">
-                            <span style="font-size:12px;">Includi Settimana 0 (Test / Avvio)</span>
-                        </label>
-                        <div id="ex-det-w0-box" class="hidden" style="margin-bottom:10px;"></div>
-
-                        <div id="ex-det-weeks-list" class="ex-det-weeks-list"></div>
+                <!-- Switch chiaro: Uguale tutte vs Progressione settimanale -->
+                <div class="ex-pt-mode-bar">
+                    <div class="segmented-control" role="tablist" aria-label="Tipo progressione esercizio">
+                        <button type="button" class="seg-btn active" data-ex-det-mode="uniform" role="tab">Uguale tutte le settimane</button>
+                        <button type="button" class="seg-btn" data-ex-det-mode="weekly" role="tab" id="ex-det-tab-weekly">Progressione S1–S6</button>
                     </div>
+                    <label class="check-label" style="font-size:12px;">
+                        <input type="checkbox" id="ex-det-w0-toggle">
+                        <span>Settimana 0 (Prova)</span>
+                    </label>
+                </div>
+
+                <!-- Opzionale Settimana 0 -->
+                <div id="ex-det-w0-box" class="ex-pt-w0-box hidden">
+                    <div class="ex-pt-week-row is-w0">
+                        <span class="ex-pt-wk-tag is-w0">S0</span>
+                        <input type="text" id="ex-det-w0-target" class="input-field mono" placeholder="es. 3x10">
+                        <div id="ex-det-w0-rests" class="ex-pt-rests-inline"></div>
+                    </div>
+                </div>
+
+                <!-- PANE 1: Target uguale tutte le settimane -->
+                <div id="ex-det-pane-uniform" class="ex-pt-pane">
+                    <div class="ex-pt-uniform-box">
+                        <div>
+                            <label class="field-label" for="ex-det-uniform-target">Serie × Ripetizioni (usa + per blocchi con carichi separati)</label>
+                            <input type="text" id="ex-det-uniform-target" class="input-field mono" placeholder="es. 3x10  oppure  2x8 + 1x12">
+                        </div>
+                        <div style="margin-top:10px;">
+                            <label class="field-label">Recuperi per blocco</label>
+                            <div id="ex-det-uniform-rests" class="ex-det-rests-wrap"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PANE 2: Tabella Progressione S1..S9 -->
+                <div id="ex-det-pane-weekly" class="ex-pt-pane hidden">
+                    <div class="ex-pt-weeks-head">
+                        <span>Sett.</span>
+                        <span>Serie × Ripetizioni</span>
+                        <span>Recuperi (per blocco)</span>
+                        <span></span>
+                    </div>
+                    <div id="ex-det-weeks-list" class="ex-pt-weeks-list"></div>
                 </div>
 
                 <div class="modal-actions">

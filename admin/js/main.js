@@ -15,6 +15,7 @@ import {
     refreshDashboard,
     renderDashboardView,
     initDashboardEvents,
+    setNotificationsOverlayOpen,
 } from './dashboard.js';
 import {
     refreshArchive,
@@ -53,6 +54,10 @@ export function navigateTo(viewName, { force = false } = {}) {
     }
 
     adminState.activeView = target;
+
+    if (target !== 'dashboard') {
+        setNotificationsOverlayOpen(false);
+    }
 
     VIEWS.forEach((v) => {
         document.getElementById(`view-${v}`)?.classList.toggle('hidden', v !== target);

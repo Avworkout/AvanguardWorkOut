@@ -2036,14 +2036,20 @@ html[data-card-bg="5"] #body-stage .stage-backdrop-content::before {
     border-radius: 9px;
 }
 
-/* Pannelli destra divisi: In Scadenza + Da Ricontattare (ZERO vuoto nero) */
+/* Pannelli destra: In Scadenza a filo card principale + Da Ricontattare a filo grafici */
+.dash-right-top .kpi-panel,
+.dash-right-top .urgent-banner {
+    flex-shrink: 0;
+}
+
 .right-list-panel {
     padding: 13px 14px;
     flex: 1;
     display: flex;
     flex-direction: column;
-    min-height: 175px;
-    max-height: 290px;
+    min-height: 0;
+    height: 100%;
+    overflow: hidden;
 }
 
 .right-scroll-list {
@@ -2073,12 +2079,415 @@ html[data-card-bg="5"] #body-stage .stage-backdrop-content::before {
     color: #ffffff;
 }
 
+/* ====================================================================
+   CENTRO NOTIFICHE MORPH (DENTRO LA CARD PRINCIPALE #body-stage)
+   ==================================================================== */
+
+.circle-glass-btn.is-open {
+    color: var(--amber-contrast, #111318);
+    background: var(--amber);
+    border-color: var(--amber);
+    box-shadow: 0 0 22px rgba(var(--amber-rgb, 226, 184, 59), 0.45);
+}
+
+.dash-notif-overlay {
+    position: absolute;
+    inset: 0 84px 0 0;
+    z-index: 25;
+    border-radius: var(--radius-xl);
+    border: 1px solid var(--amber-border);
+    background:
+        radial-gradient(80% 55% at 92% 4%, rgba(var(--amber-rgb, 226, 184, 59), 0.16) 0%, transparent 62%),
+        rgba(11, 14, 21, 0.94);
+    backdrop-filter: blur(26px) saturate(160%);
+    -webkit-backdrop-filter: blur(26px) saturate(160%);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    padding: 18px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    overflow: hidden;
+
+    /* Stato chiuso pronto al morph radiale dall'angolo alto-destro */
+    opacity: 0;
+    pointer-events: none;
+    clip-path: circle(0% at 96% 4%);
+    transform: scale(0.94) translateY(-8px);
+    filter: blur(6px);
+    transition:
+        clip-path 0.44s cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 0.24s ease,
+        transform 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+        filter 0.30s ease;
+}
+
+.dash-notif-overlay.is-open {
+    opacity: 1;
+    pointer-events: auto;
+    clip-path: circle(155% at 96% 4%);
+    transform: scale(1) translateY(0);
+    filter: blur(0);
+}
+
+.notif-panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--glass-border);
+    flex-shrink: 0;
+}
+
+.notif-panel-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+}
+
+.notif-panel-title {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--text);
+}
+
+.notif-head-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.notif-filter-pills {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+}
+
+.notif-filter-btn {
+    border: 1px solid var(--glass-border);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text-muted);
+    border-radius: var(--radius-pill);
+    padding: 5px 10px;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.14s ease;
+}
+.notif-filter-btn:hover {
+    color: var(--text);
+    border-color: var(--glass-border-strong);
+}
+.notif-filter-btn.active {
+    background: rgba(255, 255, 255, 0.14);
+    border-color: rgba(255, 255, 255, 0.28);
+    color: #ffffff;
+}
+.notif-filter-btn.is-expiring.active {
+    background: rgba(239, 68, 68, 0.20);
+    border-color: rgba(248, 113, 113, 0.50);
+    color: #fecaca;
+}
+.notif-filter-btn.is-unpaid.active {
+    background: rgba(234, 179, 8, 0.20);
+    border-color: rgba(250, 204, 21, 0.50);
+    color: #fef08a;
+}
+.notif-filter-btn.is-inactive.active {
+    background: rgba(59, 130, 246, 0.22);
+    border-color: rgba(96, 165, 250, 0.52);
+    color: #bfdbfe;
+}
+
+.dash-notif-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-right: 4px;
+}
+
+.notif-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 11px 13px;
+    border-radius: 13px;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: transform 0.13s ease, filter 0.15s ease;
+}
+.notif-card:hover {
+    transform: translateY(-1px);
+    filter: brightness(1.08);
+}
+
+/* Rosso leggero = In scadenza */
+.notif-card.is-expiring {
+    background: linear-gradient(135deg, rgba(239, 68, 68, 0.15) 0%, rgba(239, 68, 68, 0.06) 100%);
+    border-color: rgba(248, 113, 113, 0.34);
+    border-left: 3px solid #f87171;
+}
+.notif-card.is-expiring .notif-kind-tag {
+    background: rgba(239, 68, 68, 0.20);
+    color: #fca5a5;
+    border-color: rgba(248, 113, 113, 0.38);
+}
+
+/* Giallo = Deve ancora pagare */
+.notif-card.is-unpaid {
+    background: linear-gradient(135deg, rgba(234, 179, 8, 0.15) 0%, rgba(234, 179, 8, 0.05) 100%);
+    border-color: rgba(250, 204, 21, 0.34);
+    border-left: 3px solid #facc15;
+}
+.notif-card.is-unpaid .notif-kind-tag {
+    background: rgba(234, 179, 8, 0.20);
+    color: #fde047;
+    border-color: rgba(250, 204, 21, 0.40);
+}
+
+/* Blu = Non usa l'app da un po' */
+.notif-card.is-inactive {
+    background: linear-gradient(135deg, rgba(59, 130, 246, 0.16) 0%, rgba(59, 130, 246, 0.06) 100%);
+    border-color: rgba(96, 165, 250, 0.36);
+    border-left: 3px solid #60a5fa;
+}
+.notif-card.is-inactive .notif-kind-tag {
+    background: rgba(59, 130, 246, 0.22);
+    color: #93c5fd;
+    border-color: rgba(96, 165, 250, 0.42);
+}
+
+.notif-card-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    flex: 1;
+}
+
+.notif-card-body {
+    min-width: 0;
+    flex: 1;
+}
+
+.notif-card-head {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+}
+
+.notif-card-name {
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--text);
+}
+
+.notif-kind-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: var(--radius-pill);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    border: 1px solid transparent;
+}
+
+.notif-card-sub {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.notif-card-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+/* ====================================================================
+   MODALE MODIFICA ESERCIZIO NATIVO PT (PULITO & TEMA DINAMICO)
+   ==================================================================== */
+
+.ex-pt-modal {
+    max-width: 720px;
+    width: 95vw;
+}
+
+.ex-pt-form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.ex-pt-mode-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding-top: 4px;
+}
+
+.ex-pt-mode-bar .seg-btn.active {
+    background: var(--amber);
+    color: var(--amber-contrast, #111318);
+}
+
+.ex-pt-uniform-box,
+.ex-pt-w0-box {
+    padding: 13px 14px;
+    border-radius: 13px;
+    background: rgba(9, 11, 16, 0.56);
+    border: 1px solid var(--glass-border);
+}
+
+.ex-pt-w0-box {
+    border-color: var(--amber-border);
+    background: rgba(var(--amber-rgb, 226, 184, 59), 0.06);
+}
+
+.ex-pt-weeks-head {
+    display: grid;
+    grid-template-columns: 44px minmax(150px, 1.05fr) minmax(170px, 1.35fr) 36px;
+    gap: 8px;
+    padding: 0 8px 6px;
+    font-size: 10.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-dim);
+}
+
+.ex-pt-weeks-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    max-height: 44vh;
+    overflow-y: auto;
+    padding-right: 2px;
+}
+
+.ex-pt-week-row {
+    display: grid;
+    grid-template-columns: 44px minmax(150px, 1.05fr) minmax(170px, 1.35fr) 36px;
+    gap: 8px;
+    align-items: center;
+    padding: 7px 8px;
+    border-radius: 11px;
+    background: rgba(10, 13, 20, 0.60);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+}
+.ex-pt-week-row.is-w0 {
+    grid-template-columns: 44px minmax(150px, 1fr) minmax(170px, 1.35fr);
+    background: transparent;
+    border: 0;
+    padding: 0;
+}
+.ex-pt-week-row.is-focus {
+    border-color: var(--amber-border);
+    background: rgba(var(--amber-rgb, 226, 184, 59), 0.07);
+}
+
+.ex-pt-wk-tag {
+    height: 34px;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11.5px;
+    font-weight: 800;
+    background: rgba(255, 255, 255, 0.07);
+    color: var(--text-muted);
+}
+.ex-pt-week-row.is-focus .ex-pt-wk-tag,
+.ex-pt-wk-tag.is-w0 {
+    background: var(--amber);
+    color: var(--amber-contrast, #111318);
+}
+
+.ex-pt-rests-inline {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+}
+
+.ex-pt-rest-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 8px;
+    border-radius: 8px;
+    background: rgba(7, 9, 14, 0.80);
+    border: 1px solid var(--glass-border);
+}
+.ex-pt-rest-chip span {
+    font-size: 10.5px;
+    font-weight: 800;
+    color: var(--amber);
+    white-space: nowrap;
+}
+.ex-pt-rest-chip input {
+    width: 56px;
+    background: transparent;
+    border: 0;
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+    outline: none;
+}
+
+.ex-pt-prop-btn {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border-radius: 8px;
+    font-size: 14px;
+}
+
+.ex-det-rest-tag {
+    color: var(--amber);
+}
+
 @media (max-width: 1280px) {
     .kanban-list {
         max-height: 260px;
     }
     .right-list-panel {
-        max-height: 250px;
+        max-height: 260px;
+    }
+}
+
+@media (max-width: 780px) {
+    .dash-notif-overlay {
+        inset: 46px 6px 14px 6px;
+        padding: 14px;
+    }
+    .ex-pt-weeks-head {
+        display: none;
+    }
+    .ex-pt-week-row,
+    .ex-pt-week-row.is-w0 {
+        grid-template-columns: 40px 1fr 34px;
+    }
+    .ex-pt-rests-inline {
+        grid-column: 1 / -1;
     }
 }
 
@@ -2089,4 +2498,8 @@ html[data-card-bg="5"] #body-stage .stage-backdrop-content::before {
     .kanban-col {
         min-height: 150px;
     }
+}
+
+.bar-chart-wrap svg {
+    max-height: 126px;
 }

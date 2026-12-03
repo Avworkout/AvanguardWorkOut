@@ -1,5 +1,5 @@
 /* ====================================================================
-   AVANGUARD PT v3.1 — DASHBOARD KPI, KANBAN, SCADENZE, INATTIVI & SEARCH
+   AVANGUARD PT v3.1 — DASHBOARD KPI, KANBAN, SCADENZE, INATTIVI & NOTIFICHE
    ==================================================================== */
 
 import { api } from './api.js';
@@ -17,6 +17,8 @@ import {
 import { renderBodyMap } from './body-map.js';
 
 let _draggedTaskId = null;
+let _notifOpen = false;
+let _notifFilter = 'all';
 
 function buildWaHref(phone) {
     let digits = String(phone || '').replace(/[^\d+]/g, '').replace(/^\+/, '');
@@ -25,6 +27,136 @@ function buildWaHref(phone) {
         digits = `39${digits}`;
     }
     return `https://wa.me/${encodeURIComponent(digits)}`;
+}
+
+/* ---------- CENTRO NOTIFICHE MORPH (ROSSO / GIALLO / BLU) ---------- */
+function buildUnifiedNotifications() {
+    const expiring = Array.isArray(adminState.dashboard.expiring_plans)
+        ? adminState.dashboard.expiring_plans
+        : [];
+    const inactive = Array.isArray(adminState.dashboard.inactive_clients)
+        ? adminState.dashboard.inactive_clients
+        : [];
+
+    const items = [];
+
+    // 1. Rosso leggero: Schede in scadenza / scadute
+    for (const p of expiring) {
+        if (!p.is_expiring) continue;
+        items.push({
+            kind: 'expiring',
+            tag: p.is_overdue ? 'Scaduta' : 'In scadenza',
+            client_id: p.client_id,
+            client_name: p.client_name,
+            client_phone: p.client_phone || '',
+            subtitle: `${p.plan_title || 'Scheda'} · Scad. ${formatDateIt(p.recontact_date)}`,
+            plan_id: p.plan_id,
+            sortOrder: p.is_overdue ? 0 : 1,
+        });
+    }
+
+    // 2. Giallo: Deve ancora pagare
+    for (const p of expiring) {
+        const unpaid = p.channel !== 'studio' && !p.is_paid && Number(p.price || 0) > 0;
+        if (!unpaid) continue;
+        items.push({
+            kind: 'unpaid',
+            tag: `Da pagare · ${formatEur(p.price)}`,
+            client_id: p.client_id,
+            client_name: p.client_name,
+            client_phone: p.client_phone || '',
+            subtitle: `${p.plan_title || 'Scheda'} · Canale ${p.channel || 'privato'}`,
+            plan_id: p.plan_id,
+            sortOrder: 2,
+        });
+    }
+
+    // 3. Blu: Non usa l'app da un po'
+    for (const c of inactive) {
+        const msg = c.never_synced
+            ? 'Non ha ancora sincronizzato l\'app'
+            : `Non apre l'app da ${c.days_inactive} giorni`;
+        items.push({
+            kind: 'inactive',
+            tag: c.never_synced ? 'Mai usata' : `Fermo ${c.days_inactive} gg`,
+            client_id: c.client_id,
+            client_name: c.client_name,
+            client_phone: c.client_phone || '',
+            subtitle: `${c.plan_title || 'Scheda attiva'} · ${msg}`,
+            plan_id: null,
+            sortOrder: 3,
+        });
+    }
+
+    items.sort((a, b) => a.sortOrder - b.sortOrder);
+    return items;
+}
+
+function renderNotificationsOverlay() {
+    const all = buildUnifiedNotifications();
+    const filtered = _notifFilter === 'all'
+        ? all
+        : all.filter(it => it.kind === _notifFilter);
+
+    const totalPill = document.getElementById('notif-total-pill');
+    if (totalPill) totalPill.textContent = String(all.length);
+
+    const notifDot = document.getElementById('notif-badge');
+    if (notifDot) notifDot.classList.toggle('hidden', all.length === 0);
+
+    document.querySelectorAll('#notif-filter-pills [data-notif-filter]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.notifFilter === _notifFilter);
+    });
+
+    const listEl = document.getElementById('dash-notif-list');
+    if (!listEl) return;
+
+    if (filtered.length === 0) {
+        listEl.innerHTML = '<div class="empty-state-box">Nessuna notifica in questa categoria. Tutto sotto controllo.</div>';
+        return;
+    }
+
+    listEl.innerHTML = filtered.map((item) => {
+        const waUrl = buildWaHref(item.client_phone);
+        const actionHtml = item.kind === 'unpaid'
+            ? `<button type="button" class="paid-toggle-btn" data-notif-paid="${escapeHtml(item.plan_id)}">Segna saldata</button>`
+            : (waUrl
+                ? `<a href="${waUrl}" target="_blank" rel="noopener noreferrer" class="wa-mini-btn" data-stop-open="1">WA ↗</a>`
+                : '');
+
+        return `
+            <div class="notif-card is-${escapeHtml(item.kind)}" data-notif-open-client="${escapeHtml(item.client_id)}">
+                <div class="notif-card-left">
+                    <span class="followup-avatar">${escapeHtml(getInitials(item.client_name))}</span>
+                    <div class="notif-card-body">
+                        <div class="notif-card-head">
+                            <span class="notif-card-name">${escapeHtml(item.client_name)}</span>
+                            <span class="notif-kind-tag">${escapeHtml(item.tag)}</span>
+                        </div>
+                        <div class="notif-card-sub">${escapeHtml(item.subtitle)}</div>
+                    </div>
+                </div>
+                <div class="notif-card-actions">${actionHtml}</div>
+            </div>
+        `;
+    }).join('');
+}
+
+export function setNotificationsOverlayOpen(open) {
+    _notifOpen = !!open;
+    const overlay = document.getElementById('dash-notif-overlay');
+    const bellBtn = document.getElementById('notif-btn');
+
+    if (overlay) {
+        overlay.classList.toggle('is-open', _notifOpen);
+        overlay.setAttribute('aria-hidden', _notifOpen ? 'false' : 'true');
+    }
+    if (bellBtn) {
+        bellBtn.classList.toggle('is-open', _notifOpen);
+    }
+    if (_notifOpen) {
+        renderNotificationsOverlay();
+    }
 }
 
 /* ---------- KANBAN 6 (TO DO / DONE) ---------- */
@@ -229,9 +361,6 @@ export function renderDashboardView() {
     document.getElementById('kpi-revenue-month').textContent = formatEur(kpis.revenue_month || 0);
     document.getElementById('kpi-unpaid-amount').textContent = formatEur(kpis.unpaid_amount || 0);
 
-    const notifDot = document.getElementById('notif-badge');
-    if (notifDot) notifDot.classList.toggle('hidden', !(kpis.expiring_soon > 0 || inactive.length > 0));
-
     // Banner urgenza compatto
     const urgentEl = document.getElementById('dash-urgent-banner');
     const firstUrgent = expiring.find(f => f.is_expiring) || expiring[0] || null;
@@ -258,7 +387,7 @@ export function renderDashboardView() {
         }
     }
 
-    // Card 1 Destra: In Scadenza & Da Saldare
+    // Card 1 Destra (a filo card principale): In Scadenza & Da Saldare
     const expCountEl = document.getElementById('expiring-count');
     if (expCountEl) expCountEl.textContent = String(expiring.length);
 
@@ -290,14 +419,14 @@ export function renderDashboardView() {
         }
     }
 
-    // Card 2 Destra: Da Ricontattare (non usano l'app da >= 7 giorni o mai)
+    // Card 2 Destra (a filo grafici): Da Ricontattare (non usano l'app da >= 7 gg)
     const inactCountEl = document.getElementById('inactive-count');
     if (inactCountEl) inactCountEl.textContent = String(inactive.length);
 
     const inactListEl = document.getElementById('dash-inactive-list');
     if (inactListEl) {
         if (inactive.length === 0) {
-            inactListEl.innerHTML = '<div class="empty-state-box" style="padding:18px 12px;">Tutti gli atleti stanno usando l\'app regolarmente.</div>';
+            inactListEl.innerHTML = '<div class="empty-state-box" style="padding:14px 10px;">Tutti gli atleti stanno usando l\'app regolarmente.</div>';
         } else {
             inactListEl.innerHTML = inactive.map(item => {
                 const waUrl = buildWaHref(item.client_phone);
@@ -314,7 +443,7 @@ export function renderDashboardView() {
                         <div class="followup-main">
                             <div class="followup-name">${escapeHtml(item.client_name)}</div>
                             <div class="followup-meta">
-                                <span class="badge badge-unpaid">${escapeHtml(statusTxt)}</span>
+                                <span class="badge badge-online">${escapeHtml(statusTxt)}</span>
                             </div>
                         </div>
                         ${waBtn}
@@ -324,6 +453,7 @@ export function renderDashboardView() {
         }
     }
 
+    renderNotificationsOverlay();
     renderKanbanBoard();
     renderClientTypesDonut(client_breakdown);
     renderMonthlyRevenueBars(monthly_revenue_chart);
@@ -343,6 +473,8 @@ export async function refreshDashboard() {
     };
     if (adminState.activeView === 'dashboard') {
         renderDashboardView();
+    } else {
+        renderNotificationsOverlay();
     }
 }
 
@@ -471,7 +603,7 @@ function renderGlobalSearchDropdown(results) {
     box.classList.remove('hidden');
 }
 
-/* ---------- EVENTI DASHBOARD & KANBAN ---------- */
+/* ---------- EVENTI DASHBOARD, NOTIFICHE & KANBAN ---------- */
 export function initDashboardEvents() {
     document.getElementById('dash-refresh-btn')?.addEventListener('click', async () => {
         try {
@@ -490,9 +622,65 @@ export function initDashboardEvents() {
         }
     });
 
+    // Campanella notifiche -> Morph overlay dentro la card principale
     document.getElementById('notif-btn')?.addEventListener('click', () => {
-        adminHooks.navigateTo('dashboard');
-        document.getElementById('dash-expiring-list')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (adminState.activeView !== 'dashboard') {
+            adminHooks.navigateTo('dashboard');
+            requestAnimationFrame(() => setNotificationsOverlayOpen(true));
+        } else {
+            setNotificationsOverlayOpen(!_notifOpen);
+        }
+    });
+
+    document.getElementById('notif-overlay-close')?.addEventListener('click', () => {
+        setNotificationsOverlayOpen(false);
+    });
+
+    document.querySelectorAll('[data-body-side]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            if (_notifOpen) setNotificationsOverlayOpen(false);
+        });
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && _notifOpen) {
+            setNotificationsOverlayOpen(false);
+        }
+    });
+
+    document.getElementById('notif-filter-pills')?.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-notif-filter]');
+        if (!btn) return;
+        _notifFilter = btn.dataset.notifFilter || 'all';
+        renderNotificationsOverlay();
+    });
+
+    document.getElementById('dash-notif-list')?.addEventListener('click', async (e) => {
+        if (e.target.closest('[data-stop-open]')) return;
+
+        const paidBtn = e.target.closest('[data-notif-paid]');
+        if (paidBtn) {
+            e.stopPropagation();
+            const planId = paidBtn.dataset.notifPaid;
+            paidBtn.disabled = true;
+            try {
+                await api.updatePlan({ id: planId, is_paid: true });
+                await Promise.all([refreshDashboard(), adminHooks.refreshArchive()]);
+                showToast('Scheda segnata come saldata.');
+            } catch (err) {
+                showToast(err.message || 'Errore aggiornamento saldo.', 'err');
+            } finally {
+                paidBtn.disabled = false;
+            }
+            return;
+        }
+
+        const card = e.target.closest('[data-notif-open-client]');
+        if (card) {
+            setNotificationsOverlayOpen(false);
+            adminState.selectedClientId = card.dataset.notifOpenClient;
+            adminHooks.navigateTo('archive');
+        }
     });
 
     // Eventi lista In Scadenza
