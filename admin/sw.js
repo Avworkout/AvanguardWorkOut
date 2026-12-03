@@ -1,4 +1,4 @@
-const CACHE_NAME = 'avanguard-admin-v11';
+const CACHE_NAME = 'avanguard-admin-v14';
 
 const CORE_ASSETS = [
     './',
@@ -23,6 +23,7 @@ const CORE_ASSETS = [
     './js/settings.js',
     './js/state.js',
     './data/exercises-base.json',
+    './js/grain-mass.js',
 ];
 
 self.addEventListener('install', (event) => {

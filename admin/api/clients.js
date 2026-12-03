@@ -57,6 +57,12 @@ module.exports = async (req, res) => {
             const clients = Array.isArray(clientsRes.data) ? clientsRes.data : [];
             const plans = Array.isArray(plansRes.data) ? plansRes.data : [];
 
+            const plansByClient = new Map();
+            for (const p of plans) {
+                if (!plansByClient.has(p.client_id)) plansByClient.set(p.client_id, []);
+                plansByClient.get(p.client_id).push(p);
+            }
+
             const progresses = [];
             for (let i = 0; i < clients.length; i += 80) {
                 const ids = clients.slice(i, i + 80).map(c => c.id).join(',');

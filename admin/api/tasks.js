@@ -44,7 +44,7 @@ module.exports = async (req, res) => {
                 cfg,
                 `trainer_tasks?trainer_id=eq.${tid}&select=id,title,status,priority,sort_order,created_at,updated_at&order=sort_order.asc,created_at.desc`
             );
-            if (!dbRes.ok) return res.status(502).json({ error: 'Errore caricamento task.' });
+            if (!dbRes.ok) return res.status(502).json({ error: dbRes.message || 'Errore caricamento task.' });
             return res.status(200).json({ tasks: Array.isArray(dbRes.data) ? dbRes.data : [] });
         }
 
@@ -71,7 +71,7 @@ module.exports = async (req, res) => {
             });
 
             if (!insRes.ok || !Array.isArray(insRes.data) || !insRes.data[0]) {
-                return res.status(502).json({ error: 'Errore creazione task.' });
+                return res.status(502).json({ error: insRes.message || 'Errore creazione task.' });
             }
             return res.status(201).json({ ok: true, task: insRes.data[0] });
         }
@@ -108,7 +108,10 @@ module.exports = async (req, res) => {
                 }
             );
 
-            if (!updRes.ok || !Array.isArray(updRes.data) || !updRes.data[0]) {
+            if (!updRes.ok) {
+                return res.status(502).json({ error: updRes.message || 'Errore aggiornamento task.' });
+            }
+            if (!Array.isArray(updRes.data) || !updRes.data[0]) {
                 return res.status(404).json({ error: 'Task non trovato.' });
             }
             return res.status(200).json({ ok: true, task: updRes.data[0] });
@@ -121,7 +124,7 @@ module.exports = async (req, res) => {
                     `trainer_tasks?trainer_id=eq.${tid}&status=eq.done`,
                     { method: 'DELETE', prefer: 'return=minimal' }
                 );
-                if (!clearRes.ok) return res.status(502).json({ error: 'Errore pulizia task completati.' });
+                if (!clearRes.ok) return res.status(502).json({ error: clearRes.message || 'Errore pulizia task completati.' });
                 return res.status(200).json({ ok: true, cleared: true });
             }
 
@@ -133,7 +136,7 @@ module.exports = async (req, res) => {
                 `trainer_tasks?id=eq.${encodeURIComponent(targetId)}&trainer_id=eq.${tid}`,
                 { method: 'DELETE', prefer: 'return=representation' }
             );
-            if (!delRes.ok) return res.status(502).json({ error: 'Errore eliminazione task.' });
+            if (!delRes.ok) return res.status(502).json({ error: delRes.message || 'Errore eliminazione task.' });
             return res.status(200).json({ ok: true, deleted_id: targetId });
         }
     } catch (err) {

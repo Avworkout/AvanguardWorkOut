@@ -531,6 +531,10 @@
 }
 
 @media (max-width: 780px) {
+
+    .main-stage {
+        padding: calc(var(--topbar-h) + 8px) 12px calc(86px + env(safe-area-inset-bottom)) 12px;
+    }
     .topbar {
         padding: 8px 12px;
         gap: 8px;
