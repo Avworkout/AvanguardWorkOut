@@ -1,5 +1,5 @@
 /* ====================================================================
-   AVANGUARD PT v3.1 — STATO GLOBALE DASHBOARD, MUSCOLI & HELPER UI
+   AVANGUARD PT v3.2 — STATO GLOBALE DASHBOARD, MUSCOLI & HELPER UI
    ==================================================================== */
 
 export const MUSCLE_META = [
@@ -29,6 +29,9 @@ function getCurrentMonthKey() {
 }
 
 function createInitialState() {
+    const todayIso = getLocalIsoDate();
+    const curMonth = getCurrentMonthKey();
+
     return {
         trainer: null,
         activeView: 'dashboard',
@@ -76,7 +79,7 @@ function createInitialState() {
             channel: 'privato',
             price: '',
             is_paid: false,
-            start_date: getLocalIsoDate(),
+            start_date: todayIso,
             recontact_date: '',
             previewMode: 'app',
             activeDayIdx: 0,
@@ -85,12 +88,20 @@ function createInitialState() {
         },
 
         calendar: {
-            month: getCurrentMonthKey(),
+            month: curMonth,
+            miniMonth: curMonth,
+            anchorDate: todayIso,
+            viewMode: 'week', // 'day' | 'week' | 'workweek' | 'month'
             templates: [],
             entries: [],
             recontactMarkers: [],
             summary: { total_entries: 0, total_hours: 0, estimated_pay: 0, by_template: [] },
             brushTemplateId: null,
+            brushUseSlotTime: true,
+            hiddenTemplateIds: new Set(),
+            sidebarTab: 'summary', // 'summary' | 'brush'
+            workHoursStart: 8 * 60,  // 08:00
+            workHoursEnd: 20 * 60,   // 20:00
         },
     };
 }

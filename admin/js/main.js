@@ -99,13 +99,12 @@ async function bootstrapTrainerWorkspace() {
         navigateTo('dashboard', { force: true });
     }
 
-    // 2. Aggiornamento fresco dal server in parallelo
     const results = await Promise.allSettled([
-        loadAllExerciseData(),
-        refreshDashboard({ silent: false, force: true }),
-        refreshArchive(),
-        refreshCalendar(),
-    ]);
+    loadAllExerciseData(),
+    refreshDashboard({ silent: false, force: true }),
+    refreshArchive(),
+    refreshCalendar({ force: true }), // <-- aggiungi { force: true }
+]);
 
     const failed = results.filter(r => r.status === 'rejected');
     if (failed.length > 0 && !cached) {

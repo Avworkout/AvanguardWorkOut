@@ -1,5 +1,5 @@
 /* ====================================================================
-   AVANGUARD ADMIN v3.1 - SUPERSHIFT TEMPLATES, ENTRIES, ROTATIONS & SUMMARY
+   AVANGUARD ADMIN v3.2 - SUPERSHIFT TEMPLATES, ENTRIES, ROTATIONS & RANGE API
    ==================================================================== */
 
 const {
@@ -22,7 +22,7 @@ function normalizeTime(val) {
     if (val === null || val === undefined || String(val).trim() === '') return null;
     const s = String(val).trim();
     const m = s.match(TIME_HHMM_RE);
-    if (!m) return undefined; // invalido
+    if (!m) return undefined;
     const sec = m[3] || '00';
     return `${m[1]}:${m[2]}:${sec}`;
 }
@@ -44,7 +44,7 @@ function computeEntryStats(entry, tpl) {
 
     let netMinutes = 0;
     if (sMin !== null && eMin !== null) {
-        if (eMin < sMin) eMin += 24 * 60; // turno oltre mezzanotte
+        if (eMin <= sMin) eMin += 24 * 60;
         netMinutes = Math.max(0, (eMin - sMin) - breakMins);
     }
 
@@ -77,6 +77,27 @@ function getMonthRange(monthStr) {
     return { from, to, year, month };
 }
 
+function resolveQueryRange(query) {
+    const fromParam = typeof query?.from === 'string' ? query.from.trim() : '';
+    const toParam = typeof query?.to === 'string' ? query.to.trim() : '';
+
+    if (fromParam || toParam) {
+        if (!isValidIsoDate(fromParam) || !isValidIsoDate(toParam) || fromParam > toParam) {
+            return { error: 'Parametri from/to non validi (usa YYYY-MM-DD con from <= to).' };
+        }
+        return { range: { from: fromParam, to: toParam } };
+    }
+
+    const monthParam = typeof query?.month === 'string' ? query.month.trim() : '';
+    if (monthParam) {
+        const range = getMonthRange(monthParam);
+        if (!range) return { error: 'Parametro month non valido (usa YYYY-MM).' };
+        return { range };
+    }
+
+    return { range: null };
+}
+
 module.exports = async (req, res) => {
     setSecurityHeaders(res);
 
@@ -89,7 +110,7 @@ module.exports = async (req, res) => {
     const cfg = getSupabaseConfig();
     if (!cfg.ok) return res.status(500).json({ error: cfg.error });
 
-    const rl = checkRateLimit(req, { scope: 'shifts-api', maxReq: 120 });
+    const rl = checkRateLimit(req, { scope: 'shifts-api', maxReq: 150 });
     if (!rl.allowed) {
         res.setHeader('Retry-After', String(rl.retryAfterSec));
         return res.status(429).json({ error: 'Troppe richieste. Riprova tra poco.' });
@@ -101,13 +122,10 @@ module.exports = async (req, res) => {
     const tid = encodeURIComponent(trainer.id);
 
     try {
-        // ---------- GET: templates + entries del mese + riepilogo ----------
+        // ---------- GET: templates + entries del range/mese + riepilogo ----------
         if (req.method === 'GET') {
-            const monthParam = typeof req.query?.month === 'string' ? req.query.month.trim() : '';
-            const range = monthParam ? getMonthRange(monthParam) : null;
-            if (monthParam && !range) {
-                return res.status(400).json({ error: 'Parametro month non valido (usa YYYY-MM).' });
-            }
+            const { range, error: rangeErr } = resolveQueryRange(req.query);
+            if (rangeErr) return res.status(400).json({ error: rangeErr });
 
             let entriesQuery = `shift_entries?trainer_id=eq.${tid}&select=id,trainer_id,template_id,shift_date,custom_start,custom_end,note,client_id,created_at&order=shift_date.asc,created_at.asc`;
             if (range) {
@@ -162,6 +180,7 @@ module.exports = async (req, res) => {
             });
 
             return res.status(200).json({
+                range: range ? { from: range.from, to: range.to } : null,
                 templates,
                 entries,
                 recontact_markers: plansRes.ok && Array.isArray(plansRes.data) ? plansRes.data : [],
@@ -227,7 +246,6 @@ module.exports = async (req, res) => {
                 return res.status(201).json({ ok: true, template: insRes.data[0] });
             }
 
-            // Rotazione settimanale su più settimane
             if (body.action === 'rotate') {
                 const startDate = typeof body.start_date === 'string' ? body.start_date.trim() : '';
                 const weeksCount = Math.max(1, Math.min(12, parseInt(body.weeks, 10) || 1));
@@ -240,8 +258,9 @@ module.exports = async (req, res) => {
                     return res.status(400).json({ error: 'Pattern di rotazione non valido.' });
                 }
 
-                const tplRes = await sbRequest(cfg, `shift_templates?trainer_id=eq.${tid}&select=id`);
-                const validTplIds = new Set((Array.isArray(tplRes.data) ? tplRes.data : []).map(t => t.id));
+                const tplRes = await sbRequest(cfg, `shift_templates?trainer_id=eq.${tid}&select=id,start_time,end_time,break_minutes,pay_type,pay_rate`);
+                const tplList = Array.isArray(tplRes.data) ? tplRes.data : [];
+                const tplMap = new Map(tplList.map(t => [t.id, t]));
 
                 const rowsToInsert = [];
                 const totalDays = weeksCount * 7;
@@ -250,7 +269,7 @@ module.exports = async (req, res) => {
                     const slot = pattern[offset % pattern.length];
                     if (!slot || !slot.template_id) continue;
                     const tplId = String(slot.template_id).trim();
-                    if (!validTplIds.has(tplId)) {
+                    if (!tplMap.has(tplId)) {
                         return res.status(400).json({ error: 'Uno dei template nella rotazione non è valido.' });
                     }
                     rowsToInsert.push({
@@ -275,10 +294,15 @@ module.exports = async (req, res) => {
                     return res.status(502).json({ error: 'Errore inserimento rotazione turni.' });
                 }
 
+                const inserted = (Array.isArray(insRotRes.data) ? insRotRes.data : []).map(e => {
+                    const stats = computeEntryStats(e, tplMap.get(e.template_id) || null);
+                    return { ...e, hours: stats.hours, estimated_pay: stats.estimated_pay };
+                });
+
                 return res.status(201).json({
                     ok: true,
-                    inserted_count: Array.isArray(insRotRes.data) ? insRotRes.data.length : rowsToInsert.length,
-                    entries: Array.isArray(insRotRes.data) ? insRotRes.data : [],
+                    inserted_count: inserted.length || rowsToInsert.length,
+                    entries: inserted,
                 });
             }
 
@@ -293,10 +317,14 @@ module.exports = async (req, res) => {
                 return res.status(400).json({ error: 'shift_date non valida (usa YYYY-MM-DD).' });
             }
 
-            const tplCheck = await sbRequest(cfg, `shift_templates?id=eq.${encodeURIComponent(templateId)}&trainer_id=eq.${tid}&select=id&limit=1`);
+            const tplCheck = await sbRequest(
+                cfg,
+                `shift_templates?id=eq.${encodeURIComponent(templateId)}&trainer_id=eq.${tid}&select=id,start_time,end_time,break_minutes,pay_type,pay_rate&limit=1`
+            );
             if (!tplCheck.ok || !Array.isArray(tplCheck.data) || tplCheck.data.length === 0) {
                 return res.status(404).json({ error: 'Template turno non trovato.' });
             }
+            const tpl = tplCheck.data[0];
 
             const customStart = normalizeTime(body.custom_start);
             const customEnd = normalizeTime(body.custom_end);
@@ -327,7 +355,12 @@ module.exports = async (req, res) => {
                 return res.status(502).json({ error: 'Errore salvataggio turno.' });
             }
 
-            return res.status(201).json({ ok: true, entry: insEntryRes.data[0] });
+            const created = insEntryRes.data[0];
+            const stats = computeEntryStats(created, tpl);
+            return res.status(201).json({
+                ok: true,
+                entry: { ...created, hours: stats.hours, estimated_pay: stats.estimated_pay },
+            });
         }
 
         // ---------- PATCH: aggiorna template o turno esistente ----------
@@ -396,6 +429,24 @@ module.exports = async (req, res) => {
             }
 
             const patchEntry = {};
+            let resolvedTpl = null;
+
+            if (body.template_id !== undefined) {
+                const nextTplId = typeof body.template_id === 'string' ? body.template_id.trim() : '';
+                if (!isValidUuid(nextTplId)) {
+                    return res.status(400).json({ error: 'template_id non valido.' });
+                }
+                const tplCheck = await sbRequest(
+                    cfg,
+                    `shift_templates?id=eq.${encodeURIComponent(nextTplId)}&trainer_id=eq.${tid}&select=id,start_time,end_time,break_minutes,pay_type,pay_rate&limit=1`
+                );
+                if (!tplCheck.ok || !Array.isArray(tplCheck.data) || !tplCheck.data[0]) {
+                    return res.status(404).json({ error: 'Template turno non trovato.' });
+                }
+                resolvedTpl = tplCheck.data[0];
+                patchEntry.template_id = nextTplId;
+            }
+
             if (body.shift_date !== undefined) {
                 if (!isValidIsoDate(String(body.shift_date).trim())) {
                     return res.status(400).json({ error: 'Data turno non valida.' });
@@ -415,6 +466,15 @@ module.exports = async (req, res) => {
             if (typeof body.note === 'string') {
                 patchEntry.note = body.note.trim().slice(0, 240);
             }
+            if (body.client_id !== undefined) {
+                if (body.client_id === null || body.client_id === '') {
+                    patchEntry.client_id = null;
+                } else if (typeof body.client_id === 'string' && isValidUuid(body.client_id.trim())) {
+                    patchEntry.client_id = body.client_id.trim();
+                } else {
+                    return res.status(400).json({ error: 'client_id non valido.' });
+                }
+            }
 
             if (Object.keys(patchEntry).length === 0) {
                 return res.status(400).json({ error: 'Nessun campo da aggiornare.' });
@@ -429,7 +489,21 @@ module.exports = async (req, res) => {
             if (!updEntry.ok || !Array.isArray(updEntry.data) || !updEntry.data[0]) {
                 return res.status(404).json({ error: 'Turno non trovato.' });
             }
-            return res.status(200).json({ ok: true, entry: updEntry.data[0] });
+
+            const updated = updEntry.data[0];
+            if (!resolvedTpl) {
+                const tplLookup = await sbRequest(
+                    cfg,
+                    `shift_templates?id=eq.${encodeURIComponent(updated.template_id)}&trainer_id=eq.${tid}&select=id,start_time,end_time,break_minutes,pay_type,pay_rate&limit=1`
+                );
+                resolvedTpl = Array.isArray(tplLookup.data) ? tplLookup.data[0] : null;
+            }
+            const stats = computeEntryStats(updated, resolvedTpl);
+
+            return res.status(200).json({
+                ok: true,
+                entry: { ...updated, hours: stats.hours, estimated_pay: stats.estimated_pay },
+            });
         }
 
         // ---------- DELETE: rimuove turno o template ----------

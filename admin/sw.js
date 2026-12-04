@@ -1,4 +1,4 @@
-const CACHE_NAME = 'avanguard-admin-v21';
+const CACHE_NAME = 'avanguard-admin-v22';
 
 const CORE_ASSETS = [
     './',
@@ -15,6 +15,12 @@ const CORE_ASSETS = [
     './js/auth.js',
     './js/body-map.js',
     './js/calendar.js',
+    './js/calendar/utils.js',
+    './js/calendar/store.js',
+    './js/calendar/mini-calendar.js',
+    './js/calendar/sidebar.js',
+    './js/calendar/time-grid.js',
+    './js/calendar/modals.js',
     './js/card-effects.js',
     './js/dashboard.js',
     './js/exercises.js',
@@ -52,7 +58,6 @@ self.addEventListener('fetch', (event) => {
     const isLocal = req.url.startsWith(self.location.origin);
     if (!isLocal) return;
 
-    // Network-First: prende sempre i file aggiornati da Vercel, fallback cache solo offline
     event.respondWith(
         fetch(req)
             .then((res) => {

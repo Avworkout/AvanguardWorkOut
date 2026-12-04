@@ -544,51 +544,76 @@
                 </div>
             </section>
 
-            <!-- ========== VIEW 5: CALENDARIO SUPERSHIFT ========== -->
+            <!-- ========== VIEW 5: CALENDARIO SCHEDULER 2 COLONNE ========== -->
             <section id="view-calendar" class="view-section hidden">
-                <div class="section-header-bar">
-                    <div class="header-left-group">
-                        <h1 class="page-title">Calendario</h1>
-                        <div class="cal-month-nav glass-pill">
-                            <button type="button" id="cal-prev-month" class="pill-icon-action" title="Mese precedente">‹</button>
-                            <span id="cal-month-label" class="cal-month-label">Dicembre 2026</span>
-                            <button type="button" id="cal-next-month" class="pill-icon-action" title="Mese successivo">›</button>
-                        </div>
-                    </div>
-                    <div class="header-actions-group">
-                        <button type="button" id="cal-rotation-btn" class="btn btn-ghost">Rotazioni</button>
-                        <button type="button" id="cal-new-tpl-btn" class="btn btn-ghost">+ Nuovo turno</button>
-                        <button type="button" id="cal-export-pdf-btn" class="btn btn-amber">Esporta PDF</button>
-                    </div>
-                </div>
+                <div class="cal-shell">
+                    <div id="cal-sidebar-backdrop" class="cal-sidebar-backdrop hidden" aria-hidden="true"></div>
 
-                <div class="calendar-layout">
-                    <!-- Griglia mensile Lun-Dom -->
-                    <div class="glass-panel cal-grid-panel">
-                        <div class="cal-weekdays">
-                            <span>Lun</span><span>Mar</span><span>Mer</span><span>Gio</span><span>Ven</span><span>Sab</span><span>Dom</span>
-                        </div>
-                        <div id="cal-days-grid" class="cal-days-grid"></div>
-                    </div>
+                    <!-- COLONNA SINISTRA: SIDEBAR OPERATIVA -->
+                    <aside id="cal-sidebar" class="cal-sidebar" aria-label="Controlli calendario">
+                        <!-- 1. Mini-Calendario Mensile -->
+                        <div id="cal-mini-calendar" class="cal-mini-card"></div>
 
-                    <!-- Pannello destro: Turni (Pennello) + Riepilogo mese -->
-                    <aside class="cal-side-col">
-                        <div class="glass-panel cal-side-card">
-                            <div class="card-head">
-                                <h2 class="card-title">Turni (Modalità pennello)</h2>
-                                <button type="button" id="cal-clear-brush-btn" class="link-btn hidden">Disattiva</button>
+                        <!-- 2. CTA Primario Pillola -->
+                        <button type="button" id="cal-new-entry-cta" class="btn btn-amber cal-cta-pill">
+                            <span>+</span>
+                            <span>Nuovo turno</span>
+                        </button>
+
+                        <!-- 3. Filtri Categorie / Tipologie Turno -->
+                        <div class="cal-sidebar-block">
+                            <div class="cal-sidebar-block-head">
+                                <h2 class="cal-sidebar-title">Tipologie turno</h2>
+                                <button type="button" id="cal-new-tpl-btn" class="link-btn" title="Crea nuova tipologia turno">+ Tipologia</button>
                             </div>
-                            <p class="card-sub-note">Seleziona un turno e clicca sui giorni per applicarlo. Clicca una pillola per rimuoverla.</p>
-                            <div id="cal-templates-list" class="cal-templates-grid"></div>
+                            <div id="cal-categories-list" class="cal-categories-list"></div>
                         </div>
 
-                        <div class="glass-panel cal-side-card">
-                            <div class="card-head">
-                                <h2 class="card-title">Riepilogo mese</h2>
+                        <!-- 4. Sezione Compatta Operativa (Tab Riepilogo / Pennello) -->
+                        <div class="cal-sidebar-block cal-ops-card">
+                            <div id="cal-ops-tabs" class="cal-ops-tabs" role="tablist">
+                                <button type="button" class="cal-ops-tab active" data-cal-ops-tab="summary" role="tab">Riepilogo</button>
+                                <button type="button" class="cal-ops-tab" data-cal-ops-tab="brush" role="tab">
+                                    <span>Pennello</span>
+                                    <span id="cal-brush-active-dot" class="cal-brush-dot hidden" aria-hidden="true"></span>
+                                </button>
                             </div>
-                            <div id="cal-month-summary" class="cal-summary-body"></div>
+                            <div id="cal-ops-body" class="cal-ops-body"></div>
                         </div>
                     </aside>
+
+                    <!-- COLONNA DESTRA: TOP HEADER + TIME GRID -->
+                    <div class="cal-main-area">
+                        <header class="cal-top-bar">
+                            <div class="cal-top-left">
+                                <button type="button" id="cal-sidebar-toggle-btn" class="btn btn-ghost btn-sm cal-mob-sidebar-btn" title="Apri pannello calendario">☰</button>
+                                <h1 id="cal-period-title" class="cal-period-title">Dicembre 2026</h1>
+                            </div>
+
+                            <div class="cal-top-controls">
+                                <div class="cal-nav-group">
+                                    <button type="button" id="cal-nav-prev" class="cal-nav-btn" title="Periodo precedente" aria-label="Periodo precedente">‹</button>
+                                    <button type="button" id="cal-nav-today" class="cal-nav-today-btn">Oggi</button>
+                                    <button type="button" id="cal-nav-next" class="cal-nav-btn" title="Periodo successivo" aria-label="Periodo successivo">›</button>
+                                </div>
+
+                                <div id="cal-view-switch" class="segmented-control cal-view-switch" role="tablist" aria-label="Vista calendario">
+                                    <button type="button" class="seg-btn" data-cal-view="day" role="tab">Giorno</button>
+                                    <button type="button" class="seg-btn active" data-cal-view="week" role="tab">Settimana</button>
+                                    <button type="button" class="seg-btn" data-cal-view="workweek" role="tab">Feriali</button>
+                                    <button type="button" class="seg-btn" data-cal-view="month" role="tab">Mese</button>
+                                </div>
+
+                                <div class="cal-actions-group">
+                                    <button type="button" id="cal-rotation-btn" class="btn btn-ghost btn-sm">Rotazioni</button>
+                                    <button type="button" id="cal-export-pdf-btn" class="btn btn-amber btn-sm">Esporta PDF</button>
+                                </div>
+                            </div>
+                        </header>
+
+                        <!-- Host Griglia Oraria / Vista Mese -->
+                        <div id="cal-main-grid-host" class="cal-main-grid-host"></div>
+                    </div>
                 </div>
             </section>
 
@@ -605,7 +630,7 @@
                 <div class="settings-grid">
                     <div class="glass-panel settings-block">
                         <div class="card-head" style="margin-bottom:12px;">
-                            <h2 class="card-title">Tema Colore (6)</h2>
+                            <h2 class="card-title">Sfondo Card Dashboard (6)</h2>
                             <span class="badge badge-studio" id="settings-theme-label">Oro Avanguard</span>
                         </div>
                         <div id="settings-themes-grid" class="settings-choices-grid is-6"></div>
@@ -776,6 +801,71 @@
         </div>
     </div>
 
+
+    <!-- MODALE: CREA / MODIFICA SINGOLO TURNO SU GRIGLIA -->
+    <div id="shift-entry-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="shift-entry-modal-title">
+        <div class="modal-box glass-panel">
+            <div class="modal-head">
+                <h3 id="shift-entry-modal-title">Nuovo turno</h3>
+                <button type="button" class="modal-close" data-close-modal="shift-entry-modal" aria-label="Chiudi">×</button>
+            </div>
+            <form id="shift-entry-form" class="modal-form">
+                <input type="hidden" id="entry-form-id">
+
+                <div class="cal-entry-tpl-row">
+                    <div style="flex:1;min-width:0;">
+                        <label class="field-label" for="entry-form-template">Tipologia turno *</label>
+                        <select id="entry-form-template" class="input-field" required></select>
+                    </div>
+                    <button type="button" id="entry-form-edit-tpl-btn" class="btn btn-ghost btn-sm" style="margin-bottom:1px;" title="Modifica tariffa o colore della tipologia">✎ Tariffa</button>
+                </div>
+
+                <div id="entry-form-stats-badge" class="cal-entry-stats-badge tabular-nums"></div>
+
+                <div class="form-grid-2">
+                    <div>
+                        <label class="field-label" for="entry-form-date">Data *</label>
+                        <input id="entry-form-date" type="date" class="input-field" required>
+                    </div>
+                    <div style="display:flex;align-items:flex-end;padding-bottom:6px;">
+                        <label class="check-label">
+                            <input id="entry-form-allday" type="checkbox">
+                            <span>Tutto il giorno / Senza orario</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div id="entry-form-times-row" class="form-grid-2">
+                    <div>
+                        <label class="field-label" for="entry-form-start">Ora inizio</label>
+                        <input id="entry-form-start" type="time" class="input-field">
+                    </div>
+                    <div>
+                        <label class="field-label" for="entry-form-end">Ora fine</label>
+                        <input id="entry-form-end" type="time" class="input-field">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="field-label" for="entry-form-client">Cliente associato (opzionale)</label>
+                    <select id="entry-form-client" class="input-field"></select>
+                </div>
+
+                <div>
+                    <label class="field-label" for="entry-form-note">Nota turno (opzionale)</label>
+                    <input id="entry-form-note" type="text" class="input-field" maxlength="240" placeholder="es. Valutazione posturale, sostituzione sala...">
+                </div>
+
+                <div class="modal-actions">
+                    <button type="button" id="entry-form-delete-btn" class="btn btn-danger hidden">Elimina</button>
+                    <button type="button" class="btn btn-ghost" data-close-modal="shift-entry-modal">Annulla</button>
+                    <button type="submit" class="btn btn-amber">Salva turno</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    
     <!-- MODALE: CREA / MODIFICA TEMPLATE TURNO -->
     <div id="shift-template-modal" class="modal-backdrop hidden">
         <div class="modal-box glass-panel">

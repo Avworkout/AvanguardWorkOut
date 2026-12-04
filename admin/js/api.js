@@ -1,5 +1,5 @@
 /* ====================================================================
-   AVANGUARD PT v3.1 — CLIENT FETCH API (/api/*) CON HEADER x-admin-code
+   AVANGUARD PT v3.2 — CLIENT FETCH API (/api/*) CON HEADER x-admin-code
    ==================================================================== */
 
 import { adminHooks } from './state.js';
@@ -91,7 +91,6 @@ export async function apiRequest(path, {
 }
 
 export const api = {
-    // Auth (solo login)
     checkSession: () => apiRequest('/api/auth', { method: 'GET' }),
     login: (adminCode) => apiRequest('/api/auth', {
         method: 'POST',
@@ -99,23 +98,19 @@ export const api = {
         adminCode: '',
     }),
 
-    // Dashboard & Search
     getDashboard: (q = '') => {
         const qs = q ? `?q=${encodeURIComponent(q)}` : '';
         return apiRequest(`/api/dashboard${qs}`);
     },
-
     getDashboardChecked: (ifNoneMatch = '') => apiRequest('/api/dashboard', {
         ifNoneMatch,
         withMeta: true,
     }),
-
     resolveFeedback: (id) => apiRequest('/api/dashboard', {
         method: 'PATCH',
         body: { action: 'resolve_feedback', id },
     }),
 
-    // Clients
     getClients: (params = {}) => {
         const sp = new URLSearchParams();
         if (params.channel && params.channel !== 'all') sp.set('channel', params.channel);
@@ -128,7 +123,6 @@ export const api = {
     updateClient: (payload) => apiRequest('/api/clients', { method: 'PATCH', body: payload }),
     deleteClient: (id) => apiRequest(`/api/clients?id=${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
-    // Workout Plans
     getPlans: (clientId = '') => {
         const qs = clientId ? `?client_id=${encodeURIComponent(clientId)}` : '';
         return apiRequest(`/api/plans${qs}`);
@@ -137,9 +131,21 @@ export const api = {
     updatePlan: (payload) => apiRequest('/api/plans', { method: 'PATCH', body: payload }),
     deletePlan: (id) => apiRequest(`/api/plans?id=${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
-    // Shifts (Supershift)
-    getShifts: (month) => {
-        const qs = month ? `?month=${encodeURIComponent(month)}` : '';
+    // Shifts (Scheduler & Supershift)
+    getShifts: (params) => {
+        if (typeof params === 'string' && params) {
+            return apiRequest(`/api/shifts?month=${encodeURIComponent(params)}`);
+        }
+        const sp = new URLSearchParams();
+        if (params && typeof params === 'object') {
+            if (params.from && params.to) {
+                sp.set('from', params.from);
+                sp.set('to', params.to);
+            } else if (params.month) {
+                sp.set('month', params.month);
+            }
+        }
+        const qs = sp.toString() ? `?${sp.toString()}` : '';
         return apiRequest(`/api/shifts${qs}`);
     },
     createShiftTemplate: (payload) => apiRequest('/api/shifts', {
@@ -157,6 +163,10 @@ export const api = {
         method: 'POST',
         body: { entity: 'entry', ...payload },
     }),
+    updateShiftEntry: (payload) => apiRequest('/api/shifts', {
+        method: 'PATCH',
+        body: { entity: 'entry', ...payload },
+    }),
     rotateShifts: (payload) => apiRequest('/api/shifts', {
         method: 'POST',
         body: { entity: 'entry', action: 'rotate', ...payload },
@@ -165,7 +175,6 @@ export const api = {
         method: 'DELETE',
     }),
 
-    // Custom Exercises
     getCustomExercises: (muscle = '') => {
         const qs = muscle && muscle !== 'all' ? `?muscle=${encodeURIComponent(muscle)}` : '';
         return apiRequest(`/api/exercises${qs}`);
@@ -174,14 +183,12 @@ export const api = {
     updateCustomExercise: (payload) => apiRequest('/api/exercises', { method: 'PATCH', body: payload }),
     deleteCustomExercise: (id) => apiRequest(`/api/exercises?id=${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
-    // Kanban PT Tasks
     getTasks: () => apiRequest('/api/tasks'),
     createTask: (payload) => apiRequest('/api/tasks', { method: 'POST', body: payload }),
     updateTask: (payload) => apiRequest('/api/tasks', { method: 'PATCH', body: payload }),
     deleteTask: (id) => apiRequest(`/api/tasks?id=${encodeURIComponent(id)}`, { method: 'DELETE' }),
     clearDoneTasks: () => apiRequest('/api/tasks?clear_done=1', { method: 'DELETE' }),
 
-    // AI PDF / Photo / Text parser
     parsePdfWithAi: (files) => apiRequest('/api/parse-pdf', { method: 'POST', body: { files } }),
     parseTextWithAi: (text, totalWeeks = 6) => apiRequest('/api/parse-pdf', {
         method: 'POST',
