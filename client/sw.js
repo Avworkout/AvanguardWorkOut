@@ -1,6 +1,7 @@
 // Service Worker v30 — Avanguard Client Modulare (CSS + ES Modules)
 const CACHE_NAME = 'avanguard-client-v36';
 
+
 const CORE_ASSETS = [
     './',
     './index.html',
@@ -36,7 +37,12 @@ self.addEventListener('install', event => {
     event.waitUntil(
         caches.open(CACHE_NAME).then(async cache => {
             await cache.addAll(CORE_ASSETS);
-            await Promise.allSettled(CDN_ASSETS.map(url => cache.add(url)));
+            await Promise.allSettled(
+                CDN_ASSETS.map(async url => {
+                    const res = await fetch(new Request(url, { mode: 'no-cors' }));
+                    if (res) await cache.put(url, res);
+                })
+            );
         })
     );
     self.skipWaiting();
