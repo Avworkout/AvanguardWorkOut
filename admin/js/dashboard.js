@@ -13,12 +13,21 @@ import {
     formatDateIt,
     getInitials,
     showToast,
+    saveSwrCache,
 } from './state.js';
 import { renderBodyMap } from './body-map.js';
 
 let _draggedTaskId = null;
 let _notifOpen = false;
 let _notifFilter = 'all';
+
+const LIVE_POLL_MS = 20000;
+const LIVE_MIN_GAP_MS = 4000;
+let _lastDashboardEtag = '';
+let _livePollTimer = null;
+let _liveSyncInFlight = false;
+let _lastLiveCheckAt = 0;
+let _liveListenersBound = false;
 
 function buildWaHref(phone) {
     let digits = String(phone || '').replace(/[^\d+]/g, '').replace(/^\+/, '');
@@ -344,7 +353,7 @@ function renderMonthlyRevenueBars(buckets) {
 }
 
 /* ---------- RENDER DASHBOARD ---------- */
-export function renderDashboardView() {
+export function renderDashboardView({ skipBodyMap = false } = {}) {
     const {
         kpis,
         client_breakdown,
@@ -457,25 +466,137 @@ export function renderDashboardView() {
     renderKanbanBoard();
     renderClientTypesDonut(client_breakdown);
     renderMonthlyRevenueBars(monthly_revenue_chart);
-    renderBodyMap();
+    if (!skipBodyMap) renderBodyMap();
+    
 }
 
-export async function refreshDashboard() {
-    const data = await api.getDashboard();
-    adminState.dashboard = {
-        kpis: data.kpis || { plans_month: 0, expiring_soon: 0, revenue_month: 0, unpaid_amount: 0 },
-        client_breakdown: data.client_breakdown || { total_active: 0, privato: 0, studio: 0, online: 0 },
-        monthly_revenue_chart: data.monthly_revenue_chart || [],
-        expiring_plans: Array.isArray(data.expiring_plans) ? data.expiring_plans : (data.follow_ups || []),
-        inactive_clients: Array.isArray(data.inactive_clients) ? data.inactive_clients : [],
-        follow_ups: data.follow_ups || [],
-        tasks: Array.isArray(data.tasks) ? data.tasks : [],
-        exercise_feedbacks: Array.isArray(data.exercise_feedbacks) ? data.exercise_feedbacks : [],
-    };
-    if (adminState.activeView === 'dashboard') {
-        renderDashboardView();
-    } else {
-        renderNotificationsOverlay();
+function updateLiveBadgeUi(mode = 'live') {
+    const el = document.getElementById('dash-live-pill');
+    if (!el) return;
+    el.classList.toggle('is-offline', mode === 'offline');
+    el.classList.toggle('is-syncing', mode === 'syncing');
+    el.title = mode === 'offline'
+        ? 'Offline — in attesa di connessione'
+        : 'Aggiornamento automatico attivo (ogni 20s e al rientro sulla scheda)';
+    const lbl = el.querySelector('.live-pill-text');
+    if (lbl) lbl.textContent = mode === 'offline' ? 'Offline' : 'Live';
+}
+
+export async function refreshDashboard({ silent = false, force = !silent } = {}) {
+    if (silent && _liveSyncInFlight) return { changed: false };
+    _liveSyncInFlight = true;
+    _lastLiveCheckAt = Date.now();
+    if (!silent) updateLiveBadgeUi('syncing');
+
+    try {
+        const res = await api.getDashboardChecked(force ? '' : _lastDashboardEtag);
+
+        if (res.notModified) {
+            updateLiveBadgeUi('live');
+            return { changed: false };
+        }
+
+        const data = res.data || {};
+        if (res.etag) _lastDashboardEtag = res.etag;
+
+        const prevFeedbackIds = new Set(
+            (adminState.dashboard.exercise_feedbacks || []).map(f => f.id)
+        );
+        const nextFeedbacks = Array.isArray(data.exercise_feedbacks) ? data.exercise_feedbacks : [];
+
+        adminState.dashboard = {
+            kpis: data.kpis || { plans_month: 0, expiring_soon: 0, revenue_month: 0, unpaid_amount: 0 },
+            client_breakdown: data.client_breakdown || { total_active: 0, privato: 0, studio: 0, online: 0 },
+            monthly_revenue_chart: data.monthly_revenue_chart || [],
+            expiring_plans: Array.isArray(data.expiring_plans) ? data.expiring_plans : (data.follow_ups || []),
+            inactive_clients: Array.isArray(data.inactive_clients) ? data.inactive_clients : [],
+            follow_ups: data.follow_ups || [],
+            tasks: Array.isArray(data.tasks) ? data.tasks : [],
+            exercise_feedbacks: nextFeedbacks,
+        };
+
+        if (adminState.trainer?.id) {
+            saveSwrCache(adminState.trainer.id, { dashboard: adminState.dashboard });
+        }
+
+        if (adminState.activeView === 'dashboard') {
+            renderDashboardView({ skipBodyMap: silent });
+        } else {
+            renderNotificationsOverlay();
+        }
+
+        // Notifica live istantanea se è arrivata una nuova segnalazione esercizio dall'atleta
+        if (silent) {
+            const newFeedbacks = nextFeedbacks.filter(fb => !prevFeedbackIds.has(fb.id));
+            if (newFeedbacks.length > 0) {
+                const bell = document.getElementById('notif-btn');
+                if (bell) {
+                    bell.classList.remove('has-live-ping');
+                    void bell.offsetWidth;
+                    bell.classList.add('has-live-ping');
+                }
+                if (newFeedbacks.length === 1) {
+                    const fb = newFeedbacks[0];
+                    showToast(`Nuova segnalazione da ${fb.client_name}: ${fb.exercise_name}`);
+                } else {
+                    showToast(`${newFeedbacks.length} nuove segnalazioni dagli atleti!`);
+                }
+            }
+
+            // Se sei in Archivio e qualcosa in dashboard è cambiato, aggiorna silenziosamente anche l'archivio
+            if (adminState.activeView === 'archive') {
+                adminHooks.refreshArchive().catch(() => {});
+            }
+        }
+
+        updateLiveBadgeUi('live');
+        return { changed: true };
+    } catch (err) {
+        if (!navigator.onLine) updateLiveBadgeUi('offline');
+        if (!silent) throw err;
+        return { changed: false };
+    } finally {
+        _liveSyncInFlight = false;
+    }
+}
+
+async function runSilentLiveTick() {
+    if (!adminState.trainer || document.hidden || !navigator.onLine) return;
+    if (Date.now() - _lastLiveCheckAt < LIVE_MIN_GAP_MS) return;
+    await refreshDashboard({ silent: true, force: false });
+}
+
+export function startLiveSync() {
+    stopLiveSync({ keepEtag: true });
+    updateLiveBadgeUi(navigator.onLine ? 'live' : 'offline');
+
+    _livePollTimer = setInterval(runSilentLiveTick, LIVE_POLL_MS);
+
+    if (!_liveListenersBound) {
+        _liveListenersBound = true;
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) runSilentLiveTick();
+        });
+        window.addEventListener('focus', () => {
+            runSilentLiveTick();
+        });
+        window.addEventListener('online', () => {
+            updateLiveBadgeUi('live');
+            runSilentLiveTick();
+        });
+        window.addEventListener('offline', () => {
+            updateLiveBadgeUi('offline');
+        });
+    }
+}
+
+export function stopLiveSync({ keepEtag = false } = {}) {
+    if (_livePollTimer) {
+        clearInterval(_livePollTimer);
+        _livePollTimer = null;
+    }
+    if (!keepEtag) {
+        _lastDashboardEtag = '';
     }
 }
 

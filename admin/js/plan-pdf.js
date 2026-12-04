@@ -229,7 +229,7 @@ export async function exportPlanToPdf(clientName, plan, coachName = '') {
             `Durata: ${totalWeeks} settimane`,
         ];
         if (plan?.start_date) metaParts.push(`Inizio: ${formatDateIt(plan.start_date)}`);
-        if (coachName) metaParts.push(`Coach: ${safeText(coachName)}`);
+        //if (coachName) metaParts.push(`Coach: ${safeText(coachName)}`);
 
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(8.5);

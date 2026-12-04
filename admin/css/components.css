@@ -2599,3 +2599,51 @@ html[data-card-bg="5"] #body-stage .stage-backdrop-content::before {
     white-space: normal;
     line-height: 1.38;
 }
+
+/* ---------- INDICATORE LIVE-SYNC & PULSE CAMPANELLA ---------- */
+.live-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(34, 197, 94, 0.12);
+    border: 1px solid rgba(34, 197, 94, 0.30);
+    color: #86efac;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+.live-pill-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #22c55e;
+    box-shadow: 0 0 8px rgba(34, 197, 94, 0.85);
+    animation: liveDotPulse 2.4s ease-in-out infinite;
+}
+.live-status-pill.is-offline {
+    background: rgba(148, 163, 184, 0.12);
+    border-color: rgba(148, 163, 184, 0.28);
+    color: var(--text-dim);
+}
+.live-status-pill.is-offline .live-pill-dot {
+    background: var(--text-dim);
+    box-shadow: none;
+    animation: none;
+}
+@keyframes liveDotPulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50%      { opacity: 0.45; transform: scale(0.85); }
+}
+
+.circle-glass-btn.has-live-ping {
+    animation: bellLivePing 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes bellLivePing {
+    0%   { transform: scale(1); box-shadow: 0 0 0 0 rgba(168, 85, 247, 0.65); }
+    35%  { transform: scale(1.12) rotate(-8deg); box-shadow: 0 0 0 10px rgba(168, 85, 247, 0); }
+    65%  { transform: scale(1.06) rotate(7deg); }
+    100% { transform: scale(1) rotate(0deg); }
+}

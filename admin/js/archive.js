@@ -13,6 +13,7 @@ import {
     openModal,
     closeModal,
     showToast,
+    saveSwrCache,
 } from './state.js';
 import { exportPlanToPdf } from './plan-pdf.js';
 
@@ -239,6 +240,9 @@ export function renderArchiveView() {
 export async function refreshArchive() {
     const res = await api.getClients();
     adminState.clients = Array.isArray(res?.clients) ? res.clients : [];
+    if (adminState.trainer?.id) {
+        saveSwrCache(adminState.trainer.id, { clients: adminState.clients });
+    }
     if (adminState.activeView === 'archive') {
         renderArchiveView();
     }

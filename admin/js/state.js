@@ -115,6 +115,7 @@ export const adminHooks = {
     insertExerciseIntoEditor: () => {},
     showCodeReveal: () => {},
     onUnauthorized: () => {},
+    stopLiveSync: () => {},
 };
 
 export function registerAdminHooks(partial) {
@@ -194,4 +195,48 @@ export function showToast(message, type = 'ok') {
         el.style.transition = 'opacity 180ms ease';
         setTimeout(() => el.remove(), 200);
     }, 2800);
+}
+
+const SWR_CACHE_PREFIX = 'avanguard_pt_swr_v1_';
+const SWR_MAX_AGE_MS = 30 * 60 * 1000;
+
+export function saveSwrCache(trainerId, slice) {
+    if (!trainerId) return;
+    try {
+        const key = `${SWR_CACHE_PREFIX}${trainerId}`;
+        const prev = loadSwrCache(trainerId, { ignoreAge: true }) || {};
+        sessionStorage.setItem(key, JSON.stringify({
+            ...prev,
+            ...slice,
+            savedAt: Date.now(),
+        }));
+    } catch (_) {}
+}
+
+export function loadSwrCache(trainerId, { ignoreAge = false } = {}) {
+    if (!trainerId) return null;
+    try {
+        const raw = sessionStorage.getItem(`${SWR_CACHE_PREFIX}${trainerId}`);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object') return null;
+        if (!ignoreAge && (Date.now() - (Number(parsed.savedAt) || 0)) > SWR_MAX_AGE_MS) {
+            return null;
+        }
+        return parsed;
+    } catch (_) {
+        return null;
+    }
+}
+
+export function clearSwrCache(trainerId = null) {
+    try {
+        if (trainerId) {
+            sessionStorage.removeItem(`${SWR_CACHE_PREFIX}${trainerId}`);
+        } else {
+            Object.keys(sessionStorage).forEach((k) => {
+                if (k.startsWith(SWR_CACHE_PREFIX)) sessionStorage.removeItem(k);
+            });
+        }
+    } catch (_) {}
 }

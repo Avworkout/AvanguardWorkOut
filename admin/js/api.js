@@ -27,7 +27,13 @@ export function clearStoredAdminCode() {
     } catch (_) {}
 }
 
-export async function apiRequest(path, { method = 'GET', body = undefined, adminCode = null } = {}) {
+export async function apiRequest(path, {
+    method = 'GET',
+    body = undefined,
+    adminCode = null,
+    ifNoneMatch = '',
+    withMeta = false,
+} = {}) {
     const code = adminCode !== null ? adminCode : getStoredAdminCode();
     const headers = {};
     if (body !== undefined) {
@@ -36,6 +42,9 @@ export async function apiRequest(path, { method = 'GET', body = undefined, admin
     if (code) {
         headers['x-admin-code'] = code;
     }
+    if (ifNoneMatch) {
+        headers['If-None-Match'] = ifNoneMatch;
+    }
 
     const opts = { method, headers };
     if (body !== undefined) {
@@ -43,6 +52,15 @@ export async function apiRequest(path, { method = 'GET', body = undefined, admin
     }
 
     const res = await fetch(path, opts);
+
+    if (res.status === 304) {
+        return {
+            notModified: true,
+            etag: res.headers.get('etag') || ifNoneMatch,
+            data: null,
+        };
+    }
+
     let data = null;
     try {
         data = await res.json();
@@ -59,6 +77,14 @@ export async function apiRequest(path, { method = 'GET', body = undefined, admin
         err.status = res.status;
         err.data = data;
         throw err;
+    }
+
+    if (withMeta) {
+        return {
+            notModified: false,
+            etag: res.headers.get('etag') || '',
+            data,
+        };
     }
 
     return data;
@@ -78,6 +104,11 @@ export const api = {
         const qs = q ? `?q=${encodeURIComponent(q)}` : '';
         return apiRequest(`/api/dashboard${qs}`);
     },
+
+    getDashboardChecked: (ifNoneMatch = '') => apiRequest('/api/dashboard', {
+        ifNoneMatch,
+        withMeta: true,
+    }),
 
     resolveFeedback: (id) => apiRequest('/api/dashboard', {
         method: 'PATCH',

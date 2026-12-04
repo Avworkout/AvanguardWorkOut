@@ -65,6 +65,10 @@ function extractAdminCode(req) {
     return '';
 }
 
+const AUTH_CACHE_TTL_MS = 3 * 60 * 1000;
+const AUTH_CACHE_MAX = 200;
+const trainerAuthCache = new Map();
+
 async function authenticateTrainer(req, res, cfg) {
     const rawCode = extractAdminCode(req);
     if (!rawCode || rawCode.length < 4 || rawCode.length > 128 || /[\x00-\x1f\x7f]/.test(rawCode)) {
@@ -73,6 +77,12 @@ async function authenticateTrainer(req, res, cfg) {
     }
 
     const codeHash = hashCode(rawCode, cfg.pepper);
+    const now = Date.now();
+    const cached = trainerAuthCache.get(codeHash);
+    if (cached && now < cached.expiresAt) {
+        return { ...cached.trainer };
+    }
+
     const query = `trainers?admin_code_hash=eq.${encodeURIComponent(codeHash)}&select=id,name,created_at&limit=1`;
     const dbRes = await sbRequest(cfg, query);
 
@@ -83,15 +93,26 @@ async function authenticateTrainer(req, res, cfg) {
 
     const trainer = Array.isArray(dbRes.data) ? dbRes.data[0] : null;
     if (!trainer || !trainer.id) {
+        trainerAuthCache.delete(codeHash);
         res.status(401).json({ error: 'Codice PT non riconosciuto.' });
         return null;
     }
 
-    return {
+    const safeTrainer = {
         id: trainer.id,
         name: trainer.name,
         created_at: trainer.created_at,
     };
+
+    if (trainerAuthCache.size >= AUTH_CACHE_MAX) {
+        for (const [k, v] of trainerAuthCache) {
+            if (now >= v.expiresAt) trainerAuthCache.delete(k);
+        }
+        if (trainerAuthCache.size >= AUTH_CACHE_MAX) trainerAuthCache.clear();
+    }
+    trainerAuthCache.set(codeHash, { trainer: safeTrainer, expiresAt: now + AUTH_CACHE_TTL_MS });
+
+    return { ...safeTrainer };
 }
 
 module.exports = {

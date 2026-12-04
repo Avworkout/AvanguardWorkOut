@@ -2,7 +2,7 @@
    AVANGUARD PT v3.1 — ENTRY POINT, ROUTER VISTE & BOOTSTRAP ADMIN
    ==================================================================== */
 
-import { adminState, registerAdminHooks, closeModal, showToast } from './state.js';
+import { adminState, registerAdminHooks, closeModal, showToast,loadSwrCache } from './state.js';
 import { initAuth, restoreTrainerSession, logoutTrainer } from './auth.js';
 import { initBodyMapControls, renderBodyMap } from './body-map.js';
 import {
@@ -16,6 +16,8 @@ import {
     renderDashboardView,
     initDashboardEvents,
     setNotificationsOverlayOpen,
+    startLiveSync, 
+    stopLiveSync
 } from './dashboard.js';
 import {
     refreshArchive,
@@ -89,19 +91,33 @@ function openExercisesForMuscle(muscleSlug) {
 }
 
 async function bootstrapTrainerWorkspace() {
+    // 1. Render istantaneo (0ms) da cache di sessione se presente
+    const cached = loadSwrCache(adminState.trainer?.id);
+    if (cached) {
+        if (cached.dashboard) adminState.dashboard = { ...adminState.dashboard, ...cached.dashboard };
+        if (Array.isArray(cached.clients)) adminState.clients = cached.clients;
+        navigateTo('dashboard', { force: true });
+    }
+
+    // 2. Aggiornamento fresco dal server in parallelo
     const results = await Promise.allSettled([
         loadAllExerciseData(),
-        refreshDashboard(),
+        refreshDashboard({ silent: false, force: true }),
         refreshArchive(),
         refreshCalendar(),
     ]);
 
     const failed = results.filter(r => r.status === 'rejected');
-    if (failed.length > 0) {
+    if (failed.length > 0 && !cached) {
         showToast('Alcuni dati non si sono caricati. Riprova tra poco.', 'err');
     }
 
-    navigateTo('dashboard', { force: true });
+    if (!cached) {
+        navigateTo('dashboard', { force: true });
+    }
+
+    // 3. Avvia Live-Sync automatico (ogni 20s + rientro sulla tab)
+    startLiveSync();
 }
 
 function initGlobalNavigationAndModals() {
@@ -130,6 +146,7 @@ function initGlobalNavigationAndModals() {
 }
 
 registerAdminHooks({
+    stopLiveSync,
     navigateTo,
     refreshDashboard,
     refreshArchive,

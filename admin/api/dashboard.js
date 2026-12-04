@@ -2,6 +2,8 @@
    AVANGUARD ADMIN v3.1 - DASHBOARD KPI, SCADENZE, INATTIVI & KANBAN
    ==================================================================== */
 
+const crypto = require('crypto');
+
 const {
     checkRateLimit,
     setSecurityHeaders,
@@ -267,7 +269,7 @@ module.exports = async (req, res) => {
             })
             .filter(Boolean);
 
-        return res.status(200).json({
+        const payload = {
             trainer: { id: trainer.id, name: trainer.name },
             kpis: {
                 plans_month: plansMonth,
@@ -287,7 +289,19 @@ module.exports = async (req, res) => {
             follow_ups: expiringPlans.slice(0, 25),
             tasks,
             exercise_feedbacks: exerciseFeedbacks,
-        });
+        };
+
+        const payloadJson = JSON.stringify(payload);
+        const etag = `W/"${crypto.createHash('sha1').update(payloadJson).digest('base64url').slice(0, 22)}"`;
+        res.setHeader('ETag', etag);
+
+        const ifNoneMatch = String(req.headers['if-none-match'] || '').trim();
+        if (ifNoneMatch && ifNoneMatch === etag) {
+            return res.status(304).end();
+        }
+
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        return res.status(200).send(payloadJson);
     } catch (err) {
         console.error('Errore interno /api/dashboard:', err);
         return res.status(500).json({ error: 'Errore interno dashboard.' });

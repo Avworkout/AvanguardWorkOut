@@ -601,7 +601,7 @@ export function renderPlanLivePreview() {
                             <img src="./assets/logo.svg" alt="Avanguard" class="brand-logo-img">
                         </span>
                         <div>
-                            <<div style="font-size:9px;font-weight:800;letter-spacing:0.08em;color:#e2b83b;">COACH: ${escapeHtml((adminState.trainer?.name || 'PT').toUpperCase())}</div>
+                            <div style="font-size:9px;font-weight:800;letter-spacing:0.08em;color:#e2b83b;">COACH: ${escapeHtml((adminState.trainer?.name || 'PT').toUpperCase())}</div>
                             <div style="font-size:13px;font-weight:800;">${escapeHtml(ed.clientName)} — ${escapeHtml(ed.title)}</div>
                         </div>
                     </div>

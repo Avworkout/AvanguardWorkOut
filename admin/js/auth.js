@@ -9,7 +9,14 @@ import {
     clearStoredAdminCode,
 } from './api.js';
 
-import { adminState, resetAdminState, getInitials, showToast } from './state.js';
+import {
+    adminState,
+    resetAdminState,
+    getInitials,
+    showToast,
+    adminHooks,
+    clearSwrCache,
+} from './state.js';
 import { getActiveThemeGrainColors } from './settings.js';
 import { mountGrainMass, unmountGrainMass } from './grain-mass.js';
 
@@ -64,6 +71,8 @@ export function showAdminShell(trainer) {
 
 export function logoutTrainer(silent = false) {
     clearStoredAdminCode();
+    adminHooks.stopLiveSync();
+    clearSwrCache(adminState.trainer?.id || null);
     resetAdminState();
     const codeInp = document.getElementById('auth-admin-code');
     if (codeInp) codeInp.value = '';
