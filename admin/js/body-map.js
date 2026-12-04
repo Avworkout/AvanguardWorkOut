@@ -48,7 +48,7 @@ function buildSharedSvgDefs() {
     </svg>`;
 }
 
-/* ---------- VISTA 1: SFONDO ARCHITETTURALE PULITO ---------- */
+/* ---------- VISTA 1: SFONDO ARCHITETTURALE PULITO (MINIMAL) ---------- */
 function buildBackdropHtml() {
     const coachName = adminState.trainer?.name || 'Coach';
     const todayFormatted = new Date().toLocaleDateString('it-IT', {
@@ -104,25 +104,16 @@ function buildBackdropHtml() {
                     <span>${escapeHtml(todayFormatted)}</span>
                 </span>
 
-                <div class="brand-logo-box" style="width:54px;height:54px;border-radius:15px;padding:10px;" aria-hidden="true">
+                <div class="brand-logo-box backdrop-logo-box" aria-hidden="true">
                     <img src="./assets/logo.svg" alt="" class="brand-logo-img">
                 </div>
 
-                <h2 class="backdrop-title">Bentornato, ${escapeHtml(coachName)}</h2>
-                <p class="backdrop-subtitle">
-                    Centro operativo Avanguard PT. Gestisci atleti, programmi e libreria muscolare da un'unica vista.
-                </p>
-
-                <div class="backdrop-actions">
-                    <button type="button" class="btn btn-amber btn-sm" id="backdrop-open-body-btn">Apri Mappa Body →</button>
-                    <button type="button" class="btn btn-ghost btn-sm" id="backdrop-new-client-btn">+ Nuovo utente</button>
-                </div>
+                <h2 class="backdrop-title">
+                    <span class="backdrop-greeting-line">Bentornato,</span>
+                    <span class="backdrop-coach-name">${escapeHtml(coachName)}</span>
+                </h2>
             </div>
-
-            <span class="backdrop-corner-meta mono">AVANGUARD PT · STUDIO OS</span>
         </div>
-
-        
     `;
 }
 
@@ -393,15 +384,6 @@ export function renderBodyMap() {
                 });
             }
         }
-
-        host.querySelector('#backdrop-open-body-btn')?.addEventListener('click', () => {
-            adminState.bodySide = 'body';
-            renderBodyMap();
-        });
-
-        host.querySelector('#backdrop-new-client-btn')?.addEventListener('click', () => {
-            adminHooks.openClientModal(null);
-        });
         return;
     }
 

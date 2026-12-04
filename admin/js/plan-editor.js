@@ -1,6 +1,6 @@
 /* ====================================================================
-   AVANGUARD PT v3.1 — PLAN EDITOR 65/35 (VISUALE + TESTO AI | PREVIEW)
-   Multi-blocco con carichi separati, progressioni S0-S9, Gemini & Voice
+   AVANGUARD PT v3.1 — PLAN EDITOR 65/35 (VISUALE EXCEL + TESTO AI | PREVIEW)
+   Griglia settimanale S1..SN con propagazione a cascata, multi-blocco & AI
    ==================================================================== */
 
 import { api } from './api.js';
@@ -22,7 +22,7 @@ let _detailDraft = null;
 let _speechRec = null;
 let _isListening = false;
 
-/* ---------- HELPER DATE & BLOCCHI ---------- */
+/* ---------- HELPER DATE, BLOCCHI & PROGRESSIONE ---------- */
 function addDaysIso(isoDate, deltaDays) {
     if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return '';
     const [y, m, d] = isoDate.split('-').map(Number);
@@ -78,6 +78,14 @@ function getExerciseTargetForWeek(ex, weekNum) {
     return ex.target || '3x10';
 }
 
+function getGridCellValue(ex, weekIdx) {
+    if (Array.isArray(ex.progression) && typeof ex.progression[weekIdx] === 'string') {
+        return ex.progression[weekIdx];
+    }
+    if (typeof ex.target === 'string') return ex.target;
+    return '';
+}
+
 function getExerciseRestsForWeek(ex, weekNum) {
     const key = String(weekNum ?? 1);
     if (ex.restsByWeek && Array.isArray(ex.restsByWeek[key])) {
@@ -98,8 +106,78 @@ function computeHasWeeklyProg(ex, totalWeeks) {
     return false;
 }
 
+function hasCustomRestsByWeek(ex, totalWeeks) {
+    if (!ex.restsByWeek || typeof ex.restsByWeek !== 'object') return false;
+    const baseR = JSON.stringify(getExerciseRestsForWeek(ex, 1));
+    for (let w = 2; w <= totalWeeks; w++) {
+        if (JSON.stringify(getExerciseRestsForWeek(ex, w)) !== baseR) return true;
+    }
+    return false;
+}
+
 function planHasWeek0(days) {
     return (days || []).some(d => (d.exercises || []).some(ex => !!ex.week0Target));
+}
+
+function ensureExerciseProgression(ex, totalWeeks) {
+    const prev = Array.isArray(ex.progression) ? ex.progression : [];
+    let lastNonEmpty = '';
+    for (let i = prev.length - 1; i >= 0; i--) {
+        if (typeof prev[i] === 'string' && prev[i].trim() !== '') {
+            lastNonEmpty = prev[i];
+            break;
+        }
+    }
+    if (!lastNonEmpty && typeof ex.target === 'string' && ex.target.trim() !== '') {
+        lastNonEmpty = ex.target;
+    }
+
+    const next = Array.from({ length: totalWeeks }, (_, i) => {
+        if (i < prev.length && typeof prev[i] === 'string') return prev[i];
+        return lastNonEmpty;
+    });
+
+    ex.progression = next;
+    if (next[0] !== undefined) ex.target = next[0];
+    return next;
+}
+
+function syncPlanDuration(days, newTotalWeeks) {
+    const total = Math.max(6, Math.min(9, Number(newTotalWeeks) || 6));
+    for (const d of days || []) {
+        for (const ex of d.exercises || []) {
+            const oldLen = Array.isArray(ex.progression) ? ex.progression.length : 0;
+            ensureExerciseProgression(ex, total);
+
+            if (ex.restsByWeek && typeof ex.restsByWeek === 'object' && !Array.isArray(ex.restsByWeek)) {
+                const lastRestKey = oldLen > 0 ? String(oldLen) : '1';
+                const lastRest = Array.isArray(ex.restsByWeek[lastRestKey])
+                    ? [...ex.restsByWeek[lastRestKey]]
+                    : (Array.isArray(ex.rests) ? [...ex.rests] : []);
+
+                if (total > oldLen && lastRest.length > 0) {
+                    for (let w = Math.max(1, oldLen + 1); w <= total; w++) {
+                        if (!Array.isArray(ex.restsByWeek[String(w)])) {
+                            ex.restsByWeek[String(w)] = [...lastRest];
+                        }
+                    }
+                }
+
+                for (const key of Object.keys(ex.restsByWeek)) {
+                    const n = Number(key);
+                    if (Number.isInteger(n) && n > total) {
+                        delete ex.restsByWeek[key];
+                    }
+                }
+
+                if (Object.keys(ex.restsByWeek).length === 0) {
+                    ex.restsByWeek = null;
+                }
+            }
+
+            ex.hasWeeklyProg = computeHasWeeklyProg(ex, total);
+        }
+    }
 }
 
 function makeDefaultDay(index) {
@@ -113,7 +191,8 @@ function makeDefaultDay(index) {
 }
 
 function makeExercisePayload(name, target = '3x10', rest = "2'", coachNote = '', totalWeeks = 6) {
-    const blocks = parseTargetBlocks(target || '3x10');
+    const cleanTarget = typeof target === 'string' ? target : '';
+    const blocks = parseTargetBlocks(cleanTarget || '3x10');
     const restParts = rest
         ? String(rest).split(/[+/]/).map(normalizeRestLabel).filter(Boolean)
         : [];
@@ -123,9 +202,9 @@ function makeExercisePayload(name, target = '3x10', rest = "2'", coachNote = '',
 
     const obj = {
         id: `e_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-        name: name || 'Nuovo esercizio',
-        target: target || '3x10',
-        progression: Array(totalWeeks).fill(target || '3x10'),
+        name: name || '',
+        target: cleanTarget,
+        progression: Array(totalWeeks).fill(cleanTarget),
         rests: alignedRests,
         restsByWeek: null,
         week0Target: null,
@@ -420,7 +499,7 @@ export function openPlanEditorForClient(client, existingPlan = null) {
         ed.mode = 'edit';
         ed.planId = existingPlan.id;
         ed.title = existingPlan.title || 'Scheda';
-        ed.total_weeks = Number(existingPlan.total_weeks) || 6;
+        ed.total_weeks = Math.max(6, Math.min(9, Number(existingPlan.total_weeks) || 6));
         ed.channel = existingPlan.channel || 'privato';
         ed.price = existingPlan.price != null ? String(existingPlan.price) : '';
         ed.is_paid = !!existingPlan.is_paid;
@@ -429,6 +508,7 @@ export function openPlanEditorForClient(client, existingPlan = null) {
         ed.days = Array.isArray(existingPlan.days_json) && existingPlan.days_json.length > 0
             ? JSON.parse(JSON.stringify(existingPlan.days_json))
             : [makeDefaultDay(0)];
+        syncPlanDuration(ed.days, ed.total_weeks);
     } else {
         const nextNum = (client.plans_history?.length || 0) + 1;
         ed.mode = 'create';
@@ -478,12 +558,36 @@ function syncMetaInputsFromState() {
     document.getElementById('plan-paid-wrap')?.classList.toggle('hidden', isStudio);
 }
 
-/* ---------- RENDER MODALITÀ VISUALE ---------- */
+/* ---------- HELPER HIGHLIGHTS CELLA EXCEL ---------- */
+function syncRowStepHighlights(tr, progression) {
+    if (!tr || !Array.isArray(progression)) return;
+    tr.querySelectorAll('input[data-grid-week]').forEach((inp) => {
+        const wIdx = Number(inp.dataset.gridWeek);
+        const cur = String(progression[wIdx] || '').trim();
+        const prev = wIdx > 0 ? String(progression[wIdx - 1] || '').trim() : cur;
+        const isStep = wIdx > 0 && cur !== '' && prev !== '' && cur !== prev;
+        inp.classList.toggle('is-step-change', isStep);
+    });
+}
+
+function focusGridCell(rowIdx, colKey) {
+    const dayHost = document.getElementById('plan-active-day-editor');
+    if (!dayHost) return;
+    const selector = `input[data-ex-idx="${rowIdx}"][data-grid-col="${colKey}"]`;
+    const nextInp = dayHost.querySelector(selector);
+    if (nextInp) {
+        nextInp.focus();
+        nextInp.select?.();
+    }
+}
+
+/* ---------- RENDER MODALITÀ VISUALE (GRIGLIA EXCEL CON FORWARD-FILL) ---------- */
 export function renderPlanEditorBody() {
     const ed = adminState.editor;
     if (ed.days.length === 0) ed.days.push(makeDefaultDay(0));
     if (ed.activeDayIdx >= ed.days.length) ed.activeDayIdx = ed.days.length - 1;
 
+    const totalWeeks = Math.max(6, Math.min(9, Number(ed.total_weeks) || 6));
     const curWeek = ed.previewWeek || 1;
 
     const tabsEl = document.getElementById('plan-editor-days-tabs');
@@ -506,36 +610,119 @@ export function renderPlanEditorBody() {
     ];
 
     const dayExercises = activeDay.exercises || [];
-    const exercisesHtml = dayExercises.map((ex, eIdx) => {
-        const targetVal = getExerciseTargetForWeek(ex, curWeek);
-        const restsArr = getExerciseRestsForWeek(ex, curWeek);
-        const restVal = restsArr.filter(Boolean).join(' + ');
-        const blocks = parseTargetBlocks(targetVal);
-        const isVar = computeHasWeeklyProg(ex, ed.total_weeks);
-
+    const weekHeadersHtml = Array.from({ length: totalWeeks }, (_, wIdx) => {
+        const wNum = wIdx + 1;
+        const isActiveWk = curWeek === wNum;
         return `
-            <div class="ex-editor-row" data-ex-idx="${eIdx}">
-                <div class="ex-editor-top">
-                    <input type="text" class="input-field" data-ed-ex-field="name" data-ex-idx="${eIdx}" value="${escapeHtml(ex.name || '')}" placeholder="Nome esercizio">
-                    <input type="text" class="input-field mono" data-ed-ex-field="target" data-ex-idx="${eIdx}" value="${escapeHtml(targetVal)}" placeholder="es. 2x8 + 2x10">
-                    <input type="text" class="input-field mono" data-ed-ex-field="rest" data-ex-idx="${eIdx}" value="${escapeHtml(restVal)}" placeholder="Rec. es. 2'">
-                    <div style="display:flex;gap:4px;">
-                        <button type="button" class="btn btn-ghost btn-sm" data-ed-detail-ex="${eIdx}" title="Progressione settimanale e recuperi per blocco">⚙ S1–S${ed.total_weeks}</button>
-                        <button type="button" class="btn btn-ghost btn-sm" data-ed-move-ex="${eIdx}" data-dir="-1" ${eIdx === 0 ? 'disabled' : ''} title="Sposta su">↑</button>
-                        <button type="button" class="btn btn-ghost btn-sm" data-ed-move-ex="${eIdx}" data-dir="1" ${eIdx === dayExercises.length - 1 ? 'disabled' : ''} title="Sposta giù">↓</button>
-                        <button type="button" class="btn btn-danger btn-sm" data-ed-del-ex="${eIdx}" title="Rimuovi">×</button>
-                    </div>
-                </div>
-                <div class="ex-editor-bottom">
-                    <input type="text" class="input-field" style="font-size:12px;flex:1;" data-ed-ex-field="coachNote" data-ex-idx="${eIdx}" value="${escapeHtml(ex.coachNote || '')}" placeholder="Note tecniche / TUT / fermo / squeeze (opzionale)">
-                    <div class="ex-editor-meta-pills">
-                        ${blocks.length > 1 ? `<span class="ex-mini-tag is-multi">${blocks.length} carichi</span>` : ''}
-                        ${isVar ? '<span class="ex-mini-tag is-prog">↗ Prog. S1–S' + ed.total_weeks + '</span>' : ''}
-                    </div>
-                </div>
-            </div>
+            <th class="col-week ${isActiveWk ? 'is-active-week' : ''}">
+                <button type="button" class="plan-grid-week-th" data-grid-focus-week="${wNum}" title="Mostra S${wNum} nell'anteprima live">S${wNum}</button>
+            </th>
         `;
     }).join('');
+
+    const rowsHtml = dayExercises.map((ex, eIdx) => {
+        const prog = ensureExerciseProgression(ex, totalWeeks);
+        const restsArr = getExerciseRestsForWeek(ex, 1);
+        const restVal = restsArr.filter(Boolean).join(' + ');
+        const hasAdvanced = !!ex.week0Target || hasCustomRestsByWeek(ex, totalWeeks);
+
+        const weekCellsHtml = Array.from({ length: totalWeeks }, (_, wIdx) => {
+            const val = getGridCellValue(ex, wIdx);
+            const prevVal = wIdx > 0 ? getGridCellValue(ex, wIdx - 1) : val;
+            const isStep = wIdx > 0 && val.trim() !== '' && prevVal.trim() !== '' && val.trim() !== prevVal.trim();
+            return `
+                <td class="col-week">
+                    <input
+                        type="text"
+                        class="plan-grid-input mono ${isStep ? 'is-step-change' : ''}"
+                        data-ex-idx="${eIdx}"
+                        data-grid-week="${wIdx}"
+                        data-grid-col="w${wIdx}"
+                        value="${escapeHtml(val)}"
+                        placeholder="${wIdx === 0 ? '3x10' : '—'}"
+                        autocomplete="off"
+                    >
+                </td>
+            `;
+        }).join('');
+
+        return `
+            <tr data-grid-row="${eIdx}">
+                <td class="col-ex">
+                    <div class="plan-grid-ex-cell">
+                        <span class="plan-grid-row-num tabular-nums">${eIdx + 1}</span>
+                        <input
+                            type="text"
+                            class="plan-grid-input plan-grid-name-input"
+                            data-ex-idx="${eIdx}"
+                            data-ed-ex-field="name"
+                            data-grid-col="name"
+                            value="${escapeHtml(ex.name || '')}"
+                            placeholder="Nome esercizio"
+                            autocomplete="off"
+                        >
+                    </div>
+                </td>
+                ${weekCellsHtml}
+                <td class="col-rest">
+                    <input
+                        type="text"
+                        class="plan-grid-input mono"
+                        data-ex-idx="${eIdx}"
+                        data-ed-ex-field="rest"
+                        data-grid-col="rest"
+                        value="${escapeHtml(restVal)}"
+                        placeholder="2'"
+                        autocomplete="off"
+                    >
+                </td>
+                <td class="col-note">
+                    <input
+                        type="text"
+                        class="plan-grid-input"
+                        data-ex-idx="${eIdx}"
+                        data-ed-ex-field="coachNote"
+                        data-grid-col="note"
+                        value="${escapeHtml(ex.coachNote || '')}"
+                        placeholder="TUT, fermo, note..."
+                        autocomplete="off"
+                    >
+                </td>
+                <td class="col-actions">
+                    <div class="plan-grid-actions">
+                        <button type="button" tabindex="-1" class="plan-grid-icon-btn ${hasAdvanced ? 'has-adv' : ''}" data-ed-detail-ex="${eIdx}" title="Opzioni avanzate (S0, recuperi per settimana/blocco)">⚙</button>
+                        <button type="button" tabindex="-1" class="plan-grid-icon-btn" data-ed-move-ex="${eIdx}" data-dir="-1" ${eIdx === 0 ? 'disabled' : ''} title="Sposta su">↑</button>
+                        <button type="button" tabindex="-1" class="plan-grid-icon-btn" data-ed-move-ex="${eIdx}" data-dir="1" ${eIdx === dayExercises.length - 1 ? 'disabled' : ''} title="Sposta giù">↓</button>
+                        <button type="button" tabindex="-1" class="plan-grid-icon-btn is-danger" data-ed-del-ex="${eIdx}" title="Rimuovi esercizio">×</button>
+                    </div>
+                </td>
+            </tr>
+        `;
+    }).join('');
+
+    const gridBlockHtml = dayExercises.length > 0
+        ? `
+            <div class="plan-grid-hint">
+                <span>✦ <strong>Cascata automatica:</strong> modificando una settimana il valore si propaga fino a <strong>S${totalWeeks}</strong> lasciando intatte le precedenti. Usa <kbd>Tab</kbd> / <kbd>Invio</kbd> per muoverti.</span>
+            </div>
+            <div class="plan-grid-scroll">
+                <table class="plan-excel-table" aria-label="Tabella esercizi e progressioni">
+                    <thead>
+                        <tr>
+                            <th class="col-ex">Esercizio</th>
+                            ${weekHeadersHtml}
+                            <th class="col-rest">Rec.</th>
+                            <th class="col-note">Note</th>
+                            <th class="col-actions">Azioni</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${rowsHtml}
+                    </tbody>
+                </table>
+            </div>
+        `
+        : '<div class="empty-state-box" style="margin-bottom:10px;">Nessun esercizio in questo giorno. Aggiungilo qui sotto oppure passa alla scheda <strong>Testo</strong> e usa ✦ Gemini.</div>';
 
     editorHost.innerHTML = `
         <div class="form-grid-2" style="margin-bottom:12px;">
@@ -555,7 +742,7 @@ export function renderPlanEditorBody() {
         </div>
 
         <div id="ed-exercises-list">
-            ${exercisesHtml || '<div class="empty-state-box" style="margin-bottom:10px;">Nessun esercizio in questo giorno. Aggiungilo qui sotto oppure passa alla scheda <strong>Testo</strong> e usa ✦ Gemini.</div>'}
+            ${gridBlockHtml}
         </div>
 
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
@@ -663,7 +850,7 @@ export function renderPlanLivePreview() {
         return;
     }
 
-    // Anteprima App Client (multi-blocco con carichi separati!)
+    // Anteprima App Client (multi-blocco con carichi separati)
     const activeDay = ed.days[ed.activeDayIdx] || ed.days[0];
     const hasW0 = planHasWeek0(ed.days);
     const weekNums = [];
@@ -813,7 +1000,6 @@ function setDetailModalMode(nextMode) {
     if (!_detailDraft) return;
     const mode = nextMode === 'weekly' ? 'weekly' : 'uniform';
 
-    // Sincronizza i dati quando si passa da una tab all'altra
     if (mode === 'weekly' && _detailDraft.mode === 'uniform') {
         const t = _detailDraft.uniformTarget.trim() || '3x10';
         const r = [..._detailDraft.uniformRests];
@@ -857,7 +1043,6 @@ function openExerciseDetailModal(exIdx) {
         return { target: t, rests: r.slice(0, bLen) };
     });
 
-    // Verifica se le settimane S1..SN variano tra loro (indipendentemente da S0)
     const variesAcrossWeeks = weeks.some((wk, idx) =>
         idx > 0 && (wk.target !== weeks[0].target || JSON.stringify(wk.rests) !== JSON.stringify(weeks[0].rests))
     );
@@ -1211,8 +1396,9 @@ export function initPlanEditorEvents() {
     });
 
     document.getElementById('plan-weeks-select')?.addEventListener('change', (e) => {
-        const w = Number(e.target.value) || 6;
+        const w = Math.max(6, Math.min(9, Number(e.target.value) || 6));
         adminState.editor.total_weeks = w;
+        syncPlanDuration(adminState.editor.days, w);
         if ((adminState.editor.previewWeek || 1) > w) adminState.editor.previewWeek = w;
         adminState.editor.recontact_date = addDaysIso(adminState.editor.start_date, w * 7 - 7);
         document.getElementById('plan-recontact-date').value = adminState.editor.recontact_date;
@@ -1361,13 +1547,13 @@ export function initPlanEditorEvents() {
             if (res.meta?.detectedWeeks) {
                 adminState.editor.total_weeks = Math.max(6, Math.min(9, res.meta.detectedWeeks));
             }
+            syncPlanDuration(adminState.editor.days, adminState.editor.total_weeks);
             adminState.editor.isDirty = true;
 
             syncMetaInputsFromState();
             renderPlanEditorBody();
             renderPlanLivePreview();
 
-            // Aggiorna anche il testo formattato pulito così resta pronto per ulteriori edit
             ta.value = serializeDaysToText(adminState.editor.days, adminState.editor.total_weeks);
             setTextAiStatus(`✦ Trasformazione completata: ${res.meta?.daysCount || res.days.length} giorni e ${res.meta?.exercisesCount || 0} esercizi pronti nell'anteprima.`);
             showToast('Scheda trasformata con Gemini AI!');
@@ -1380,7 +1566,7 @@ export function initPlanEditorEvents() {
         }
     });
 
-    // Delegation editor giorno attivo (Visuale)
+    // Delegation editor giorno attivo (Griglia Excel-like + Forward-Fill)
     const dayHost = document.getElementById('plan-active-day-editor');
     dayHost?.addEventListener('input', (e) => {
         const ed = adminState.editor;
@@ -1396,44 +1582,123 @@ export function initPlanEditorEvents() {
             return;
         }
 
+        // Propagazione automatica a cascata (Forward-Fill) sulle celle S1..SN
+        if (e.target.dataset?.gridWeek !== undefined) {
+            const idx = Number(e.target.dataset.exIdx);
+            const wIdx = Number(e.target.dataset.gridWeek);
+            const ex = day.exercises[idx];
+            if (!ex) return;
+
+            const totalWeeks = ed.total_weeks;
+            const val = e.target.value;
+            const prog = ensureExerciseProgression(ex, totalWeeks);
+            const tr = e.target.closest('tr');
+
+            for (let w = wIdx; w < totalWeeks; w++) {
+                prog[w] = val;
+                if (w > wIdx && tr) {
+                    const nextCell = tr.querySelector(`input[data-grid-week="${w}"]`);
+                    if (nextCell && nextCell.value !== val) {
+                        nextCell.value = val;
+                    }
+                }
+            }
+
+            ex.progression = prog;
+            ex.target = prog[0] || '';
+            ex.hasWeeklyProg = computeHasWeeklyProg(ex, totalWeeks);
+            ed.isDirty = true;
+
+            syncRowStepHighlights(tr, prog);
+            renderPlanLivePreview();
+            return;
+        }
+
         const field = e.target.dataset?.edExField;
         if (field) {
             const idx = Number(e.target.dataset.exIdx);
             const ex = day.exercises[idx];
             if (!ex) return;
-            const curWeek = ed.previewWeek || 1;
             ed.isDirty = true;
 
             if (field === 'name') {
                 ex.name = e.target.value;
-            } else if (field === 'target') {
-                const val = e.target.value.trim().replace(/×/g, 'x') || '3x10';
-                const prev = Array.isArray(ex.progression) ? ex.progression : [];
-                const isUniform = prev.length === 0 || prev.every(v => v === prev[0]);
-                if (isUniform) {
-                    ex.progression = Array(ed.total_weeks).fill(val);
-                    ex.target = val;
-                } else {
-                    const nextProg = Array.from({ length: ed.total_weeks }, (_, i) => prev[i] || prev[0] || val);
-                    nextProg[Math.max(0, curWeek - 1)] = val;
-                    ex.progression = nextProg;
-                    ex.target = nextProg[0];
-                }
             } else if (field === 'rest') {
                 const parts = e.target.value.split(/[+/]/).map(normalizeRestLabel).filter(Boolean);
-                if (ex.restsByWeek) {
-                    if (parts.length > 0) ex.restsByWeek[String(curWeek)] = parts;
-                    else delete ex.restsByWeek[String(curWeek)];
+                ex.rests = parts;
+                if (ex.restsByWeek && typeof ex.restsByWeek === 'object') {
+                    // Mantiene eventuale S0, ma uniforma S1..SN sul recupero editato in griglia
+                    if (ex.restsByWeek['0']) {
+                        const keepW0 = ex.restsByWeek['0'];
+                        ex.restsByWeek = { '0': keepW0 };
+                        if (parts.length > 0) {
+                            for (let w = 1; w <= ed.total_weeks; w++) {
+                                ex.restsByWeek[String(w)] = [...parts];
+                            }
+                        }
+                    } else {
+                        ex.restsByWeek = null;
+                    }
                 }
-                if (curWeek === 1 || !ex.restsByWeek) {
-                    ex.rests = parts;
-                }
+                ex.hasWeeklyProg = computeHasWeeklyProg(ex, ed.total_weeks);
             } else if (field === 'coachNote') {
                 const n = e.target.value.trim();
                 if (n) ex.coachNote = n;
                 else delete ex.coachNote;
             }
             renderPlanLivePreview();
+        }
+    });
+
+    // Navigazione rapida da tastiera nella griglia Excel (Invio / Frecce su-giù)
+    dayHost?.addEventListener('keydown', (e) => {
+        const colKey = e.target.dataset?.gridCol;
+        if (!colKey) return;
+
+        const ed = adminState.editor;
+        const day = ed.days[ed.activeDayIdx];
+        if (!day) return;
+
+        const rowIdx = Number(e.target.dataset.exIdx);
+
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            if (e.shiftKey) {
+                if (rowIdx > 0) focusGridCell(rowIdx - 1, colKey);
+                return;
+            }
+            if (rowIdx + 1 < day.exercises.length) {
+                focusGridCell(rowIdx + 1, colKey);
+            } else {
+                const curEx = day.exercises[rowIdx];
+                const hasContent = curEx && (
+                    String(curEx.name || '').trim() !== '' ||
+                    (Array.isArray(curEx.progression) && curEx.progression.some(v => String(v || '').trim() !== ''))
+                );
+                if (hasContent) {
+                    day.exercises.push(makeExercisePayload('', '', '', '', ed.total_weeks));
+                    ed.isDirty = true;
+                    renderPlanEditorBody();
+                    renderPlanLivePreview();
+                    focusGridCell(day.exercises.length - 1, 'name');
+                }
+            }
+            return;
+        }
+
+        if (e.key === 'ArrowDown') {
+            if (rowIdx + 1 < day.exercises.length) {
+                e.preventDefault();
+                focusGridCell(rowIdx + 1, colKey);
+            }
+            return;
+        }
+
+        if (e.key === 'ArrowUp') {
+            if (rowIdx > 0) {
+                e.preventDefault();
+                focusGridCell(rowIdx - 1, colKey);
+            }
         }
     });
 
@@ -1452,11 +1717,20 @@ export function initPlanEditorEvents() {
         const day = ed.days[ed.activeDayIdx];
         if (!day) return;
 
+        const weekThBtn = e.target.closest('[data-grid-focus-week]');
+        if (weekThBtn) {
+            ed.previewWeek = Number(weekThBtn.dataset.gridFocusWeek) || 1;
+            renderPlanEditorBody();
+            renderPlanLivePreview();
+            return;
+        }
+
         if (e.target.id === 'ed-add-ex-btn') {
-            day.exercises.push(makeExercisePayload('', '3x10', "2'", '', ed.total_weeks));
+            day.exercises.push(makeExercisePayload('', '', '', '', ed.total_weeks));
             ed.isDirty = true;
             renderPlanEditorBody();
             renderPlanLivePreview();
+            focusGridCell(day.exercises.length - 1, 'name');
             return;
         }
 
@@ -1553,7 +1827,6 @@ export function initPlanEditorEvents() {
             const wIdx = Number(e.target.dataset.detWkTarget);
             _detailDraft.weeks[wIdx].target = e.target.value;
 
-            // Aggiorna SOLO i recuperi di questa riga se cambia il numero/nome dei blocchi
             const restsBox = weeksListEl.querySelector(`[data-det-wk-rests="${wIdx}"]`);
             if (restsBox) {
                 const blocks = parseTargetBlocks(e.target.value || '3x10');
@@ -1651,6 +1924,7 @@ export function initPlanEditorEvents() {
                 if (res.meta?.detectedWeeks) {
                     adminState.editor.total_weeks = Math.max(6, Math.min(9, res.meta.detectedWeeks));
                 }
+                syncPlanDuration(adminState.editor.days, adminState.editor.total_weeks);
                 adminState.editor.isDirty = true;
                 syncMetaInputsFromState();
                 renderPlanEditorBody();
@@ -1675,27 +1949,55 @@ export function initPlanEditorEvents() {
             return;
         }
 
+        const totalWeeks = Math.max(6, Math.min(9, Number(ed.total_weeks) || 6));
+
         const cleanDays = ed.days.map((d, idx) => ({
             ...d,
             isOpen: idx === 0,
             exercises: (d.exercises || [])
                 .filter(ex => String(ex.name || '').trim() !== '')
                 .map(ex => {
-                    const target0 = getExerciseTargetForWeek(ex, 1);
-                    const prog = Array.from({ length: ed.total_weeks }, (_, i) => ex.progression?.[i] || target0);
-                    return {
+                    const rawProg = Array.isArray(ex.progression) ? ex.progression : [];
+                    const firstValid = rawProg.find(v => String(v || '').trim() !== '') || ex.target || '3x10';
+                    let lastVal = String(firstValid).trim().replace(/×/g, 'x') || '3x10';
+
+                    const prog = Array.from({ length: totalWeeks }, (_, i) => {
+                        const cell = String(rawProg[i] || '').trim().replace(/×/g, 'x');
+                        if (cell) {
+                            lastVal = cell;
+                            return cell;
+                        }
+                        return lastVal;
+                    });
+
+                    let restsByWeek = null;
+                    if (ex.restsByWeek && typeof ex.restsByWeek === 'object' && !Array.isArray(ex.restsByWeek)) {
+                        const cleaned = {};
+                        for (const [k, v] of Object.entries(ex.restsByWeek)) {
+                            const num = Number(k);
+                            if (Array.isArray(v) && v.length > 0 && (k === '0' || (Number.isInteger(num) && num >= 1 && num <= totalWeeks))) {
+                                cleaned[k] = v;
+                            }
+                        }
+                        if (Object.keys(cleaned).length > 0) restsByWeek = cleaned;
+                    }
+
+                    const normalizedEx = {
                         ...ex,
+                        name: String(ex.name || '').trim(),
                         target: prog[0],
                         progression: prog,
-                        hasWeeklyProg: computeHasWeeklyProg({ ...ex, progression: prog }, ed.total_weeks),
+                        restsByWeek,
                     };
+                    normalizedEx.hasWeeklyProg = computeHasWeeklyProg(normalizedEx, totalWeeks);
+                    return normalizedEx;
                 }),
         }));
 
         const payload = {
             client_id: ed.clientId,
             title: ed.title.trim() || 'Scheda 1',
-            total_weeks: ed.total_weeks,
+            total_weeks: totalWeeks,
             days_json: cleanDays,
             channel: ed.channel,
             price: ed.channel === 'studio' ? null : (ed.price !== '' ? Number(ed.price) : null),

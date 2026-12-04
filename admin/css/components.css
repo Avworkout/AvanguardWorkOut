@@ -2647,3 +2647,290 @@ html[data-card-bg="5"] #body-stage .stage-backdrop-content::before {
     65%  { transform: scale(1.06) rotate(7deg); }
     100% { transform: scale(1) rotate(0deg); }
 }
+
+/* ====================================================================
+   PLAN EDITOR — VISTA VISUALE STILE EXCEL CON PROPAGAZIONE A CASCATA
+   ==================================================================== */
+
+.editor-builder-card,
+.builder-pane {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.plan-grid-hint {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 11px;
+    margin-bottom: 10px;
+    border-radius: 10px;
+    background: rgba(var(--amber-rgb, 226, 184, 59), 0.08);
+    border: 1px solid rgba(var(--amber-rgb, 226, 184, 59), 0.22);
+    font-size: 11.5px;
+    color: var(--text-muted);
+    line-height: 1.4;
+}
+.plan-grid-hint strong {
+    color: var(--text);
+}
+.plan-grid-hint kbd {
+    display: inline-block;
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--text);
+}
+
+.plan-grid-scroll {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    border-radius: 13px;
+    border: 1px solid var(--glass-border);
+    background: rgba(8, 10, 16, 0.72);
+    -webkit-overflow-scrolling: touch;
+}
+
+.plan-excel-table {
+    width: max-content;
+    min-width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    table-layout: fixed;
+}
+
+.plan-excel-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: #131824;
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    text-align: center;
+    padding: 8px 6px;
+    border-bottom: 1px solid var(--glass-border-strong);
+    border-right: 1px solid rgba(255, 255, 255, 0.06);
+    white-space: nowrap;
+}
+.plan-excel-table thead th:last-child {
+    border-right: 0;
+}
+
+.plan-excel-table thead th.col-ex {
+    left: 0;
+    z-index: 6;
+    text-align: left;
+    padding-left: 12px;
+    box-shadow: 4px 0 12px rgba(0, 0, 0, 0.36);
+}
+
+.plan-excel-table tbody td {
+    padding: 4px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    border-right: 1px solid rgba(255, 255, 255, 0.05);
+    vertical-align: middle;
+    background: rgba(11, 14, 21, 0.62);
+}
+.plan-excel-table tbody td:last-child {
+    border-right: 0;
+}
+.plan-excel-table tbody tr:last-child td {
+    border-bottom: 0;
+}
+.plan-excel-table tbody tr:nth-child(even) td {
+    background: rgba(16, 20, 30, 0.64);
+}
+.plan-excel-table tbody tr:hover td {
+    background: rgba(255, 255, 255, 0.035);
+}
+
+/* Colonna Nome Esercizio Sticky a Sinistra */
+.plan-excel-table th.col-ex,
+.plan-excel-table td.col-ex {
+    width: 215px;
+    min-width: 215px;
+}
+.plan-excel-table tbody td.col-ex {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    background: #10141f;
+    box-shadow: 4px 0 12px rgba(0, 0, 0, 0.32);
+}
+.plan-excel-table tbody tr:nth-child(even) td.col-ex {
+    background: #131826;
+}
+.plan-excel-table tbody tr:hover td.col-ex {
+    background: #181e2f;
+}
+
+.plan-excel-table th.col-week,
+.plan-excel-table td.col-week {
+    width: 96px;
+    min-width: 96px;
+}
+
+.plan-excel-table th.col-rest,
+.plan-excel-table td.col-rest {
+    width: 82px;
+    min-width: 82px;
+}
+
+.plan-excel-table th.col-note,
+.plan-excel-table td.col-note {
+    width: 170px;
+    min-width: 170px;
+}
+
+.plan-excel-table th.col-actions,
+.plan-excel-table td.col-actions {
+    width: 118px;
+    min-width: 118px;
+}
+
+.plan-grid-week-th {
+    width: 100%;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    cursor: pointer;
+    padding: 2px 4px;
+    border-radius: 6px;
+    transition: background-color 0.14s ease, color 0.14s ease;
+}
+.plan-grid-week-th:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text);
+}
+.plan-excel-table thead th.col-week.is-active-week {
+    background: rgba(var(--amber-rgb, 226, 184, 59), 0.16);
+    color: var(--amber);
+    border-bottom-color: var(--amber);
+}
+
+.plan-grid-ex-cell {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+.plan-grid-row-num {
+    width: 18px;
+    text-align: center;
+    font-size: 10.5px;
+    font-weight: 800;
+    color: var(--text-dim);
+    flex-shrink: 0;
+}
+
+.plan-grid-input {
+    width: 100%;
+    height: 32px;
+    padding: 0 8px;
+    border-radius: 7px;
+    border: 1px solid transparent;
+    background: rgba(255, 255, 255, 0.035);
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 600;
+    outline: none;
+    transition: border-color 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
+}
+.plan-grid-input::placeholder {
+    color: var(--text-dim);
+    font-weight: 500;
+}
+.plan-grid-input:hover {
+    border-color: rgba(255, 255, 255, 0.11);
+    background: rgba(255, 255, 255, 0.055);
+}
+.plan-grid-input:focus {
+    border-color: var(--amber);
+    background: rgba(7, 9, 14, 0.92);
+    box-shadow: 0 0 0 2px var(--amber-soft);
+}
+
+.plan-excel-table td.col-week .plan-grid-input,
+.plan-excel-table td.col-rest .plan-grid-input {
+    text-align: center;
+    padding: 0 6px;
+}
+
+.plan-grid-name-input {
+    font-weight: 700;
+}
+
+/* Cella con variazione di progressione rispetto alla settimana precedente */
+.plan-grid-input.is-step-change {
+    background: rgba(var(--amber-rgb, 226, 184, 59), 0.14);
+    border-color: rgba(var(--amber-rgb, 226, 184, 59), 0.36);
+    color: #ffffff;
+}
+
+.plan-grid-actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+}
+
+.plan-grid-icon-btn {
+    width: 25px;
+    height: 26px;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.13s ease;
+}
+.plan-grid-icon-btn:hover:not(:disabled) {
+    color: var(--text);
+    border-color: var(--glass-border-strong);
+    background: rgba(255, 255, 255, 0.10);
+}
+.plan-grid-icon-btn:disabled {
+    opacity: 0.32;
+    cursor: not-allowed;
+}
+.plan-grid-icon-btn.has-adv {
+    color: var(--amber);
+    border-color: var(--amber-border);
+    background: var(--amber-soft);
+}
+.plan-grid-icon-btn.is-danger:hover:not(:disabled) {
+    background: var(--danger);
+    border-color: var(--danger);
+    color: #ffffff;
+}
+
+@media (max-width: 720px) {
+    .plan-excel-table th.col-ex,
+    .plan-excel-table td.col-ex {
+        width: 155px;
+        min-width: 155px;
+    }
+    .plan-excel-table th.col-week,
+    .plan-excel-table td.col-week {
+        width: 84px;
+        min-width: 84px;
+    }
+    .plan-grid-row-num {
+        display: none;
+    }
+}
