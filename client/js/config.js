@@ -133,7 +133,7 @@ export function getDayIconSvg(day) {
 }
 
 export function getResolvedTheme(themeKey, mode) {
-    const t = THEMES[themeKey] || THEMES.red;
+    const t = THEMES[themeKey] || THEMES.yellow;
     if (t.adaptive) {
         return mode === 'light'
             ? { 400: '#3f3f46', 500: '#18181b', 600: '#09090b', 700: '#000000', rgb: '24, 24, 27', contrast: '#ffffff' }

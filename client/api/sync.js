@@ -134,6 +134,59 @@ function buildSupabaseHeaders(serviceKey, extra = {}) {
     return headers;
 }
 
+function extractTrainerDisplayName(record) {
+    if (!isPlainObject(record)) return '';
+    const candidates = [
+        record.display_name,
+        record.full_name,
+        record.coach_name,
+        record.name,
+        record.brand_name,
+        record.studio_name,
+    ];
+    for (const val of candidates) {
+        if (typeof val === 'string' && val.trim()) {
+            return val.trim().slice(0, 80);
+        }
+    }
+    return '';
+}
+
+async function resolveCoachName(supabaseUrl, serviceKey, headers, trainerId) {
+    if (!trainerId) return '';
+
+    const encodedId = encodeURIComponent(trainerId);
+    for (const table of ['trainers', 'profiles']) {
+        try {
+            const res = await fetch(
+                `${supabaseUrl}/rest/v1/${table}?id=eq.${encodedId}&select=*&limit=1`,
+                { headers }
+            );
+            if (!res.ok) continue;
+            const rows = await res.json().catch(() => []);
+            const found = extractTrainerDisplayName(rows[0]);
+            if (found) return found;
+        } catch (_) {}
+    }
+
+    // Fallback: user_metadata di Supabase Auth (non espone mai l'email)
+    try {
+        const authRes = await fetch(`${supabaseUrl}/auth/v1/admin/users/${encodedId}`, {
+            headers: {
+                apikey: serviceKey,
+                Authorization: `Bearer ${serviceKey}`,
+            },
+        });
+        if (authRes.ok) {
+            const userObj = await authRes.json().catch(() => null);
+            const found = extractTrainerDisplayName(userObj?.user_metadata);
+            if (found) return found;
+        }
+    } catch (_) {}
+
+    return (process.env.COACH_DEFAULT_NAME || '').trim().slice(0, 80);
+}
+
 function remapLegacyLogsForPlans(sourceMap, legacyUserId, allPlans, fallbackPlanId) {
     const out = isPlainObject(sourceMap) ? { ...sourceMap } : {};
     if (!legacyUserId || !fallbackPlanId || allPlans.length === 0) return out;
@@ -167,7 +220,7 @@ function remapLegacyLogsForPlans(sourceMap, legacyUserId, allPlans, fallbackPlan
     return out;
 }
 
-function buildClientStatePayload(client, allPlansRaw, progress, feedbackRows) {
+function buildClientStatePayload(client, allPlansRaw, progress, feedbackRows, coachName = '') {
     const uiPrefs = isPlainObject(progress?.ui_prefs) ? progress.ui_prefs : {};
     const legacyPrimaryId = (typeof uiPrefs.primaryUserId === 'string' && uiPrefs.primaryUserId.trim())
         ? uiPrefs.primaryUserId.trim()
@@ -282,9 +335,10 @@ function buildClientStatePayload(client, allPlansRaw, progress, feedbackRows) {
         carried,
         bodyWeight,
         bodyWeightGoal,
-        theme: typeof uiPrefs.theme === 'string' && uiPrefs.theme ? uiPrefs.theme : 'red',
+        theme: typeof uiPrefs.theme === 'string' && uiPrefs.theme ? uiPrefs.theme : 'yellow',
         mode: uiPrefs.mode === 'light' ? 'light' : 'dark',
         bgStyle: clampInt(uiPrefs.bgStyle, 1, 18, 1),
+        coachName: typeof coachName === 'string' ? coachName.trim() : '',
         updatedAt: effectiveUpdatedAt,
         dislikes,
     };
@@ -330,7 +384,7 @@ module.exports = async (req, res) => {
     try {
         // ---------- GET: lettura di tutte le schede attive (ZERO campi segreti PT) ----------
         if (req.method === 'GET') {
-            const clientUrl = `${SUPABASE_URL}/rest/v1/clients?client_code_hash=eq.${encodeURIComponent(codeHash)}&select=id,name&limit=1`;
+            const clientUrl = `${SUPABASE_URL}/rest/v1/clients?client_code_hash=eq.${encodeURIComponent(codeHash)}&select=id,name,trainer_id&limit=1`;
             const cRes = await fetch(clientUrl, { headers });
             if (!cRes.ok) return res.status(cRes.status).json({ error: 'Errore lettura profilo DB' });
 
@@ -344,10 +398,11 @@ module.exports = async (req, res) => {
             const progUrl = `${SUPABASE_URL}/rest/v1/client_progress?client_id=eq.${encodeURIComponent(client.id)}&select=current_user_id,extra_users_json,current_week,logs,carried,body_weight,body_weight_goal,ui_prefs,updated_at&limit=1`;
             const fbUrl = `${SUPABASE_URL}/rest/v1/exercise_feedback?client_id=eq.${encodeURIComponent(client.id)}&select=feedback_key,plan_id,day_id,exercise_id,exercise_name,day_name,reason,is_resolved,updated_at`;
 
-            const [pRes, prRes, fbRes] = await Promise.all([
+            const [pRes, prRes, fbRes, coachName] = await Promise.all([
                 fetch(plansUrl, { headers }),
                 fetch(progUrl, { headers }),
                 fetch(fbUrl, { headers }),
+                resolveCoachName(SUPABASE_URL, SERVICE_KEY, headers, client.trainer_id),
             ]);
 
             if (!pRes.ok || !prRes.ok) {
@@ -356,9 +411,10 @@ module.exports = async (req, res) => {
 
             const [plans, progresses] = await Promise.all([pRes.json(), prRes.json()]);
             const feedbacks = fbRes.ok ? await fbRes.json().catch(() => []) : [];
-            const state = buildClientStatePayload(client, plans, progresses[0] || null, feedbacks);
+            const state = buildClientStatePayload(client, plans, progresses[0] || null, feedbacks, coachName);
             return res.status(200).json({ state });
-        }
+        }   
+
 
         // ---------- POST: scrittura relazionale multi-scheda offline-safe ----------
         if (req.method === 'POST') {
@@ -531,7 +587,7 @@ module.exports = async (req, res) => {
                     body_weight: isPlainObject(state.bodyWeight) ? state.bodyWeight : {},
                     body_weight_goal: isPlainObject(state.bodyWeightGoal) ? state.bodyWeightGoal : {},
                     ui_prefs: {
-                        theme: typeof state.theme === 'string' && state.theme ? state.theme : 'red',
+                        theme: typeof state.theme === 'string' && state.theme ? state.theme : 'yellow',
                         mode: state.mode === 'light' ? 'light' : 'dark',
                         bgStyle: clampInt(state.bgStyle, 1, 18, 1),
                         primaryUserId,
