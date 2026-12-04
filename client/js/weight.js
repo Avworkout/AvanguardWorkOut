@@ -124,7 +124,7 @@ export function renderWeightChart() {
     const goal = getUserWeightGoal();
 
     const styles = getComputedStyle(document.documentElement);
-    const brandColor = styles.getPropertyValue('--brand-500').trim() || '#f43f5e';
+    const brandColor = styles.getPropertyValue('--brand-500').trim() || '#f59e0b';
     const textDim = styles.getPropertyValue('--text-dim').trim() || '#6b7280';
     const textMain = styles.getPropertyValue('--text').trim() || '#fafafa';
     const surfaceColor = styles.getPropertyValue('--surface').trim() || '#121216';

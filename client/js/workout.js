@@ -146,6 +146,28 @@ export function removeProgramWeek() {
 // ============================================================
 //  RENDER VISTA WORKOUT & CARD ESERCIZIO
 // ============================================================
+function renderCoachAttribution() {
+    const el = document.getElementById('coach-attribution');
+    if (!el) return;
+
+    const coachName = typeof appState.coachName === 'string' ? appState.coachName.trim() : '';
+    if (!coachName) {
+        el.classList.add('hidden');
+        el.innerHTML = '';
+        return;
+    }
+
+    el.innerHTML = `
+        <span class="coach-attribution-pill">
+            <span class="coach-attribution-dot" aria-hidden="true"></span>
+            <span class="coach-attribution-text">
+                Allenato da <strong class="coach-attribution-name">${escapeHtml(coachName)}</strong>
+            </span>
+        </span>
+    `;
+    el.classList.remove('hidden');
+}
+
 export function renderWorkoutView(currentUser) {
     const strip = document.getElementById('day-tabs-strip');
     const container = document.getElementById('active-day-container');
@@ -174,6 +196,7 @@ export function renderWorkoutView(currentUser) {
         }
     }
 
+    renderCoachAttribution();
 
     if (!strip || !container) return;
 
