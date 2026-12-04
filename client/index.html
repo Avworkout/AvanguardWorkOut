@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="it" data-theme="dark">
+<html lang="it" data-theme="dark" data-bg="1">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
@@ -162,7 +162,7 @@
                     mint: ['#00f5a0', '0, 245, 160'],
                     holo: ['#a78bfa', '167, 139, 250'],
                 };
-                const picked = map[s.theme] || map.red;
+                const picked = map[s.theme] || map.yellow;
                 document.documentElement.style.setProperty('--brand-500', picked[0]);
                 document.documentElement.style.setProperty('--brand-rgb', picked[1]);
             } catch (_) {}
@@ -209,6 +209,7 @@
             <div id="plan-tabs-strip" class="plan-tabs-strip hide-scrollbar hidden"></div>
             <div id="day-tabs-strip" class="day-tabs-strip hide-scrollbar"></div>
             <div id="active-day-container"></div>
+            <div id="coach-attribution" class="coach-attribution hidden" aria-label="Informazioni coach"></div>
         </section>
 
         <!-- VIEW 2: PESO CORPOREO -->
