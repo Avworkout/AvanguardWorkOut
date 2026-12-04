@@ -1,9 +1,10 @@
 /* ====================================================================
-   AVANGUARD PT v3.1 — IMPOSTAZIONI (6 TEMI · 4 SFONDI SITO · 5 CARD)
+   AVANGUARD PT v3.1 — IMPOSTAZIONI (6 TEMI · 4 SFONDI SITO · 6 CARD)
    ==================================================================== */
 
 import { escapeHtml, showToast } from './state.js';
 import { syncGrainMassTheme } from './grain-mass.js';
+import { syncCardEffectsTheme } from './card-effects.js';
 
 const PREFS_KEY = 'avanguard_pt_appearance_v1';
 
@@ -24,11 +25,12 @@ export const SITE_BACKGROUNDS = [
 ];
 
 export const CARD_BACKGROUNDS = [
-    { id: '1', name: 'Vetro Ossidiana', desc: 'Glass scuro pulito',     preview: 'linear-gradient(155deg, rgba(255,255,255,0.12), rgba(14,17,25,0.92))' },
-    { id: '2', name: 'Bagliore Tema',   desc: 'Aura viva del tema',     preview: 'radial-gradient(circle at 50% 20%, rgba(var(--amber-rgb, 226,184,59), 0.50), transparent 72%), #0d1018' },
-    { id: '3', name: 'Griglia Studio',  desc: 'Pattern blueprint',      preview: 'linear-gradient(rgba(255,255,255,0.13) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.13) 1px, transparent 1px), #0f141e' },
-    { id: '4', name: 'Carbonio Scuro',  desc: 'Trama carbonio matte',   preview: 'repeating-linear-gradient(135deg, #222733 0 4px, #0b0e14 4px 9px)' },
-    { id: '5', name: 'Grain Mass',      desc: 'Seta particellare live', preview: 'radial-gradient(ellipse 90% 48% at 32% 62%, var(--grain-1, #f5d061) 0%, transparent 62%), radial-gradient(ellipse 85% 44% at 72% 38%, var(--grain-2, #9a5812) 0%, transparent 64%), #07090f' },
+    { id: '1', name: 'Vetro Ossidiana', desc: 'Glass scuro pulito',        preview: 'linear-gradient(155deg, rgba(255,255,255,0.12), rgba(14,17,25,0.92))' },
+    { id: '2', name: 'Bagliore Tema',   desc: 'Aura viva del tema',        preview: 'radial-gradient(circle at 50% 20%, rgba(var(--amber-rgb, 226,184,59), 0.50), transparent 72%), #0d1018' },
+    { id: '3', name: 'Griglia Studio',  desc: 'Pattern blueprint',         preview: 'linear-gradient(rgba(255,255,255,0.13) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.13) 1px, transparent 1px), #0f141e' },
+    { id: '5', name: 'Grain Mass',      desc: 'Seta particellare live',    preview: 'radial-gradient(ellipse 90% 48% at 32% 62%, var(--grain-1, #f5d061) 0%, transparent 62%), radial-gradient(ellipse 85% 44% at 72% 38%, var(--grain-2, #9a5812) 0%, transparent 64%), #07090f' },
+    { id: '6', name: 'Cursor Wave',     desc: 'Griglia interattiva onde',  preview: 'radial-gradient(circle at 58% 46%, rgba(var(--amber-rgb, 226,184,59), 0.55) 0%, transparent 48%), radial-gradient(rgba(255,255,255,0.28) 1.5px, transparent 1.5px), #070a11' },
+    { id: '7', name: 'Voxel Arc',       desc: 'Orizzonte voxel ondulato',  preview: 'radial-gradient(ellipse 110% 55% at 50% 95%, var(--grain-1, #f5d061) 0%, var(--grain-2, #9a5812) 38%, transparent 70%), linear-gradient(180deg, #06080f 0%, #0b101b 100%)' },
 ];
 
 const DEFAULT_PREFS = { theme: 'gold', siteBg: '1', cardBg: '5' };
@@ -86,6 +88,7 @@ export function applyAdminAppearance() {
     root.style.setProperty('--grain-2', theme.grain2);
 
     syncGrainMassTheme(theme.grain1, theme.grain2);
+    syncCardEffectsTheme(theme.grain1, theme.grain2);
 }
 
 export function renderSettingsView() {
@@ -123,13 +126,18 @@ export function renderSettingsView() {
 
     const cardEl = document.getElementById('settings-card-bg-grid');
     if (cardEl) {
-        cardEl.innerHTML = CARD_BACKGROUNDS.map(bg => `
-            <button type="button" class="settings-choice-card is-bg ${bg.id === _prefs.cardBg ? 'active' : ''}" data-set-card-bg="${escapeHtml(bg.id)}">
-                <span class="settings-bg-thumb" style="background:${bg.preview};background-size:${bg.id === '3' ? '14px 14px' : 'cover'};"></span>
-                <span class="settings-choice-name">${escapeHtml(bg.name)}</span>
-                <span class="settings-choice-desc">${escapeHtml(bg.desc)}</span>
-            </button>
-        `).join('');
+        cardEl.innerHTML = CARD_BACKGROUNDS.map(bg => {
+            const bgSize = bg.id === '3'
+                ? '14px 14px'
+                : (bg.id === '6' ? '100% 100%, 10px 10px' : 'cover');
+            return `
+                <button type="button" class="settings-choice-card is-bg ${bg.id === _prefs.cardBg ? 'active' : ''}" data-set-card-bg="${escapeHtml(bg.id)}">
+                    <span class="settings-bg-thumb" style="background:${bg.preview};background-size:${bgSize};"></span>
+                    <span class="settings-choice-name">${escapeHtml(bg.name)}</span>
+                    <span class="settings-choice-desc">${escapeHtml(bg.desc)}</span>
+                </button>
+            `;
+        }).join('');
     }
 }
 

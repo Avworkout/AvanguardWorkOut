@@ -5,6 +5,7 @@
 
 import { getAdminAppearance, getActiveThemeGrainColors } from './settings.js';
 import { mountGrainMass, unmountGrainMass } from './grain-mass.js';
+import { mountCursorWave, mountVoxelArc, unmountCardEffect } from './card-effects.js';
 
 import {
     adminState,
@@ -360,9 +361,12 @@ export function renderBodyMap() {
     const host = document.getElementById('body-map-host');
     if (!host) return;
 
-    // Smonta eventuale canvas WebGL precedente prima di ridisegnare
-    const prevGrain = host.querySelector('#dash-grain-bg');
-    if (prevGrain) unmountGrainMass(prevGrain);
+    // Smonta eventuale canvas WebGL/2D precedente prima di ridisegnare
+    const prevLayer = host.querySelector('#dash-grain-bg');
+    if (prevLayer) {
+        unmountGrainMass(prevLayer);
+        unmountCardEffect(prevLayer);
+    }
 
     const mode = getSafeMode(adminState.bodySide);
     adminState.bodySide = mode;
@@ -371,15 +375,28 @@ export function renderBodyMap() {
     if (mode === 'sfondo') {
         host.innerHTML = buildBackdropHtml();
 
-        if (getAdminAppearance().cardBg === '5') {
-            const grainHost = host.querySelector('#dash-grain-bg');
-            if (grainHost) {
-                const { color1, color2 } = getActiveThemeGrainColors();
-                mountGrainMass(grainHost, {
+        const cardBg = getAdminAppearance().cardBg;
+        const fxHost = host.querySelector('#dash-grain-bg');
+        if (fxHost) {
+            const { color1, color2 } = getActiveThemeGrainColors();
+            if (cardBg === '5') {
+                mountGrainMass(fxHost, {
                     color1,
                     color2,
                     density: 'compact',
                     intensity: 0.92,
+                    interactive: true,
+                });
+            } else if (cardBg === '6') {
+                mountCursorWave(fxHost, {
+                    color1,
+                    color2,
+                    interactive: true,
+                });
+            } else if (cardBg === '7') {
+                mountVoxelArc(fxHost, {
+                    color1,
+                    color2,
                     interactive: true,
                 });
             }

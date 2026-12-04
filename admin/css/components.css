@@ -1628,13 +1628,44 @@ html[data-card-bg="3"] #body-stage .stage-backdrop-hero {
     box-shadow: var(--glass-rim), var(--shadow-panel);
 }
 
-html[data-card-bg="4"] #body-stage .stage-backdrop-hero {
-    background:
-        radial-gradient(circle at 50% 40%, rgba(var(--amber-rgb, 226, 184, 59), 0.14), transparent 65%),
-        repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.065) 0 3px, rgba(0, 0, 0, 0.45) 3px 9px),
-        #0a0d14;
-    border: 1px solid var(--glass-border);
+html[data-card-bg="5"] #body-stage .stage-backdrop-hero,
+html[data-card-bg="6"] #body-stage .stage-backdrop-hero,
+html[data-card-bg="7"] #body-stage .stage-backdrop-hero {
+    background: radial-gradient(75% 65% at 50% 45%, rgba(var(--amber-rgb, 226, 184, 59), 0.08) 0%, rgba(6, 8, 13, 0.96) 78%);
+    border: 1px solid var(--amber-border);
     box-shadow: var(--glass-rim), var(--shadow-panel);
+}
+
+html[data-card-bg="6"] #body-stage .stage-backdrop-hero {
+    background: radial-gradient(70% 60% at 50% 50%, rgba(var(--amber-rgb, 226, 184, 59), 0.06) 0%, #070a11 82%);
+}
+
+html[data-card-bg="7"] #body-stage .stage-backdrop-hero {
+    background: linear-gradient(180deg, #06080f 0%, #090d17 65%, #06080e 100%);
+}
+
+html[data-card-bg="5"] #body-stage .stage-backdrop-svg,
+html[data-card-bg="5"] #body-stage .backdrop-orb-amber,
+html[data-card-bg="5"] #body-stage .backdrop-orb-cool,
+html[data-card-bg="6"] #body-stage .stage-backdrop-svg,
+html[data-card-bg="6"] #body-stage .backdrop-orb-amber,
+html[data-card-bg="6"] #body-stage .backdrop-orb-cool,
+html[data-card-bg="7"] #body-stage .stage-backdrop-svg,
+html[data-card-bg="7"] #body-stage .backdrop-orb-amber,
+html[data-card-bg="7"] #body-stage .backdrop-orb-cool {
+    opacity: 0.14;
+}
+
+html[data-card-bg="5"] #body-stage .stage-backdrop-content::before,
+html[data-card-bg="6"] #body-stage .stage-backdrop-content::before,
+html[data-card-bg="7"] #body-stage .stage-backdrop-content::before {
+    content: "";
+    position: absolute;
+    inset: -24px -38px;
+    z-index: -1;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(6, 8, 14, 0.68) 0%, transparent 72%);
+    pointer-events: none;
 }
 
 /* Vista Impostazioni */
@@ -1790,25 +1821,6 @@ html[data-card-bg="4"] #body-stage .stage-backdrop-hero {
     background: radial-gradient(circle at 50% 50%, transparent 25%, rgba(4, 6, 10, 0.68) 100%);
 }
 
-html[data-card-bg="5"] #body-stage .stage-backdrop-hero {
-    background: radial-gradient(75% 65% at 50% 45%, rgba(var(--amber-rgb, 226, 184, 59), 0.08) 0%, rgba(6, 8, 13, 0.96) 78%);
-    border: 1px solid var(--amber-border);
-    box-shadow: var(--glass-rim), var(--shadow-panel);
-}
-html[data-card-bg="5"] #body-stage .stage-backdrop-svg,
-html[data-card-bg="5"] #body-stage .backdrop-orb-amber,
-html[data-card-bg="5"] #body-stage .backdrop-orb-cool {
-    opacity: 0.18;
-}
-html[data-card-bg="5"] #body-stage .stage-backdrop-content::before {
-    content: "";
-    position: absolute;
-    inset: -24px -36px;
-    z-index: -1;
-    border-radius: 50%;
-    background: radial-gradient(circle, rgba(6, 8, 14, 0.62) 0%, transparent 72%);
-    pointer-events: none;
-}
 
 .settings-choices-grid.is-4 {
     grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
