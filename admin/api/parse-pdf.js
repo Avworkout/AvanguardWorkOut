@@ -13,15 +13,18 @@ const {
 
 const { authenticateTrainer } = require('./_lib/crypto');
 
-const GEMINI_MODELS = process.env.GEMINI_MODEL
-    ? [process.env.GEMINI_MODEL.trim()]
-    : ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-4-hydrogen', 'gemini-3.6-flash'];
+const GEMINI_MODELS = Array.from(new Set([
+    process.env.GEMINI_MODEL ? process.env.GEMINI_MODEL.trim() : '',
+    'gemini-2.5-flash',
+    'gemini-2.5-flash-lite',
+].filter(Boolean)));
 
 const MAX_TOTAL_BYTES = 3 * 1024 * 1024;
 const MAX_REQUEST_BYTES = 4.4 * 1024 * 1024;
 const MAX_FILES = 5;
 const MAX_TEXT_CHARS = 25000;
-const GEMINI_TIMEOUT_MS = 55000;
+const TOTAL_TIMEOUT_MS = 52000;
+const PER_MODEL_TIMEOUT_MS = 26000;
 const MIN_WEEKS = 6;
 const MAX_WEEKS = 9;
 
@@ -146,31 +149,31 @@ function hasWeeklyVariation(targets, rests) {
     return false;
 }
 
-const SYSTEM_PROMPT_FILES = `Sei un preparatore atletico esperto e un parser ultra-preciso per la piattaforma "Avanguard PT".
-Analizza il documento PDF o le foto/screenshot della scheda di allenamento allegati ed estrai TUTTI i giorni e TUTTI gli esercizi nel formato JSON richiesto.
+const SYSTEM_PROMPT_FILES = `Sei un preparatore atletico esperto e un parser ultra-preciso per "Avanguard PT".
+Analizza il PDF o le foto della scheda ed estrai TUTTI i giorni e TUTTI gli esercizi nel formato JSON richiesto.
 Regole:
 1. Ordina i giorni come compaiono; unisci eventuali giorni che continuano su più pagine/foto; icona solo tra chest, legs, back, shoulders, arms, push, pull, core, fullbody, cardio, dumbbell.
-2. Mantieni varianti tecniche nel nome esercizio; metti eventuali superset/tecniche/TUT/fermi/squeeze in "coachNote".
-3. Progressioni settimanali S1..S9 (default 6 settimane se non variano) ed eventuale week0 solo se esplicita.
-4. "target" con "x" minuscola e blocchi separati da " + " (es. "4x6", "2x8 + 2x10", "2x8 + 2x10 + 2x2"), senza recuperi o note dentro "target". Per drop-set sullo stesso blocco usa "3x10+10" senza spazi attorno al +.
-5. "rests" allineato 1-a-1 con i blocchi di "target", normalizzato (es. "2'30\\"", "2'", "90s").
-6. Non inventare dati assenti; se non è una scheda, restituisci { "days": [] }.`;
+2. Mantieni varianti tecniche nel nome esercizio; metti superset/TUT/fermi/squeeze in "coachNote" (ometti "coachNote" se assente).
+3. Imposta "totalWeeks" tra 6 e 9 in base alla durata della scheda (default 6). In "weeks" inserisci SEMPRE week 1 e poi SOLO le settimane in cui "target" o "rests" cambiano rispetto alla settimana precedente (le settimane identiche vengono estese automaticamente). Inserisci "week0" solo se esplicita.
+4. "target" con "x" minuscola e blocchi separati da " + " (es. "4x6", "2x8 + 2x10"), senza recuperi o note dentro "target". Drop-set sullo stesso blocco: "3x10+10".
+5. "rests" allineato 1-a-1 con i blocchi di "target", normalizzato (es. "2'30\\"", "2'", "90s"). Ometti "rests" se non indicato.
+6. Non inventare dati assenti; se non è una scheda, restituisci { "totalWeeks": 6, "days": [] }.`;
 
 const SYSTEM_PROMPT_TEXT = `Sei un preparatore atletico esperto e un assistente per "Avanguard PT".
-Il Personal Trainer ha scritto o dettato una scheda in linguaggio naturale/discorsivo (o semi-strutturato) in italiano.
-Trasformala in una scheda pulita, ordinata e pronta per l'app nel formato JSON richiesto.
-Regole fondamentali:
-1. Correggi refusi e capitalizza in modo pulito i nomi di giorni ed esercizi (es. "panca piana" -> "Panca Piana Bilanciere" o "Panca Piana" mantenendo esattamente la variante indicata dal PT).
-2. Se non è indicato un nome di giorno, crea "Giorno 1". Scegli l'icona più coerente tra: chest, legs, back, shoulders, arms, push, pull, core, fullbody, cardio, dumbbell.
-3. BLOCCHI MULTIPLI: frasi come "2 x 8 poi 2 x 10 poi 2x2", "due serie da 8 e due da 10", "top set 2x4 + back off 2x8" diventano un unico esercizio con "target": "2x8 + 2x10 + 2x2" (sempre con "x" minuscola e " + " con spazi tra blocchi distinti così l'app mostra carichi separati per ogni blocco).
-4. NOTE TECNICHE: istruzioni discorsive come "ma con squeeze", "fermo 1 secondo al petto", "eccentrica lenta", "RPE 8", "in superset con...", "ultimo blocco con squeeze" vanno pulite e messe in "coachNote" (es. "Squeeze sull'ultimo blocco 2x2"), MAI dentro "target".
-5. RECUPERI: "recupero 2 minuti", "rec 90s", "3' sul primo e 2' sul secondo" vanno nell'array "rests" allineato 1-a-1 ai blocchi (es. ["3'", "2'"]). Se non specificato, lascia array vuoto [].
-6. PROGRESSIONI: se il testo cita settimane (S1, S2, S3-4, ecc.), compilale in "weeks"; se non le cita, compila una voce per week 1 (verrà estesa automaticamente a tutte le settimane della scheda). Inserisci "week0" solo se esplicitamente menzionata (S0 / test).
-7. Non inventare esercizi che il PT non ha scritto.`;
+Il Personal Trainer ha scritto o dettato una scheda in italiano. Trasformala nel formato JSON richiesto.
+Regole:
+1. Correggi refusi e capitalizza in modo pulito nomi di giorni ed esercizi mantenendo la variante indicata dal PT.
+2. Se manca il nome del giorno usa "Giorno 1". Icona tra: chest, legs, back, shoulders, arms, push, pull, core, fullbody, cardio, dumbbell.
+3. BLOCCHI MULTIPLI: "2 x 8 poi 2 x 10" diventa "target": "2x8 + 2x10".
+4. NOTE TECNICHE: metti istruzioni come squeeze, fermo, TUT, RPE, superset in "coachNote" (ometti se assenti), MAI dentro "target".
+5. RECUPERI: mettili in "rests" allineati 1-a-1 ai blocchi (es. ["3'", "2'"]). Ometti se non specificati.
+6. PROGRESSIONI: imposta "totalWeeks" (6-9). In "weeks" inserisci week 1 e poi SOLO le settimane in cui target o recupero cambiano. "week0" solo se esplicita.
+7. Non inventare esercizi assenti.`;
 
 const RESPONSE_SCHEMA = {
     type: 'OBJECT',
     properties: {
+        totalWeeks: { type: 'INTEGER' },
         days: {
             type: 'ARRAY',
             items: {
@@ -197,7 +200,7 @@ const RESPONSE_SCHEMA = {
                                         target: { type: 'STRING' },
                                         rests: { type: 'ARRAY', items: { type: 'STRING' } },
                                     },
-                                    required: ['target', 'rests'],
+                                    required: ['target'],
                                 },
                                 weeks: {
                                     type: 'ARRAY',
@@ -208,11 +211,11 @@ const RESPONSE_SCHEMA = {
                                             target: { type: 'STRING' },
                                             rests: { type: 'ARRAY', items: { type: 'STRING' } },
                                         },
-                                        required: ['week', 'target', 'rests'],
+                                        required: ['week', 'target'],
                                     },
                                 },
                             },
-                            required: ['name', 'coachNote', 'weeks'],
+                            required: ['name', 'weeks'],
                         },
                     },
                 },
@@ -453,46 +456,81 @@ module.exports = async (req, res) => {
         });
     }
 
-    const geminiPayload = {
+    const buildGeminiPayload = (disableThinking) => ({
         systemInstruction: { parts: [{ text: systemPrompt }] },
         contents: [{ role: 'user', parts: userParts }],
         generationConfig: {
+            temperature: 0.1,
             maxOutputTokens: 8192,
             responseMimeType: 'application/json',
             responseSchema: RESPONSE_SCHEMA,
+            ...(disableThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
         },
-    };
+    });
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);
-
-    try {
-        let aiRes = null;
-        let lastStatus = 0;
-
-        for (let i = 0; i < GEMINI_MODELS.length; i++) {
-            const model = GEMINI_MODELS[i];
+    const callGeminiModel = async (model, disableThinking, timeoutMs) => {
+        const controller = new AbortController();
+        const tid = setTimeout(() => controller.abort(), timeoutMs);
+        try {
             const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-            aiRes = await fetch(url, {
+            return await fetch(url, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                     'x-goog-api-key': GEMINI_API_KEY,
                 },
-                body: JSON.stringify(geminiPayload),
+                body: JSON.stringify(buildGeminiPayload(disableThinking)),
                 signal: controller.signal,
             });
+        } finally {
+            clearTimeout(tid);
+        }
+    };
+
+    try {
+        const deadline = Date.now() + TOTAL_TIMEOUT_MS;
+        let aiRes = null;
+        let lastStatus = 0;
+        let timedOut = false;
+
+        for (let i = 0; i < GEMINI_MODELS.length; i++) {
+            const remaining = deadline - Date.now();
+            if (remaining < 3000) {
+                timedOut = true;
+                break;
+            }
+
+            const model = GEMINI_MODELS[i];
+            const useNoThinking = /gemini-2\.5/i.test(model);
+            const attemptMs = Math.min(PER_MODEL_TIMEOUT_MS, remaining);
+
+            try {
+                aiRes = await callGeminiModel(model, useNoThinking, attemptMs);
+                // Se il modello rifiuta thinkingConfig con 400, riprova subito senza
+                if (aiRes.status === 400 && useNoThinking && (deadline - Date.now()) > 4000) {
+                    aiRes = await callGeminiModel(model, false, Math.min(PER_MODEL_TIMEOUT_MS, deadline - Date.now()));
+                }
+            } catch (fetchErr) {
+                if (fetchErr && fetchErr.name === 'AbortError') {
+                    timedOut = true;
+                    aiRes = null;
+                    continue;
+                }
+                throw fetchErr;
+            }
+
             if (aiRes.ok) break;
             lastStatus = aiRes.status;
-            if (i < GEMINI_MODELS.length - 1 && (lastStatus === 404 || lastStatus === 429 || lastStatus === 503)) {
+            if (i < GEMINI_MODELS.length - 1 && (lastStatus === 404 || lastStatus === 429 || lastStatus === 500 || lastStatus === 503)) {
                 continue;
             }
             break;
         }
 
-        clearTimeout(timeoutId);
-
         if (!aiRes || !aiRes.ok) {
+            if (timedOut && !lastStatus) {
+                return res.status(504).json({ error: 'Analisi scaduta (timeout).' });
+            }
             return res.status(lastStatus === 429 ? 429 : 502).json({
                 error: lastStatus === 429
                     ? 'Quota AI temporaneamente esaurita. Riprova tra poco.'
@@ -518,7 +556,10 @@ module.exports = async (req, res) => {
             .trim();
 
         const parsedJson = JSON.parse(cleanedJson);
-        const { days, detectedWeeks } = normalizeAiDays(parsedJson?.days, preferredWeeks);
+        const targetWeeks = Number.isInteger(parsedJson?.totalWeeks)
+            ? parsedJson.totalWeeks
+            : preferredWeeks;
+        const { days, detectedWeeks } = normalizeAiDays(parsedJson?.days, targetWeeks);
 
         if (days.length === 0) {
             return res.status(422).json({ error: 'Nessun giorno o esercizio riconosciuto nel contenuto.' });
@@ -533,7 +574,6 @@ module.exports = async (req, res) => {
             },
         });
     } catch (err) {
-        clearTimeout(timeoutId);
         if (err && err.name === 'AbortError') {
             return res.status(504).json({ error: 'Analisi scaduta (timeout).' });
         }
