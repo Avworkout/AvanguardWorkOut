@@ -217,6 +217,36 @@ export function renderArchiveView() {
     const listEl = document.getElementById('archive-clients-list');
     if (!listEl) return;
 
+    if (adminState.loading.archive && adminState.clients.length === 0) {
+        listEl.innerHTML = Array.from({ length: 6 }, (_, i) => `
+            <div class="skel-row-card" aria-hidden="true">
+                <span class="skel skel-circle" style="width:32px;height:32px;"></span>
+                <div class="skel-row-body">
+                    <span class="skel skel-line" style="width:${i % 2 === 0 ? 68 : 54}%;"></span>
+                    <span class="skel skel-line-sm" style="width:46%;"></span>
+                </div>
+                <span class="skel skel-pill"></span>
+            </div>
+        `).join('');
+
+        const panel = document.getElementById('archive-detail-panel');
+        if (panel) {
+            panel.innerHTML = `
+                <div style="display:flex;align-items:center;gap:12px;margin-bottom:18px;" aria-hidden="true">
+                    <span class="skel skel-circle" style="width:44px;height:44px;"></span>
+                    <div class="skel-row-body">
+                        <span class="skel skel-line" style="width:38%;height:15px;"></span>
+                        <span class="skel skel-line-sm" style="width:55%;"></span>
+                    </div>
+                </div>
+                <span class="skel" style="height:56px;border-radius:12px;margin-bottom:16px;" aria-hidden="true"></span>
+                <span class="skel" style="height:78px;border-radius:13px;margin-bottom:10px;" aria-hidden="true"></span>
+                <span class="skel" style="height:78px;border-radius:13px;" aria-hidden="true"></span>
+            `;
+        }
+        return;
+    }
+
     const filtered = getFilteredClients();
 
     if (filtered.length === 0) {
@@ -261,13 +291,17 @@ export function renderArchiveView() {
 }
 
 export async function refreshArchive() {
-    const res = await api.getClients();
-    adminState.clients = Array.isArray(res?.clients) ? res.clients : [];
-    if (adminState.trainer?.id) {
-        saveSwrCache(adminState.trainer.id, { clients: adminState.clients });
-    }
-    if (adminState.activeView === 'archive') {
-        renderArchiveView();
+    try {
+        const res = await api.getClients();
+        adminState.clients = Array.isArray(res?.clients) ? res.clients : [];
+        if (adminState.trainer?.id) {
+            saveSwrCache(adminState.trainer.id, { clients: adminState.clients });
+        }
+    } finally {
+        adminState.loading.archive = false;
+        if (adminState.activeView === 'archive') {
+            renderArchiveView();
+        }
     }
 }
 

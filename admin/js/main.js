@@ -93,31 +93,33 @@ function openExercisesForMuscle(muscleSlug) {
 }
 
 async function bootstrapTrainerWorkspace() {
-    // 1. Render istantaneo (0ms) da cache di sessione se presente
     const cached = loadSwrCache(adminState.trainer?.id);
     if (cached) {
         if (cached.dashboard) adminState.dashboard = { ...adminState.dashboard, ...cached.dashboard };
         if (Array.isArray(cached.clients)) adminState.clients = cached.clients;
-        navigateTo('dashboard', { force: true });
     }
 
+    // Attiva gli skeleton solo per le sezioni ancora vuote
+    adminState.loading.dashboard = !cached?.dashboard;
+    adminState.loading.archive = !Array.isArray(cached?.clients);
+    adminState.loading.exercises = adminState.baseExercises.length === 0;
+    adminState.loading.calendar = adminState.calendar.templates.length === 0 && adminState.calendar.entries.length === 0;
+
+    // Apre subito la Dashboard (0ms: mostra cache o skeleton + card centrale live)
+    navigateTo('dashboard', { force: true });
+
     const results = await Promise.allSettled([
-    loadAllExerciseData(),
-    refreshDashboard({ silent: false, force: true }),
-    refreshArchive(),
-    refreshCalendar({ force: true }), // <-- aggiungi { force: true }
-]);
+        refreshDashboard({ silent: false, force: true }),
+        refreshArchive(),
+        loadAllExerciseData(),
+        refreshCalendar({ force: true }),
+    ]);
 
     const failed = results.filter(r => r.status === 'rejected');
     if (failed.length > 0 && !cached) {
         showToast('Alcuni dati non si sono caricati. Riprova tra poco.', 'err');
     }
 
-    if (!cached) {
-        navigateTo('dashboard', { force: true });
-    }
-
-    // 3. Avvia Live-Sync automatico (ogni 20s + rientro sulla tab)
     startLiveSync();
 }
 

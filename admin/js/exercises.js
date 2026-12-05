@@ -46,7 +46,14 @@ export async function loadCustomExercises() {
 }
 
 export async function loadAllExerciseData() {
-    await Promise.all([loadBaseExercises(), loadCustomExercises()]);
+    try {
+        await Promise.all([loadBaseExercises(), loadCustomExercises()]);
+    } finally {
+        adminState.loading.exercises = false;
+        if (adminState.activeView === 'exercises') {
+            renderExercisesView();
+        }
+    }
 }
 
 function populateMuscleDropdowns() {
@@ -124,6 +131,25 @@ export function renderExercisesView() {
 
     const grid = document.getElementById('exercises-grid');
     if (!grid) return;
+
+    if (adminState.loading.exercises && all.length === 0) {
+        grid.innerHTML = Array.from({ length: 6 }, () => `
+            <article class="glass-panel skel-ex-card" aria-hidden="true">
+                <div style="display:flex;justify-content:space-between;gap:10px;">
+                    <span class="skel skel-line" style="width:66%;height:14px;"></span>
+                    <span class="skel skel-pill"></span>
+                </div>
+                <div style="display:flex;gap:6px;">
+                    <span class="skel skel-pill" style="width:70px;"></span>
+                    <span class="skel skel-pill" style="width:62px;"></span>
+                </div>
+                <span class="skel skel-line-sm" style="width:94%;"></span>
+                <span class="skel skel-line-sm" style="width:76%;"></span>
+                <span class="skel" style="height:30px;width:110px;border-radius:9px;margin-top:auto;"></span>
+            </article>
+        `).join('');
+        return;
+    }
 
     if (filtered.length === 0) {
         grid.innerHTML = `

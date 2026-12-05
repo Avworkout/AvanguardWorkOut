@@ -35,6 +35,12 @@ function createInitialState() {
     return {
         trainer: null,
         activeView: 'dashboard',
+        loading: {
+            dashboard: false,
+            archive: false,
+            exercises: false,
+            calendar: false,
+        },
 
         dashboard: {
             kpis: { plans_month: 0, expiring_soon: 0, revenue_month: 0, unpaid_amount: 0 },

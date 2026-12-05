@@ -352,8 +352,88 @@ function renderMonthlyRevenueBars(buckets) {
     `;
 }
 
+function buildListSkeletonRows(count = 3) {
+    return Array.from({ length: count }, (_, i) => `
+        <div class="skel-row-card" aria-hidden="true">
+            <span class="skel skel-circle" style="width:32px;height:32px;"></span>
+            <div class="skel-row-body">
+                <span class="skel skel-line" style="width:${i % 2 === 0 ? 64 : 52}%;"></span>
+                <span class="skel skel-line-sm" style="width:${i % 2 === 0 ? 44 : 38}%;"></span>
+            </div>
+            <span class="skel skel-pill"></span>
+        </div>
+    `).join('');
+}
+
+function buildKanbanSkeletonCards(count = 3) {
+    return Array.from({ length: count }, (_, i) => `
+        <div class="skel-kanban-card" aria-hidden="true">
+            <span class="skel skel-line" style="width:${i % 2 === 0 ? 85 : 68}%;"></span>
+            <span class="skel skel-line-sm" style="width:${i % 2 === 0 ? 48 : 40}%;"></span>
+        </div>
+    `).join('');
+}
+
+function renderDashboardSkeleton(skipBodyMap = false) {
+    ['kpi-plans-month', 'kpi-expiring-soon', 'kpi-revenue-month', 'kpi-unpaid-amount'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = '<span class="skel skel-kpi" aria-hidden="true"></span>';
+    });
+
+    const urgentEl = document.getElementById('dash-urgent-banner');
+    if (urgentEl) {
+        urgentEl.classList.add('is-clear');
+        delete urgentEl.dataset.clientId;
+        urgentEl.innerHTML = '<span class="skel skel-line" style="width:72%;" aria-hidden="true"></span>';
+    }
+
+    const expListEl = document.getElementById('dash-expiring-list');
+    if (expListEl) expListEl.innerHTML = buildListSkeletonRows(3);
+
+    const inactListEl = document.getElementById('dash-inactive-list');
+    if (inactListEl) inactListEl.innerHTML = buildListSkeletonRows(2);
+
+    const todoHost = document.getElementById('kanban-todo-list');
+    const doneHost = document.getElementById('kanban-done-list');
+    if (todoHost) todoHost.innerHTML = buildKanbanSkeletonCards(3);
+    if (doneHost) doneHost.innerHTML = buildKanbanSkeletonCards(2);
+
+    const donutHost = document.getElementById('chart-client-types');
+    if (donutHost) {
+        donutHost.innerHTML = `
+            <div class="skel skel-donut-ring" aria-hidden="true"></div>
+            <div class="donut-legend" aria-hidden="true">
+                <span class="skel skel-line" style="width:82%;"></span>
+                <span class="skel skel-line" style="width:70%;"></span>
+                <span class="skel skel-line" style="width:76%;"></span>
+            </div>
+        `;
+    }
+
+    const barsHost = document.getElementById('chart-monthly-revenue');
+    if (barsHost) {
+        const heights = [42, 64, 52, 78, 58, 86];
+        barsHost.innerHTML = `
+            <div class="skel-bars-grid" aria-hidden="true">
+                ${heights.map(h => `
+                    <div class="skel-bar-col">
+                        <span class="skel skel-bar-fill" style="height:${h}%;"></span>
+                        <span class="skel skel-line-sm" style="width:24px;"></span>
+                    </div>
+                `).join('')}
+            </div>
+        `;
+    }
+
+    if (!skipBodyMap) renderBodyMap();
+}
+
 /* ---------- RENDER DASHBOARD ---------- */
 export function renderDashboardView({ skipBodyMap = false } = {}) {
+    if (adminState.loading.dashboard) {
+        renderDashboardSkeleton(skipBodyMap);
+        return;
+    }
     const {
         kpis,
         client_breakdown,
@@ -492,6 +572,7 @@ export async function refreshDashboard({ silent = false, force = !silent } = {})
         const res = await api.getDashboardChecked(force ? '' : _lastDashboardEtag);
 
         if (res.notModified) {
+            adminState.loading.dashboard = false;
             updateLiveBadgeUi('live');
             return { changed: false };
         }
@@ -519,6 +600,8 @@ export async function refreshDashboard({ silent = false, force = !silent } = {})
             saveSwrCache(adminState.trainer.id, { dashboard: adminState.dashboard });
         }
 
+
+        adminState.loading.dashboard = false;
         if (adminState.activeView === 'dashboard') {
             renderDashboardView({ skipBodyMap: silent });
         } else {
@@ -552,6 +635,12 @@ export async function refreshDashboard({ silent = false, force = !silent } = {})
         updateLiveBadgeUi('live');
         return { changed: true };
     } catch (err) {
+        if (adminState.loading.dashboard) {
+            adminState.loading.dashboard = false;
+            if (adminState.activeView === 'dashboard') {
+                renderDashboardView({ skipBodyMap: true });
+            }
+        }
         if (!navigator.onLine) updateLiveBadgeUi('offline');
         if (!silent) throw err;
         return { changed: false };

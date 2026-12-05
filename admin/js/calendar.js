@@ -75,8 +75,40 @@ function handleLocalDataChange(touchedDates = null) {
 export function renderCalendarView() {
     renderHeaderBar();
     renderMiniCalendar();
-    renderCategoryFilters();
-    renderSidebarOperations();
+
+    const isLoadingInitial = adminState.loading.calendar
+        && adminState.calendar.templates.length === 0
+        && adminState.calendar.entries.length === 0;
+
+    if (isLoadingInitial) {
+        const catHost = document.getElementById('cal-categories-list');
+        if (catHost) {
+            catHost.innerHTML = Array.from({ length: 3 }, () => `
+                <div style="display:flex;align-items:center;gap:8px;padding:6px;" aria-hidden="true">
+                    <span class="skel" style="width:16px;height:16px;border-radius:5px;flex-shrink:0;"></span>
+                    <div class="skel-row-body">
+                        <span class="skel skel-line" style="width:68%;"></span>
+                        <span class="skel skel-line-sm" style="width:45%;"></span>
+                    </div>
+                </div>
+            `).join('');
+        }
+        const opsHost = document.getElementById('cal-ops-body');
+        if (opsHost) {
+            opsHost.innerHTML = `
+                <div class="cal-sum-kpis" aria-hidden="true">
+                    <span class="skel" style="height:44px;border-radius:9px;"></span>
+                    <span class="skel" style="height:44px;border-radius:9px;"></span>
+                    <span class="skel" style="height:44px;border-radius:9px;"></span>
+                </div>
+                <span class="skel skel-line" style="width:100%;margin-top:8px;" aria-hidden="true"></span>
+            `;
+        }
+    } else {
+        renderCategoryFilters();
+        renderSidebarOperations();
+    }
+
     renderMainGrid();
     startNowIndicatorTimer();
 }
@@ -88,9 +120,14 @@ export async function refreshCalendar({ force = false } = {}) {
         invalidateSidebarCache();
         invalidateTimeGridCache();
     }
-    await ensureVisibleRangeLoaded({ force });
-    if (adminState.activeView === 'calendar') {
-        renderCalendarView();
+    try {
+        await ensureVisibleRangeLoaded({ force });
+    } finally {
+        adminState.loading.calendar = false;
+        invalidateSidebarCache();
+        if (adminState.activeView === 'calendar') {
+            renderCalendarView();
+        }
     }
 }
 

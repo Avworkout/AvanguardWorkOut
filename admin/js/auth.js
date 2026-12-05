@@ -22,6 +22,24 @@ import { mountGrainMass, unmountGrainMass } from './grain-mass.js';
 
 let _onAuthenticated = null;
 
+const TRAINER_CACHE_KEY = 'avanguard_pt_trainer_profile';
+
+function getCachedTrainer() {
+    try {
+        const raw = sessionStorage.getItem(TRAINER_CACHE_KEY);
+        return raw ? JSON.parse(raw) : null;
+    } catch (_) {
+        return null;
+    }
+}
+
+function setCachedTrainer(trainer) {
+    try {
+        if (trainer) sessionStorage.setItem(TRAINER_CACHE_KEY, JSON.stringify(trainer));
+        else sessionStorage.removeItem(TRAINER_CACHE_KEY);
+    } catch (_) {}
+}
+
 function setAuthError(msg) {
     const box = document.getElementById('auth-error');
     if (!box) return;
@@ -63,6 +81,7 @@ export function showAuthScreen() {
 
 export function showAdminShell(trainer) {
     adminState.trainer = trainer;
+    setCachedTrainer(trainer);
     updateTrainerHeader(trainer);
     unmountGrainMass(document.getElementById('auth-grain-bg'));
     document.getElementById('auth-screen')?.classList.add('hidden');
@@ -71,6 +90,7 @@ export function showAdminShell(trainer) {
 
 export function logoutTrainer(silent = false) {
     clearStoredAdminCode();
+    setCachedTrainer(null);
     adminHooks.stopLiveSync();
     clearSwrCache(adminState.trainer?.id || null);
     resetAdminState();
@@ -118,6 +138,22 @@ export async function restoreTrainerSession() {
         return false;
     }
 
+    const cachedTrainer = getCachedTrainer();
+    if (cachedTrainer?.id) {
+        showAdminShell(cachedTrainer);
+        // Validazione in background senza bloccare il primo render
+        api.checkSession()
+            .then((res) => {
+                if (res?.trainer) {
+                    adminState.trainer = res.trainer;
+                    setCachedTrainer(res.trainer);
+                    updateTrainerHeader(res.trainer);
+                }
+            })
+            .catch(() => {});
+        return true;
+    }
+
     try {
         const res = await api.checkSession();
         if (res?.trainer) {
@@ -126,6 +162,7 @@ export async function restoreTrainerSession() {
         }
     } catch (_) {
         clearStoredAdminCode();
+        setCachedTrainer(null);
     }
     showAuthScreen();
     return false;

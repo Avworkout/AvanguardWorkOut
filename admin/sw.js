@@ -1,4 +1,4 @@
-const CACHE_NAME = 'avanguard-admin-v25';
+const CACHE_NAME = 'avanguard-admin-v27';
 
 const CORE_ASSETS = [
     './',
@@ -59,14 +59,16 @@ self.addEventListener('fetch', (event) => {
     if (!isLocal) return;
 
     event.respondWith(
-        fetch(req)
-            .then((res) => {
-                if (res && res.ok) {
-                    const copy = res.clone();
-                    caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
-                }
-                return res;
+        caches.open(CACHE_NAME).then((cache) =>
+            cache.match(req).then((cached) => {
+                const networkFetch = fetch(req)
+                    .then((res) => {
+                        if (res && res.ok) cache.put(req, res.clone());
+                        return res;
+                    })
+                    .catch(() => cached);
+                return cached || networkFetch;
             })
-            .catch(() => caches.match(req))
+        )
     );
 });
