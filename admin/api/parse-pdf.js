@@ -13,20 +13,94 @@ const {
 
 const { authenticateTrainer } = require('./_lib/crypto');
 
-const GEMINI_MODELS = Array.from(new Set([
-    process.env.GEMINI_MODEL ? process.env.GEMINI_MODEL.trim() : '',
+const FALLBACK_MODELS = [
+    'gemini-flash-latest',
+    'gemini-flash-lite-latest',
     'gemini-2.5-flash',
     'gemini-2.5-flash-lite',
-].filter(Boolean)));
+];
 
 const MAX_TOTAL_BYTES = 3 * 1024 * 1024;
 const MAX_REQUEST_BYTES = 4.4 * 1024 * 1024;
 const MAX_FILES = 5;
 const MAX_TEXT_CHARS = 25000;
-const TOTAL_TIMEOUT_MS = 52000;
-const PER_MODEL_TIMEOUT_MS = 26000;
+const TOTAL_TIMEOUT_MS = 54000;
+const PER_MODEL_TIMEOUT_MS = 32000;
+const DISCOVERY_TTL_MS = 10 * 60 * 1000;
 const MIN_WEEKS = 6;
 const MAX_WEEKS = 9;
+
+let cachedDiscoveredModels = null;
+let discoveredAt = 0;
+
+function cleanModelId(raw) {
+    return String(raw || '')
+        .trim()
+        .replace(/^["']|["']$/g, '')
+        .replace(/^models\//i, '')
+        .trim();
+}
+
+function scoreDiscoveredModel(id) {
+    const lower = id.toLowerCase();
+    const verMatch = lower.match(/^gemini-(\d+(?:\.\d+)?)/);
+    const ver = verMatch ? parseFloat(verMatch[1]) : 1;
+    let score = ver * 100;
+    if (lower.includes('flash') && !lower.includes('lite')) score += 40;
+    else if (lower.includes('flash-lite')) score += 32;
+    else if (lower.includes('pro')) score += 10;
+    if (lower.includes('latest')) score -= 2;
+    if (lower.includes('preview')) score -= 6;
+    if (lower.includes('exp')) score -= 20;
+    if (/-\d{2}-\d{4}$|-\d{3}$/.test(lower)) score -= 4;
+    return score;
+}
+
+async function discoverAvailableModels(apiKey, timeoutMs = 6000) {
+    if (cachedDiscoveredModels && (Date.now() - discoveredAt) < DISCOVERY_TTL_MS) {
+        return cachedDiscoveredModels;
+    }
+    const controller = new AbortController();
+    const tid = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+        const resp = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100', {
+            method: 'GET',
+            headers: { 'x-goog-api-key': apiKey },
+            signal: controller.signal,
+        });
+        if (!resp.ok) return [];
+        const data = await resp.json();
+        const list = Array.isArray(data?.models) ? data.models : [];
+
+        const bannedRe = /(embedding|imagen|veo|tts|audio|live|native|robotics|computer-use|image|gemma|aqa|learnlm|deep-research|nano)/i;
+        const candidates = list
+            .filter(m =>
+                typeof m?.name === 'string' &&
+                Array.isArray(m.supportedGenerationMethods) &&
+                m.supportedGenerationMethods.includes('generateContent')
+            )
+            .map(m => cleanModelId(m.name))
+            .filter(id => /^gemini-/i.test(id) && !bannedRe.test(id))
+            .sort((a, b) => scoreDiscoveredModel(b) - scoreDiscoveredModel(a));
+
+        const unique = Array.from(new Set(candidates)).slice(0, 5);
+        if (unique.length > 0) {
+            cachedDiscoveredModels = unique;
+            discoveredAt = Date.now();
+        }
+        return unique;
+    } catch (_) {
+        return [];
+    } finally {
+        clearTimeout(tid);
+    }
+}
+
+function getFastThinkingConfig(model) {
+    if (/gemini-2\.5/i.test(model)) return { thinkingBudget: 0 };
+    if (/gemini-3/i.test(model)) return { thinkingLevel: 'minimal' };
+    return null;
+}
 
 const VALID_DAY_ICONS = new Set([
     'chest', 'legs', 'back', 'shoulders', 'arms',
@@ -456,7 +530,7 @@ module.exports = async (req, res) => {
         });
     }
 
-    const buildGeminiPayload = (disableThinking) => ({
+    const buildGeminiPayload = (thinkingConfig = null) => ({
         systemInstruction: { parts: [{ text: systemPrompt }] },
         contents: [{ role: 'user', parts: userParts }],
         generationConfig: {
@@ -464,22 +538,22 @@ module.exports = async (req, res) => {
             maxOutputTokens: 8192,
             responseMimeType: 'application/json',
             responseSchema: RESPONSE_SCHEMA,
-            ...(disableThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+            ...(thinkingConfig ? { thinkingConfig } : {}),
         },
     });
 
-    const callGeminiModel = async (model, disableThinking, timeoutMs) => {
+    const callGeminiModel = async (model, thinkingConfig, timeoutMs) => {
         const controller = new AbortController();
         const tid = setTimeout(() => controller.abort(), timeoutMs);
         try {
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
             return await fetch(url, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                     'x-goog-api-key': GEMINI_API_KEY,
                 },
-                body: JSON.stringify(buildGeminiPayload(disableThinking)),
+                body: JSON.stringify(buildGeminiPayload(thinkingConfig)),
                 signal: controller.signal,
             });
         } finally {
@@ -489,26 +563,37 @@ module.exports = async (req, res) => {
 
     try {
         const deadline = Date.now() + TOTAL_TIMEOUT_MS;
+        const envModel = cleanModelId(process.env.GEMINI_MODEL);
+        const discovered = await discoverAvailableModels(GEMINI_API_KEY, 6000);
+        const modelsToTry = Array.from(new Set([
+            envModel,
+            ...discovered,
+            ...FALLBACK_MODELS,
+        ].filter(Boolean))).slice(0, 4);
+
         let aiRes = null;
         let lastStatus = 0;
+        let lastModelTried = '';
+        let lastErrorMsg = '';
         let timedOut = false;
 
-        for (let i = 0; i < GEMINI_MODELS.length; i++) {
+        for (let i = 0; i < modelsToTry.length; i++) {
             const remaining = deadline - Date.now();
             if (remaining < 3000) {
                 timedOut = true;
                 break;
             }
 
-            const model = GEMINI_MODELS[i];
-            const useNoThinking = /gemini-2\.5/i.test(model);
+            const model = modelsToTry[i];
+            lastModelTried = model;
+            const thinkingCfg = getFastThinkingConfig(model);
             const attemptMs = Math.min(PER_MODEL_TIMEOUT_MS, remaining);
 
             try {
-                aiRes = await callGeminiModel(model, useNoThinking, attemptMs);
-                // Se il modello rifiuta thinkingConfig con 400, riprova subito senza
-                if (aiRes.status === 400 && useNoThinking && (deadline - Date.now()) > 4000) {
-                    aiRes = await callGeminiModel(model, false, Math.min(PER_MODEL_TIMEOUT_MS, deadline - Date.now()));
+                aiRes = await callGeminiModel(model, thinkingCfg, attemptMs);
+                // Se il modello non accetta thinkingConfig (HTTP 400), riprova subito senza
+                if (aiRes.status === 400 && thinkingCfg && (deadline - Date.now()) > 4000) {
+                    aiRes = await callGeminiModel(model, null, Math.min(PER_MODEL_TIMEOUT_MS, deadline - Date.now()));
                 }
             } catch (fetchErr) {
                 if (fetchErr && fetchErr.name === 'AbortError') {
@@ -521,7 +606,11 @@ module.exports = async (req, res) => {
 
             if (aiRes.ok) break;
             lastStatus = aiRes.status;
-            if (i < GEMINI_MODELS.length - 1 && (lastStatus === 404 || lastStatus === 429 || lastStatus === 500 || lastStatus === 503)) {
+            const errBody = await aiRes.json().catch(() => null);
+            lastErrorMsg = errBody?.error?.message || '';
+            console.error(`[admin/api/parse-pdf] ${model} HTTP ${lastStatus}: ${lastErrorMsg}`);
+
+            if (i < modelsToTry.length - 1 && (lastStatus === 404 || lastStatus === 429 || lastStatus === 500 || lastStatus === 503)) {
                 continue;
             }
             break;
@@ -534,7 +623,7 @@ module.exports = async (req, res) => {
             return res.status(lastStatus === 429 ? 429 : 502).json({
                 error: lastStatus === 429
                     ? 'Quota AI temporaneamente esaurita. Riprova tra poco.'
-                    : `Errore servizio AI (HTTP ${lastStatus || 502}).`,
+                    : `Errore servizio AI (${lastModelTried || 'n/d'} · HTTP ${lastStatus || 502})${lastErrorMsg ? `: ${lastErrorMsg.slice(0, 140)}` : ''}.`,
             });
         }
 
@@ -571,6 +660,7 @@ module.exports = async (req, res) => {
                 daysCount: days.length,
                 exercisesCount: days.reduce((s, d) => s + d.exercises.length, 0),
                 detectedWeeks,
+                model: lastModelTried,
             },
         });
     } catch (err) {
