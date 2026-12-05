@@ -36,6 +36,20 @@ function sanitizeDaysJson(daysJson) {
     }));
 }
 
+function countValidExercises(daysJson) {
+    if (!Array.isArray(daysJson)) return 0;
+    let count = 0;
+    for (const day of daysJson) {
+        if (!day || !Array.isArray(day.exercises)) continue;
+        for (const ex of day.exercises) {
+            if (ex && typeof ex.name === 'string' && ex.name.trim() !== '') {
+                count += 1;
+            }
+        }
+    }
+    return count;
+}
+
 function normalizeChannelAndPrice(channelInput, priceInput, currentChannel = 'privato', currentPrice = null) {
     const rawCh = typeof channelInput === 'string' ? channelInput.trim().toLowerCase() : currentChannel;
     const channel = VALID_CHANNELS.has(rawCh) ? rawCh : 'privato';
@@ -148,8 +162,7 @@ module.exports = async (req, res) => {
     try {
         // ---------- GET ----------
         if (req.method === 'GET') {
-            let q = `workout_plans?trainer_id=eq.${tid}&select=id,client_id,trainer_id,title,total_weeks,days_json,is_active,channel,price,is_paid,start_date,recontact_date,created_at,updated_at&order=created_at.desc`;
-
+            let q = `workout_plans?trainer_id=eq.${tid}&select=id,client_id,trainer_id,title,notes,total_weeks,days_json,is_active,channel,price,is_paid,start_date,recontact_date,created_at,updated_at&order=created_at.desc`;
             const clientIdParam = typeof req.query?.client_id === 'string' ? req.query.client_id.trim() : '';
             const planIdParam = typeof req.query?.id === 'string' ? req.query.id.trim() : '';
 
@@ -196,7 +209,13 @@ module.exports = async (req, res) => {
 
             const totalWeeks = sanitizeTotalWeeks(body.total_weeks, 6);
             const daysJson = sanitizeDaysJson(body.days_json);
-            const isActive = body.is_active === undefined ? true : !!body.is_active;
+            const notes = typeof body.notes === 'string' ? body.notes.trim().slice(0, 4000) : '';
+            const hasExercises = countValidExercises(daysJson) > 0;
+
+            // Se non ha esercizi resta disattivata (bozza/appunti chiamata) e non tocca le schede attive precedenti
+            const isActive = hasExercises
+                ? (body.is_active === undefined ? true : !!body.is_active)
+                : false;
 
             const cp = normalizeChannelAndPrice(body.channel, body.price, 'privato', null);
             if (cp.error) {
@@ -227,6 +246,7 @@ module.exports = async (req, res) => {
                     client_id: clientId,
                     trainer_id: trainer.id,
                     title,
+                    notes,
                     total_weeks: totalWeeks,
                     days_json: daysJson,
                     is_active: isActive,
@@ -259,7 +279,7 @@ module.exports = async (req, res) => {
 
             const existingRes = await sbRequest(
                 cfg,
-                `workout_plans?id=eq.${encodeURIComponent(id)}&trainer_id=eq.${tid}&select=id,client_id,trainer_id,title,total_weeks,days_json,is_active,channel,price,is_paid,start_date,recontact_date&limit=1`
+                `workout_plans?id=eq.${encodeURIComponent(id)}&trainer_id=eq.${tid}&select=id,client_id,trainer_id,title,notes,total_weeks,days_json,is_active,channel,price,is_paid,start_date,recontact_date&limit=1`
             );
 
             if (!existingRes.ok) {
@@ -326,12 +346,44 @@ module.exports = async (req, res) => {
                 patchPayload.is_paid = effectiveChannel === 'studio' ? false : !!body.is_paid;
             }
 
-            if (body.is_active !== undefined) {
+            if (typeof body.notes === 'string') {
+                patchPayload.notes = body.notes.trim().slice(0, 4000);
+            }
+            
+            // Regola attivazione automatica basata sulla presenza del 1° esercizio
+            const prevExerciseCount = countValidExercises(existing.days_json);
+            const effectiveDays = patchPayload.days_json !== undefined ? patchPayload.days_json : existing.days_json;
+            const nextExerciseCount = countValidExercises(effectiveDays);
+            
+            let shouldMarkPreviousTerminated = false;
+            
+            if (nextExerciseCount === 0) {
+                // Impedisce la riattivazione manuale dall'archivio di una scheda ancora vuota
+                if (body.is_active === true && body.days_json === undefined) {
+                    return res.status(400).json({
+                        error: 'Aggiungi almeno un esercizio prima di attivare la scheda.',
+                    });
+                }
+                patchPayload.is_active = false;
+            } else if (prevExerciseCount === 0 && nextExerciseCount > 0) {
+                // Era una bozza vuota -> inserendo il 1° esercizio si attiva in automatico
+                patchPayload.is_active = true;
+                shouldMarkPreviousTerminated = true;
+            } else if (body.is_active !== undefined) {
                 patchPayload.is_active = !!body.is_active;
             }
 
             if (Object.keys(patchPayload).length === 0) {
                 return res.status(400).json({ error: 'Nessun campo da aggiornare.' });
+            }
+
+            if (shouldMarkPreviousTerminated) {
+                const clRes = await sbRequest(
+                    cfg,
+                    `clients?id=eq.${encodeURIComponent(existing.client_id)}&trainer_id=eq.${tid}&select=name&limit=1`
+                );
+                const clientName = Array.isArray(clRes.data) && clRes.data[0]?.name ? clRes.data[0].name : 'Cliente';
+                await markPreviousActivePlansTerminated(cfg, existing.client_id, trainer.id, existing.id, clientName);
             }
 
             const patchRes = await sbRequest(cfg, `workout_plans?id=eq.${encodeURIComponent(id)}&trainer_id=eq.${tid}`, {

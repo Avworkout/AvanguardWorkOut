@@ -102,14 +102,29 @@ function renderClientDetail(client) {
         const paidBtn = ch !== 'studio'
             ? `<button type="button" class="paid-toggle-btn ${plan.is_paid ? 'is-paid' : ''}" data-arch-paid="${escapeHtml(plan.id)}" data-next-paid="${plan.is_paid ? '0' : '1'}">${plan.is_paid ? '✓ Saldata' : 'Da saldare'}</button>`
             : '';
-        const statusBadge = plan.is_active
-            ? '<span class="badge badge-paid">Attiva</span>'
-            : '<span class="badge badge-studio">Disattivata</span>';
-        const toggleActiveBtn = plan.is_active
-            ? `<button type="button" class="btn btn-ghost btn-sm" data-arch-toggle-active="${escapeHtml(plan.id)}" data-next-active="0">Disattiva</button>`
-            : `<button type="button" class="btn btn-ghost btn-sm" data-arch-toggle-active="${escapeHtml(plan.id)}" data-next-active="1">Riattiva</button>`;
-
-        const daysCount = Array.isArray(plan.days_json) ? plan.days_json.length : 0;
+            const daysArr = Array.isArray(plan.days_json) ? plan.days_json : [];
+            const daysCount = daysArr.length;
+            const exercisesCount = daysArr.reduce(
+                (sum, d) => sum + (Array.isArray(d?.exercises) ? d.exercises.filter(ex => String(ex?.name || '').trim() !== '').length : 0),
+                0
+            );
+            const isDraft = !plan.is_active && exercisesCount === 0;
+            
+            const statusBadge = plan.is_active
+                ? '<span class="badge badge-paid">Attiva</span>'
+                : (isDraft
+                    ? '<span class="badge badge-privato">Bozza · Solo note</span>'
+                    : '<span class="badge badge-studio">Disattivata</span>');
+            
+            const toggleActiveBtn = plan.is_active
+                ? `<button type="button" class="btn btn-ghost btn-sm" data-arch-toggle-active="${escapeHtml(plan.id)}" data-next-active="0">Disattiva</button>`
+                : (exercisesCount > 0
+                    ? `<button type="button" class="btn btn-ghost btn-sm" data-arch-toggle-active="${escapeHtml(plan.id)}" data-next-active="1">Riattiva</button>`
+                    : '');
+            
+            const planNotesHtml = plan.notes
+                ? `<div class="plan-history-notes">📝 ${escapeHtml(plan.notes)}</div>`
+                : '';
 
         return `
             <div class="plan-history-card ${plan.is_active ? 'is-active' : ''}">
@@ -121,6 +136,7 @@ function renderClientDetail(client) {
                     </div>
                     <div style="font-size:11.5px;color:var(--text-muted);margin-top:4px;">
                         ${daysCount} giorni · ${plan.total_weeks} sett. · Inizio ${formatDateIt(plan.start_date)} · Ricontatto ${formatDateIt(plan.recontact_date)}
+                        ${planNotesHtml}
                     </div>
                 </div>
                 <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">

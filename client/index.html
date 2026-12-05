@@ -173,8 +173,8 @@
     <header class="fixed top-0 left-0 right-0 glass-header z-40 px-4 py-2.5">
         <div class="max-w-2xl mx-auto flex items-center justify-between gap-3">
             <button onclick="switchTab('settings')" class="flex items-center gap-2.5 min-w-0 text-left group">
-                <span class="w-9 h-9 rounded-xl overflow-hidden border border-white/10 bg-surface-2 flex-shrink-0">
-                    <img src="assets/logo.png" alt="Avanguard" class="w-full h-full object-cover">
+                <span class="w-9 h-9 rounded-xl overflow-hidden border border-white/10 bg-surface-2 flex-shrink-0 flex items-center justify-center">
+                    <img id="header-brand-logo" src="assets/logo.png" alt="Avanguard" class="w-full h-full object-cover">
                 </span>
                 <div class="min-w-0">
                     <div class="text-sm font-black tracking-tight text-app leading-none">AVANGUARD</div>
@@ -356,23 +356,7 @@
                 </div>
             </div>
 
-            <div class="panel-card p-4">
-                <div class="flex items-center justify-between gap-3">
-                    <div class="min-w-0">
-                        <span class="micro-label">Durata del ciclo</span>
-                        <p class="text-xs text-muted mt-1 leading-relaxed">Il ciclo parte da 6 settimane. Puoi estenderlo gradualmente fino a 9.</p>
-                    </div>
-                    <div class="flex-shrink-0 text-right">
-                        <div id="program-weeks-count" class="text-lg font-black tabular-nums brand-text">6 / 9</div>
-                        <div class="text-[10px] font-bold text-dim uppercase tracking-wider">settimane</div>
-                    </div>
-                </div>
-                <div class="grid grid-cols-2 gap-2 mt-3">
-                    <button type="button" id="add-program-week-btn" data-action="add-program-week" class="btn btn-outline w-full">Aggiungi 1 settimana</button>
-                    <button type="button" id="remove-program-week-btn" data-action="remove-program-week" class="btn btn-ghost w-full" disabled>Minimo raggiunto</button>
-                </div>
-                <p id="program-weeks-note" class="text-[11px] text-muted mt-2 leading-relaxed">Le settimane aggiunte riprendono inizialmente i valori dell'ultima settimana. Le settimane nascoste non vengono cancellate.</p>
-            </div>
+            
 
             <div class="panel-card p-4">
                 <span class="micro-label">Sfondo</span>

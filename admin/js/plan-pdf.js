@@ -3,8 +3,11 @@
    Ogni settimana ha la sua colonna; le variazioni tra settimane risaltano
    ==================================================================== */
 
-import { showToast } from './state.js';
-
+import { 
+    adminState, 
+    showToast 
+} from './state.js';
+const _logoCache = new Map();
 let _cachedLogoBadgePng = null;
 
 function safeText(str) {
@@ -87,8 +90,57 @@ function formatWeekCellLines(ex, w) {
     return { lines, sig };
 }
 
-async function loadLogoBadgeDataUrl() {
-    if (_cachedLogoBadgePng) return _cachedLogoBadgePng;
+async function loadCustomLogoPng(url) {
+    const res = await fetch(url, { mode: 'cors' });
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    const objUrl = URL.createObjectURL(blob);
+
+    try {
+        const img = await new Promise((resolve, reject) => {
+            const el = new Image();
+            el.onload = () => resolve(el);
+            el.onerror = reject;
+            el.src = objUrl;
+        });
+
+        const size = 220;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+
+        const nw = img.naturalWidth || size;
+        const nh = img.naturalHeight || size;
+        const ratio = Math.min(size / nw, size / nh);
+        const dw = nw * ratio;
+        const dh = nh * ratio;
+
+        ctx.drawImage(img, (size - dw) / 2, (size - dh) / 2, dw, dh);
+        return canvas.toDataURL('image/png');
+    } finally {
+        URL.revokeObjectURL(objUrl);
+    }
+}
+
+async function loadLogoBadgeDataUrl(customPdfLogoUrl = null) {
+    const cacheKey = customPdfLogoUrl || '__default__';
+    if (_logoCache.has(cacheKey)) return _logoCache.get(cacheKey);
+
+    // 1) Se il PT ha un logo PDF personalizzato, usalo a colori con trasparenza
+    if (customPdfLogoUrl) {
+        try {
+            const customPng = await loadCustomLogoPng(customPdfLogoUrl);
+            if (customPng) {
+                _logoCache.set(cacheKey, customPng);
+                return customPng;
+            }
+        } catch (err) {
+            console.warn('Fallback logo default PDF:', err);
+        }
+    }
+
+    // 2) Fallback: logo Avanguard dentro badge oro
     try {
         const res = await fetch('./assets/logo.svg');
         if (!res.ok) return null;
@@ -104,7 +156,6 @@ async function loadLogoBadgeDataUrl() {
         });
         URL.revokeObjectURL(url);
 
-        // 1) Rende il logo nero/antracite nitidissimo
         const size = 160;
         const tintCanvas = document.createElement('canvas');
         tintCanvas.width = size;
@@ -120,7 +171,6 @@ async function loadLogoBadgeDataUrl() {
         tCtx.fillStyle = '#0f131c';
         tCtx.fillRect(0, 0, size, size);
 
-        // 2) Lo posiziona dentro il quadrato giallo/oro arrotondato
         const badgeCanvas = document.createElement('canvas');
         badgeCanvas.width = size;
         badgeCanvas.height = size;
@@ -147,14 +197,16 @@ async function loadLogoBadgeDataUrl() {
         bCtx.fill();
 
         bCtx.drawImage(tintCanvas, 0, 0);
-        _cachedLogoBadgePng = badgeCanvas.toDataURL('image/png');
-        return _cachedLogoBadgePng;
+        const defaultPng = badgeCanvas.toDataURL('image/png');
+        _logoCache.set(cacheKey, defaultPng);
+        return defaultPng;
     } catch (_) {
         return null;
     }
 }
 
 export async function exportPlanToPdf(clientName, plan, coachName = '') {
+    
     try {
         if (!window.jspdf || !window.jspdf.jsPDF) {
             showToast('Libreria PDF non disponibile. Verifica la connessione.', 'err');
@@ -186,7 +238,8 @@ export async function exportPlanToPdf(clientName, plan, coachName = '') {
             ? [0, ...Array.from({ length: totalWeeks }, (_, i) => i + 1)]
             : Array.from({ length: totalWeeks }, (_, i) => i + 1);
 
-        const logoPng = await loadLogoBadgeDataUrl();
+        const effectivePdfLogo = pdfLogoUrl || adminState.trainer?.pdf_logo_url || null;
+        const logoPng = await loadLogoBadgeDataUrl(effectivePdfLogo);
 
         // Calcolo larghezze colonne
         const exColW = weekCols.length >= 8 ? 58 : 66;

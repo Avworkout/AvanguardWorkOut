@@ -2946,3 +2946,23 @@ html[data-card-bg="7"] #body-stage .stage-backdrop-content::before {
         display: none;
     }
 }
+
+.preview-pdf-custom-logo {
+    width: 34px;
+    height: 34px;
+    object-fit: contain;
+    display: block;
+    flex-shrink: 0;
+}
+
+.plan-history-notes {
+    margin-top: 6px;
+    padding: 6px 9px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.04);
+    border-left: 2px solid var(--amber);
+    font-size: 11.5px;
+    color: var(--text-muted);
+    white-space: pre-wrap;
+    line-height: 1.4;
+}

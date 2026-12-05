@@ -152,8 +152,8 @@ function extractTrainerDisplayName(record) {
     return '';
 }
 
-async function resolveCoachName(supabaseUrl, serviceKey, headers, trainerId) {
-    if (!trainerId) return '';
+async function resolveCoachInfo(supabaseUrl, serviceKey, headers, trainerId) {
+    if (!trainerId) return { name: '', pdfLogoUrl: '' };
 
     const encodedId = encodeURIComponent(trainerId);
     for (const table of ['trainers', 'profiles']) {
@@ -164,8 +164,14 @@ async function resolveCoachName(supabaseUrl, serviceKey, headers, trainerId) {
             );
             if (!res.ok) continue;
             const rows = await res.json().catch(() => []);
-            const found = extractTrainerDisplayName(rows[0]);
-            if (found) return found;
+            const row = rows[0];
+            if (!isPlainObject(row)) continue;
+
+            const name = extractTrainerDisplayName(row);
+            const pdfLogoUrl = typeof row.pdf_logo_url === 'string' ? row.pdf_logo_url.trim().slice(0, 500) : '';
+            if (name || pdfLogoUrl) {
+                return { name, pdfLogoUrl };
+            }
         } catch (_) {}
     }
 
@@ -179,12 +185,15 @@ async function resolveCoachName(supabaseUrl, serviceKey, headers, trainerId) {
         });
         if (authRes.ok) {
             const userObj = await authRes.json().catch(() => null);
-            const found = extractTrainerDisplayName(userObj?.user_metadata);
-            if (found) return found;
+            const name = extractTrainerDisplayName(userObj?.user_metadata);
+            if (name) return { name, pdfLogoUrl: '' };
         }
     } catch (_) {}
 
-    return (process.env.COACH_DEFAULT_NAME || '').trim().slice(0, 80);
+    return {
+        name: (process.env.COACH_DEFAULT_NAME || '').trim().slice(0, 80),
+        pdfLogoUrl: '',
+    };
 }
 
 function remapLegacyLogsForPlans(sourceMap, legacyUserId, allPlans, fallbackPlanId) {
@@ -220,7 +229,7 @@ function remapLegacyLogsForPlans(sourceMap, legacyUserId, allPlans, fallbackPlan
     return out;
 }
 
-function buildClientStatePayload(client, allPlansRaw, progress, feedbackRows, coachName = '') {
+function buildClientStatePayload(client, allPlansRaw, progress, feedbackRows, coachInfo = {}) {
     const uiPrefs = isPlainObject(progress?.ui_prefs) ? progress.ui_prefs : {};
     const legacyPrimaryId = (typeof uiPrefs.primaryUserId === 'string' && uiPrefs.primaryUserId.trim())
         ? uiPrefs.primaryUserId.trim()
@@ -338,7 +347,8 @@ function buildClientStatePayload(client, allPlansRaw, progress, feedbackRows, co
         theme: typeof uiPrefs.theme === 'string' && uiPrefs.theme ? uiPrefs.theme : 'yellow',
         mode: uiPrefs.mode === 'light' ? 'light' : 'dark',
         bgStyle: clampInt(uiPrefs.bgStyle, 1, 18, 1),
-        coachName: typeof coachName === 'string' ? coachName.trim() : '',
+        coachName: typeof coachInfo?.name === 'string' ? coachInfo.name.trim() : '',
+        coachLogoUrl: typeof coachInfo?.pdfLogoUrl === 'string' ? coachInfo.pdfLogoUrl.trim() : '',
         updatedAt: effectiveUpdatedAt,
         dislikes,
     };
@@ -398,20 +408,20 @@ module.exports = async (req, res) => {
             const progUrl = `${SUPABASE_URL}/rest/v1/client_progress?client_id=eq.${encodeURIComponent(client.id)}&select=current_user_id,extra_users_json,current_week,logs,carried,body_weight,body_weight_goal,ui_prefs,updated_at&limit=1`;
             const fbUrl = `${SUPABASE_URL}/rest/v1/exercise_feedback?client_id=eq.${encodeURIComponent(client.id)}&select=feedback_key,plan_id,day_id,exercise_id,exercise_name,day_name,reason,is_resolved,updated_at`;
 
-            const [pRes, prRes, fbRes, coachName] = await Promise.all([
+            const [pRes, prRes, fbRes, coachInfo] = await Promise.all([
                 fetch(plansUrl, { headers }),
                 fetch(progUrl, { headers }),
                 fetch(fbUrl, { headers }),
-                resolveCoachName(SUPABASE_URL, SERVICE_KEY, headers, client.trainer_id),
+                resolveCoachInfo(SUPABASE_URL, SERVICE_KEY, headers, client.trainer_id),
             ]);
-
+            
             if (!pRes.ok || !prRes.ok) {
                 return res.status(502).json({ error: 'Errore lettura dati scheda/progressi' });
             }
-
+            
             const [plans, progresses] = await Promise.all([pRes.json(), prRes.json()]);
             const feedbacks = fbRes.ok ? await fbRes.json().catch(() => []) : [];
-            const state = buildClientStatePayload(client, plans, progresses[0] || null, feedbacks, coachName);
+            const state = buildClientStatePayload(client, plans, progresses[0] || null, feedbacks, coachInfo);
             return res.status(200).json({ state });
         }   
 

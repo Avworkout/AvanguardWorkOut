@@ -270,7 +270,12 @@ module.exports = async (req, res) => {
             .filter(Boolean);
 
         const payload = {
-            trainer: { id: trainer.id, name: trainer.name },
+            trainer: {
+                id: trainer.id,
+                name: trainer.name,
+                dashboard_logo_url: trainer.dashboard_logo_url || null,
+                pdf_logo_url: trainer.pdf_logo_url || null,
+                },
             kpis: {
                 plans_month: plansMonth,
                 expiring_soon: expiringSoon,

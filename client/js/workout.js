@@ -406,7 +406,6 @@ function renderExerciseCard(currentUser, day, ex) {
 function renderExerciseCardInternal(dayId, ex, logKey, log, blocks, restsArray, upBadgeHtml, prevNoteHtml, isCarried) {
     const weightsArray = log.weights || [];
     const blocksDone = getNormalizedBlocksDone(log, blocks.length);
-    const popId = `pop_${ex.id}`;
 
     const blocksHtml = blocks.map((block, i) => {
         const val = weightsArray[i] ?? '';
@@ -510,9 +509,7 @@ function renderExerciseCardInternal(dayId, ex, logKey, log, blocks, restsArray, 
                     <button type="button" data-action="toggle-up" data-log-key="${escapeHtml(logKey)}" class="mini-action-btn ${log.up ? 'active' : ''}" title="Aumenta carico settimana prossima">
                         ${UI_SVG.trendUp}
                     </button>
-                    <button type="button" data-action="toggle-ex-menu" data-popover-id="${escapeHtml(popId)}" class="mini-action-btn" title="Altre opzioni">
-                        ${UI_SVG.dots}
-                    </button>
+                    
                 </div>
             </div>
 
@@ -540,14 +537,7 @@ function renderExerciseCardInternal(dayId, ex, logKey, log, blocks, restsArray, 
                 </div>
             </div>
 
-            <div id="${escapeHtml(popId)}" class="ex-popover hidden">
-                <button type="button" data-action="edit-ex" data-day-id="${escapeHtml(dayId)}" data-ex-id="${escapeHtml(ex.id)}" class="ex-popover-item">
-                    ${UI_SVG.edit} Modifica / Recuperi
-                </button>
-                <button type="button" data-action="delete-ex" data-day-id="${escapeHtml(dayId)}" data-ex-id="${escapeHtml(ex.id)}" class="ex-popover-item danger">
-                    ${UI_SVG.trash} Elimina esercizio
-                </button>
-            </div>
+            
 
             <div class="ex-blocks-list">${blocksHtml}</div>
         </div>

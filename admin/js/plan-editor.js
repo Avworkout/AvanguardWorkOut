@@ -119,6 +119,36 @@ function planHasWeek0(days) {
     return (days || []).some(d => (d.exercises || []).some(ex => !!ex.week0Target));
 }
 
+function countEditorExercises() {
+    let count = 0;
+    for (const d of adminState.editor.days || []) {
+        for (const ex of d.exercises || []) {
+            if (String(ex?.name || '').trim() !== '') count += 1;
+        }
+    }
+    return count;
+}
+
+function updatePlanActivationBadge() {
+    const badge = document.getElementById('plan-activation-badge');
+    const saveBtn = document.getElementById('plan-save-btn');
+    const exCount = countEditorExercises();
+
+    if (badge) {
+        if (exCount === 0) {
+            badge.className = 'badge badge-studio';
+            badge.textContent = 'Bozza disattivata · si attiva al 1° esercizio';
+        } else {
+            badge.className = 'badge badge-paid';
+            badge.textContent = `Pronta · attiva al salvataggio (${exCount} es.)`;
+        }
+    }
+
+    if (saveBtn && !saveBtn.disabled) {
+        saveBtn.textContent = exCount === 0 ? 'Salva bozza' : 'Salva scheda';
+    }
+}
+
 function ensureExerciseProgression(ex, totalWeeks) {
     const prev = Array.isArray(ex.progression) ? ex.progression : [];
     let lastNonEmpty = '';
@@ -499,6 +529,7 @@ export function openPlanEditorForClient(client, existingPlan = null) {
         ed.mode = 'edit';
         ed.planId = existingPlan.id;
         ed.title = existingPlan.title || 'Scheda';
+        ed.notes = existingPlan.notes || '';
         ed.total_weeks = Math.max(6, Math.min(9, Number(existingPlan.total_weeks) || 6));
         ed.channel = existingPlan.channel || 'privato';
         ed.price = existingPlan.price != null ? String(existingPlan.price) : '';
@@ -514,6 +545,7 @@ export function openPlanEditorForClient(client, existingPlan = null) {
         ed.mode = 'create';
         ed.planId = null;
         ed.title = `Scheda ${nextNum} - ${client.name}`;
+        ed.notes = '';
         ed.total_weeks = 6;
         ed.channel = 'privato';
         ed.price = '';
@@ -552,6 +584,9 @@ function syncMetaInputsFromState() {
     document.querySelectorAll('#plan-channel-control [data-plan-channel]').forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.planChannel === ed.channel);
     });
+    const notesEl = document.getElementById('plan-notes-input');
+    if (notesEl) notesEl.value = ed.notes || '';
+    updatePlanActivationBadge();
 
     const isStudio = ed.channel === 'studio';
     document.getElementById('plan-price-wrap')?.classList.toggle('hidden', isStudio);
@@ -754,6 +789,7 @@ export function renderPlanEditorBody() {
 
 /* ---------- RENDER ANTEPRIMA LIVE 35% (MULTI-BLOCCO + SETTIMANE) ---------- */
 export function renderPlanLivePreview() {
+    updatePlanActivationBadge();
     const host = document.getElementById('plan-live-preview');
     if (!host) return;
     const ed = adminState.editor;
@@ -779,14 +815,18 @@ export function renderPlanLivePreview() {
         const weekCols = hasW0
             ? [0, ...Array.from({ length: ed.total_weeks }, (_, i) => i + 1)]
             : Array.from({ length: ed.total_weeks }, (_, i) => i + 1);
+        const customPdfLogo = adminState.trainer?.pdf_logo_url || '';
+        const pdfPreviewLogoHtml = customPdfLogo
+            ? `<img src="${escapeHtml(customPdfLogo)}" alt="Logo" class="preview-pdf-custom-logo">`
+            : `<span class="brand-logo-box" style="width:32px;height:32px;padding:5px;border-radius:8px;">
+            <img src="./assets/logo.svg" alt="Avanguard" class="brand-logo-img">
+            </span>`;
 
         host.innerHTML = `
             <div class="preview-pdf-matrix-wrap">
                 <div class="preview-pdf-header">
                     <div style="display:flex;align-items:center;gap:10px;">
-                        <span class="brand-logo-box" style="width:32px;height:32px;padding:5px;border-radius:8px;">
-                            <img src="./assets/logo.svg" alt="Avanguard" class="brand-logo-img">
-                        </span>
+                        ${pdfPreviewLogoHtml}
                         <div>
                             <div style="font-size:9px;font-weight:800;letter-spacing:0.08em;color:#e2b83b;">COACH: ${escapeHtml((adminState.trainer?.name || 'PT').toUpperCase())}</div>
                             <div style="font-size:13px;font-weight:800;">${escapeHtml(ed.clientName)} — ${escapeHtml(ed.title)}</div>
@@ -1336,6 +1376,11 @@ function toggleVoiceDictation() {
 export function initPlanEditorEvents() {
     document.getElementById('plan-editor-back-btn')?.addEventListener('click', () => {
         adminHooks.navigateTo('archive');
+    });
+
+    document.getElementById('plan-notes-input')?.addEventListener('input', (e) => {
+        adminState.editor.notes = e.target.value;
+        adminState.editor.isDirty = true;
     });
 
     // Switch Editor (65/35) / Anteprima a tutto schermo (Desktop + Mobile)
@@ -1942,6 +1987,7 @@ export function initPlanEditorEvents() {
 
     // Salva scheda su Supabase via /api/plans
     document.getElementById('plan-save-btn')?.addEventListener('click', async () => {
+        
         const ed = adminState.editor;
         const saveBtn = document.getElementById('plan-save-btn');
         if (!ed.clientId) {
@@ -1994,9 +2040,12 @@ export function initPlanEditorEvents() {
                 }),
         }));
 
+        const hasExercises = cleanDays.some(d => d.exercises.length > 0);
+
         const payload = {
             client_id: ed.clientId,
             title: ed.title.trim() || 'Scheda 1',
+            notes: (ed.notes || '').trim(),
             total_weeks: totalWeeks,
             days_json: cleanDays,
             channel: ed.channel,
@@ -2004,17 +2053,21 @@ export function initPlanEditorEvents() {
             is_paid: ed.channel === 'studio' ? false : !!ed.is_paid,
             start_date: ed.start_date,
             recontact_date: ed.recontact_date || undefined,
-            is_active: true,
+            is_active: hasExercises,
         };
-
+        
         if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Salvataggio...'; }
         try {
             if (ed.mode === 'edit' && ed.planId) {
                 await api.updatePlan({ id: ed.planId, ...payload });
-                showToast('Scheda aggiornata e sincronizzata.');
+                showToast(hasExercises
+                    ? 'Scheda salvata e attivata!'
+                    : 'Bozza aggiornata (disattivata finché non aggiungi il 1° esercizio).');
             } else {
                 await api.createPlan(payload);
-                showToast('Nuova scheda salvata e attivata!');
+                showToast(hasExercises
+                    ? 'Nuova scheda salvata e attivata!'
+                    : 'Bozza salvata con le note (disattivata fino al 1° esercizio).');
             }
             ed.isDirty = false;
             await Promise.all([adminHooks.refreshArchive(), adminHooks.refreshDashboard()]);

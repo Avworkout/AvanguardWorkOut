@@ -83,7 +83,7 @@ async function authenticateTrainer(req, res, cfg) {
         return { ...cached.trainer };
     }
 
-    const query = `trainers?admin_code_hash=eq.${encodeURIComponent(codeHash)}&select=id,name,created_at&limit=1`;
+    const query = `trainers?admin_code_hash=eq.${encodeURIComponent(codeHash)}&select=id,name,dashboard_logo_url,pdf_logo_url,created_at&limit=1`;
     const dbRes = await sbRequest(cfg, query);
 
     if (!dbRes.ok) {
@@ -101,8 +101,10 @@ async function authenticateTrainer(req, res, cfg) {
     const safeTrainer = {
         id: trainer.id,
         name: trainer.name,
+        dashboard_logo_url: trainer.dashboard_logo_url || null,
+        pdf_logo_url: trainer.pdf_logo_url || null,
         created_at: trainer.created_at,
-    };
+};
 
     if (trainerAuthCache.size >= AUTH_CACHE_MAX) {
         for (const [k, v] of trainerAuthCache) {

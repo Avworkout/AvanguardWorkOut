@@ -52,11 +52,24 @@ function buildSharedSvgDefs() {
 /* ---------- VISTA 1: SFONDO ARCHITETTURALE PULITO (MINIMAL) ---------- */
 function buildBackdropHtml() {
     const coachName = adminState.trainer?.name || 'Coach';
+    const customDashLogo = adminState.trainer?.dashboard_logo_url || '';
     const todayFormatted = new Date().toLocaleDateString('it-IT', {
         weekday: 'long',
         day: 'numeric',
         month: 'long',
     });
+
+    const logoHtml = customDashLogo
+        ? `
+            <div class="backdrop-logo-custom" aria-hidden="true">
+                <img src="${escapeHtml(customDashLogo)}" alt="${escapeHtml(coachName)}" class="backdrop-logo-custom-img">
+            </div>
+        `
+        : `
+            <div class="brand-logo-box backdrop-logo-box" aria-hidden="true">
+                <img src="./assets/logo.svg" alt="" class="brand-logo-img">
+            </div>
+        `;
 
     return `
         <div class="stage-backdrop-hero">
@@ -105,9 +118,7 @@ function buildBackdropHtml() {
                     <span>${escapeHtml(todayFormatted)}</span>
                 </span>
 
-                <div class="brand-logo-box backdrop-logo-box" aria-hidden="true">
-                    <img src="./assets/logo.svg" alt="" class="brand-logo-img">
-                </div>
+                ${logoHtml}
 
                 <h2 class="backdrop-title">
                     <span class="backdrop-greeting-line">Bentornato,</span>

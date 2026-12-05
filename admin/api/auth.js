@@ -57,7 +57,7 @@ module.exports = async (req, res) => {
     }
 
     const codeHash = hashCode(rawCode, cfg.pepper);
-    const q = `trainers?admin_code_hash=eq.${encodeURIComponent(codeHash)}&select=id,name,created_at&limit=1`;
+    const q = `trainers?admin_code_hash=eq.${encodeURIComponent(codeHash)}&select=id,name,dashboard_logo_url,pdf_logo_url,created_at&limit=1`;
     const dbRes = await sbRequest(cfg, q);
 
     if (!dbRes.ok) {
@@ -74,6 +74,8 @@ module.exports = async (req, res) => {
         trainer: {
             id: trainer.id,
             name: trainer.name,
+            dashboard_logo_url: trainer.dashboard_logo_url || null,
+            pdf_logo_url: trainer.pdf_logo_url || null,
             created_at: trainer.created_at,
         },
     });

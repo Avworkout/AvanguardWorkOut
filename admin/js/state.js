@@ -75,6 +75,7 @@ function createInitialState() {
             clientId: null,
             clientName: '',
             title: 'Scheda 1',
+            notes: '',
             total_weeks: 6,
             channel: 'privato',
             price: '',

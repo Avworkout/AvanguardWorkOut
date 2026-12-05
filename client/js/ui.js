@@ -119,6 +119,24 @@ export function renderApp() {
     const headerName = document.getElementById('header-user-name');
     if (headerName) headerName.textContent = currentUser ? currentUser.name : 'Tocca per configurare';
 
+    const headerLogo = document.getElementById('header-brand-logo');
+    if (headerLogo) {
+        const customLogo = typeof appState.coachLogoUrl === 'string' ? appState.coachLogoUrl.trim() : '';
+        const targetSrc = customLogo || 'assets/logo.png';
+        if (headerLogo.dataset.currentSrc !== targetSrc) {
+            headerLogo.dataset.currentSrc = targetSrc;
+            headerLogo.onerror = () => {
+                headerLogo.onerror = null;
+                headerLogo.src = 'assets/logo.png';
+                headerLogo.className = 'w-full h-full object-cover';
+            };
+            headerLogo.src = targetSrc;
+        }
+        headerLogo.className = customLogo
+            ? 'w-full h-full object-contain p-1'
+            : 'w-full h-full object-cover';
+    }
+
     const curW = getUserWeights()['w' + appState.week];
     const navWeightLbl = document.getElementById('nav-weight-label');
     if (navWeightLbl) navWeightLbl.textContent = curW != null ? `${curW.toFixed(1)} kg` : 'Peso';

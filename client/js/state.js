@@ -23,6 +23,7 @@ export let appState = {
     mode: 'dark',
     bgStyle: 1,
     coachName: '',
+    coachLogoUrl: '',
     syncKey: '',
     carried: {},
     updatedAt: 0,
@@ -79,6 +80,7 @@ export function createBlankAppState({ keepAppearance = true } = {}) {
         mode: keepAppearance ? (appState.mode || 'dark') : 'dark',
         bgStyle: keepAppearance ? (appState.bgStyle || 1) : 1,
         coachName: '',
+        coachLogoUrl: '',
         syncKey: '',
         carried: {},
         updatedAt: 0,
@@ -118,6 +120,7 @@ export function mergeStateSafely(incoming) {
         carried: (incoming.carried && typeof incoming.carried === 'object' && !Array.isArray(incoming.carried)) ? incoming.carried : (appState.carried || {}),
         theme: (typeof incoming.theme === 'string' && incoming.theme) ? incoming.theme : (appState.theme || 'yellow'),
         coachName: typeof incoming.coachName === 'string' ? incoming.coachName.trim() : (appState.coachName || ''),
+        coachLogoUrl: typeof incoming.coachLogoUrl === 'string' ? incoming.coachLogoUrl.trim() : (appState.coachLogoUrl || ''),
         updatedAt: incomingTs,
         bgStyle: incomingBgStyle,
     };
