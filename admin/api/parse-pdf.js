@@ -1,6 +1,6 @@
 /* ====================================================================
    AVANGUARD ADMIN v3.1 - AI IMPORTER (PDF/FOTO + TESTO DISCORSIVO PT)
-   Zero dipendenze npm, native Node fetch, Gemini JSON Schema
+   Zero dipendenze npm, native Node fetch, fast JSON mode + auto-discovery
    ==================================================================== */
 
 const {
@@ -14,18 +14,18 @@ const {
 const { authenticateTrainer } = require('./_lib/crypto');
 
 const FALLBACK_MODELS = [
-    'gemini-flash-latest',
     'gemini-flash-lite-latest',
-    'gemini-2.5-flash',
+    'gemini-flash-latest',
     'gemini-2.5-flash-lite',
+    'gemini-2.5-flash',
 ];
 
 const MAX_TOTAL_BYTES = 3 * 1024 * 1024;
 const MAX_REQUEST_BYTES = 4.4 * 1024 * 1024;
 const MAX_FILES = 5;
 const MAX_TEXT_CHARS = 25000;
-const TOTAL_TIMEOUT_MS = 54000;
-const PER_MODEL_TIMEOUT_MS = 32000;
+const TOTAL_TIMEOUT_MS = 52000;
+const PER_MODEL_TIMEOUT_MS = 22000;
 const DISCOVERY_TTL_MS = 10 * 60 * 1000;
 const MIN_WEEKS = 6;
 const MAX_WEEKS = 9;
@@ -45,18 +45,22 @@ function scoreDiscoveredModel(id) {
     const lower = id.toLowerCase();
     const verMatch = lower.match(/^gemini-(\d+(?:\.\d+)?)/);
     const ver = verMatch ? parseFloat(verMatch[1]) : 1;
-    let score = ver * 100;
-    if (lower.includes('flash') && !lower.includes('lite')) score += 40;
-    else if (lower.includes('flash-lite')) score += 32;
-    else if (lower.includes('pro')) score += 10;
-    if (lower.includes('latest')) score -= 2;
-    if (lower.includes('preview')) score -= 6;
-    if (lower.includes('exp')) score -= 20;
-    if (/-\d{2}-\d{4}$|-\d{3}$/.test(lower)) score -= 4;
+    let score = ver * 20;
+
+    // Priorità massima ai modelli più veloci per evitare timeout sui PDF
+    if (lower.includes('flash-lite')) score += 160;
+    else if (lower.includes('flash')) score += 140;
+    else if (lower.includes('pro')) score += 20;
+
+    if (lower.includes('thinking')) score -= 90;
+    if (lower.includes('preview')) score -= 12;
+    if (lower.includes('exp')) score -= 40;
+    if (lower.includes('latest')) score += 5;
+    if (/-\d{2}-\d{4}$\vert{}-\d{3}$/.test(lower)) score -= 6;
     return score;
 }
 
-async function discoverAvailableModels(apiKey, timeoutMs = 6000) {
+async function discoverAvailableModels(apiKey, timeoutMs = 5000) {
     if (cachedDiscoveredModels && (Date.now() - discoveredAt) < DISCOVERY_TTL_MS) {
         return cachedDiscoveredModels;
     }
@@ -96,10 +100,9 @@ async function discoverAvailableModels(apiKey, timeoutMs = 6000) {
     }
 }
 
-function getFastThinkingConfig(model) {
-    if (/gemini-2\.5/i.test(model)) return { thinkingBudget: 0 };
-    if (/gemini-3/i.test(model)) return { thinkingLevel: 'minimal' };
-    return null;
+function getThinkingCandidates(model) {
+    if (/gemini-2\.5/i.test(model)) return [{ thinkingBudget: 0 }, null];
+    return [{ thinkingLevel: 'minimal' }, { thinkingBudget: 0 }, null];
 }
 
 const VALID_DAY_ICONS = new Set([
@@ -160,7 +163,7 @@ function parseTargetAndRests(rawTarget) {
     const cleanBlocks = [];
     const rests = [];
 
-    const parenRegex = /[\(\[]\s*(?:rec\.?\s*|recupero\s*|rest\s*|r\s*)?(\d+(?:[\.,]\d+)?\s*(?:'|’|m(?:in)?|s(?:ec)?|")(?:\s*\d+\s*(?:"|s(?:ec)?)?|\d{2})?|\d+:\d{2})\s*[\)\]]/i;
+    const parenRegex = /[\(\[]\s*(?:rec\.?\s*\vert{}recupero\s*\vert{}rest\s*\vert{}r\s*)?(\d+(?:[\.,]\d+)?\s*(?:'\vert{}’\vert{}m(?:in)?\vert{}s(?:ec)?\vert{}")(?:\s*\d+\s*(?:"\vert{}s(?:ec)?)?\vert{}\d{2})?\vert{}\d+:\d{2})\s*[\)\]]/i;
     const inlineRegex = /\b(?:rec\.?|recupero|rest)\s*:?\s*(\d+(?:[\.,]\d+)?\s*(?:'|’|m(?:in)?|s(?:ec)?|")(?:\s*\d+\s*(?:"|s(?:ec)?)?|\d{2})?|\d+:\d{2})/i;
 
     rawBlocks.forEach(block => {
@@ -223,82 +226,48 @@ function hasWeeklyVariation(targets, rests) {
     return false;
 }
 
-const SYSTEM_PROMPT_FILES = `Sei un preparatore atletico esperto e un parser ultra-preciso per "Avanguard PT".
-Analizza il PDF o le foto della scheda ed estrai TUTTI i giorni e TUTTI gli esercizi nel formato JSON richiesto.
-Regole:
-1. Ordina i giorni come compaiono; unisci eventuali giorni che continuano su più pagine/foto; icona solo tra chest, legs, back, shoulders, arms, push, pull, core, fullbody, cardio, dumbbell.
-2. Mantieni varianti tecniche nel nome esercizio; metti superset/TUT/fermi/squeeze in "coachNote" (ometti "coachNote" se assente).
-3. Imposta "totalWeeks" tra 6 e 9 in base alla durata della scheda (default 6). In "weeks" inserisci SEMPRE week 1 e poi SOLO le settimane in cui "target" o "rests" cambiano rispetto alla settimana precedente (le settimane identiche vengono estese automaticamente). Inserisci "week0" solo se esplicita.
-4. "target" con "x" minuscola e blocchi separati da " + " (es. "4x6", "2x8 + 2x10"), senza recuperi o note dentro "target". Drop-set sullo stesso blocco: "3x10+10".
-5. "rests" allineato 1-a-1 con i blocchi di "target", normalizzato (es. "2'30\\"", "2'", "90s"). Ometti "rests" se non indicato.
-6. Non inventare dati assenti; se non è una scheda, restituisci { "totalWeeks": 6, "days": [] }.`;
+const JSON_FORMAT_SPEC = `Restituisci SOLO un oggetto JSON valido con questa struttura esatta:
+{
+  "totalWeeks": 6,
+  "days": [
+    {
+      "name": "Giorno 1 - Petto e Bicipiti",
+      "icon": "chest",
+      "exercises": [
+        {
+          "name": "Panca Piana Bilanciere",
+          "coachNote": "fermo 1s al petto",
+          "weeks": [
+            { "week": 1, "target": "4x6", "rests": ["2'30\\""] },
+            { "week": 4, "target": "2x4 + 2x6", "rests": ["3'", "2'"] }
+          ]
+        }
+      ]
+    }
+  ]
+}`;
 
-const SYSTEM_PROMPT_TEXT = `Sei un preparatore atletico esperto e un assistente per "Avanguard PT".
-Il Personal Trainer ha scritto o dettato una scheda in italiano. Trasformala nel formato JSON richiesto.
+const SYSTEM_PROMPT_FILES = `Sei un preparatore atletico esperto e un parser preciso per "Avanguard PT".
+Analizza il PDF o le foto allegate ed estrai TUTTI i giorni e TUTTI gli esercizi.
+${JSON_FORMAT_SPEC}
 Regole:
-1. Correggi refusi e capitalizza in modo pulito nomi di giorni ed esercizi mantenendo la variante indicata dal PT.
-2. Se manca il nome del giorno usa "Giorno 1". Icona tra: chest, legs, back, shoulders, arms, push, pull, core, fullbody, cardio, dumbbell.
-3. BLOCCHI MULTIPLI: "2 x 8 poi 2 x 10" diventa "target": "2x8 + 2x10".
-4. NOTE TECNICHE: metti istruzioni come squeeze, fermo, TUT, RPE, superset in "coachNote" (ometti se assenti), MAI dentro "target".
-5. RECUPERI: mettili in "rests" allineati 1-a-1 ai blocchi (es. ["3'", "2'"]). Ometti se non specificati.
-6. PROGRESSIONI: imposta "totalWeeks" (6-9). In "weeks" inserisci week 1 e poi SOLO le settimane in cui target o recupero cambiano. "week0" solo se esplicita.
-7. Non inventare esercizi assenti.`;
+1. Ordina i giorni come compaiono; unisci giorni divisi su più pagine. "icon" solo tra: chest, legs, back, shoulders, arms, push, pull, core, fullbody, cardio, dumbbell.
+2. Mantieni varianti tecniche nel nome; metti TUT/fermi/squeeze/superset in "coachNote" (ometti "coachNote" se assente).
+3. "totalWeeks" tra 6 e 9 (default 6). In "weeks" inserisci week 1 e poi SOLO le settimane in cui target o recupero cambiano rispetto alla precedente (le identiche si estendono in automatico). Aggiungi "week0": {"target":"...","rests":[...]} solo se esplicita.
+4. "target" usa "x" minuscola e " + " tra blocchi separati (es. "2x8 + 2x10"), senza recuperi dentro "target". Drop-set: "3x10+10".
+5. "rests" è un array allineato ai blocchi (es. ["2'30\\""]). Ometti se non indicato.
+6. Non inventare dati; se non è una scheda restituisci {"totalWeeks":6,"days":[]}.`;
 
-const RESPONSE_SCHEMA = {
-    type: 'OBJECT',
-    properties: {
-        totalWeeks: { type: 'INTEGER' },
-        days: {
-            type: 'ARRAY',
-            items: {
-                type: 'OBJECT',
-                properties: {
-                    name: { type: 'STRING' },
-                    icon: {
-                        type: 'STRING',
-                        enum: [
-                            'chest', 'legs', 'back', 'shoulders', 'arms',
-                            'push', 'pull', 'core', 'fullbody', 'cardio', 'dumbbell',
-                        ],
-                    },
-                    exercises: {
-                        type: 'ARRAY',
-                        items: {
-                            type: 'OBJECT',
-                            properties: {
-                                name: { type: 'STRING' },
-                                coachNote: { type: 'STRING' },
-                                week0: {
-                                    type: 'OBJECT',
-                                    properties: {
-                                        target: { type: 'STRING' },
-                                        rests: { type: 'ARRAY', items: { type: 'STRING' } },
-                                    },
-                                    required: ['target'],
-                                },
-                                weeks: {
-                                    type: 'ARRAY',
-                                    items: {
-                                        type: 'OBJECT',
-                                        properties: {
-                                            week: { type: 'INTEGER' },
-                                            target: { type: 'STRING' },
-                                            rests: { type: 'ARRAY', items: { type: 'STRING' } },
-                                        },
-                                        required: ['week', 'target'],
-                                    },
-                                },
-                            },
-                            required: ['name', 'weeks'],
-                        },
-                    },
-                },
-                required: ['name', 'icon', 'exercises'],
-            },
-        },
-    },
-    required: ['days'],
-};
+const SYSTEM_PROMPT_TEXT = `Sei un preparatore atletico esperto per "Avanguard PT".
+Trasforma la scheda scritta/dettata dal PT in italiano in JSON pulito.
+${JSON_FORMAT_SPEC}
+Regole:
+1. Capitalizza bene nomi di giorni ed esercizi mantenendo le varianti del PT. Se manca il giorno usa "Giorno 1". "icon" tra: chest, legs, back, shoulders, arms, push, pull, core, fullbody, cardio, dumbbell.
+2. Blocchi multipli ("2x8 poi 2x10") -> "target": "2x8 + 2x10".
+3. Note tecniche (squeeze, fermo, TUT, RPE, superset) in "coachNote" (ometti se assenti), MAI in "target".
+4. Recuperi in "rests" allineati ai blocchi (ometti se non indicati).
+5. "totalWeeks" tra 6 e 9. In "weeks" metti week 1 e poi SOLO le settimane in cui target o recupero cambiano. "week0" solo se esplicita.
+6. Non inventare esercizi assenti.`;
 
 function normalizeAiDays(rawDays, preferredWeeks = MIN_WEEKS) {
     if (!Array.isArray(rawDays)) return { days: [], detectedWeeks: MIN_WEEKS };
@@ -341,7 +310,11 @@ function normalizeAiDays(rawDays, preferredWeeks = MIN_WEEKS) {
             const targets = Array(weekCount).fill(null);
             const restsPerWeek = Array(weekCount).fill(null);
 
-            const rawWeeks = Array.isArray(rawEx.weeks) ? rawEx.weeks : [];
+            const rawWeeks = Array.isArray(rawEx.weeks) ? [...rawEx.weeks] : [];
+            if (rawWeeks.length === 0 && typeof rawEx.target === 'string' && rawEx.target.trim()) {
+                rawWeeks.push({ week: 1, target: rawEx.target, rests: rawEx.rests });
+            }
+
             rawWeeks.forEach((wkObj, idx) => {
                 if (!isPlainObject(wkObj)) return;
                 const wNum = Number.isInteger(wkObj.week) ? wkObj.week : (idx + 1);
@@ -426,6 +399,24 @@ function normalizeAiDays(rawDays, preferredWeeks = MIN_WEEKS) {
     }
 
     return { days: normalizedDays, detectedWeeks: weekCount };
+}
+
+function safeParseAiJson(rawText) {
+    const cleaned = String(rawText || '')
+        .replace(/^```json\s*/i, '')
+        .replace(/^```\s*/i, '')
+        .replace(/\s*```$/i, '')
+        .trim();
+    try {
+        return JSON.parse(cleaned);
+    } catch (_) {
+        const start = cleaned.indexOf('{');
+        const end = cleaned.lastIndexOf('}');
+        if (start !== -1 && end > start) {
+            return JSON.parse(cleaned.slice(start, end + 1));
+        }
+        throw new Error('JSON AI non valido.');
+    }
 }
 
 module.exports = async (req, res) => {
@@ -526,7 +517,7 @@ module.exports = async (req, res) => {
             inlineData: { mimeType: f.mimeType, data: f.base64 },
         }));
         userParts.push({
-            text: `Estrai la scheda di allenamento completa da ${validatedFiles.length} file allegati in ordine.`,
+            text: `Estrai la scheda di allenamento completa da ${validatedFiles.length} file allegati in ordine. Rispondi SOLO con JSON compatto.`,
         });
     }
 
@@ -537,7 +528,6 @@ module.exports = async (req, res) => {
             temperature: 0.1,
             maxOutputTokens: 8192,
             responseMimeType: 'application/json',
-            responseSchema: RESPONSE_SCHEMA,
             ...(thinkingConfig ? { thinkingConfig } : {}),
         },
     });
@@ -546,7 +536,7 @@ module.exports = async (req, res) => {
         const controller = new AbortController();
         const tid = setTimeout(() => controller.abort(), timeoutMs);
         try {
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+            const url = `[https://generativelanguage.googleapis.com/v1beta/models/$](https://generativelanguage.googleapis.com/v1beta/models/$){encodeURIComponent(model)}:generateContent`;
             return await fetch(url, {
                 method: 'POST',
                 headers: {
@@ -564,7 +554,7 @@ module.exports = async (req, res) => {
     try {
         const deadline = Date.now() + TOTAL_TIMEOUT_MS;
         const envModel = cleanModelId(process.env.GEMINI_MODEL);
-        const discovered = await discoverAvailableModels(GEMINI_API_KEY, 6000);
+        const discovered = await discoverAvailableModels(GEMINI_API_KEY, 5000);
         const modelsToTry = Array.from(new Set([
             envModel,
             ...discovered,
@@ -576,6 +566,7 @@ module.exports = async (req, res) => {
         let lastModelTried = '';
         let lastErrorMsg = '';
         let timedOut = false;
+        const attemptsLog = [];
 
         for (let i = 0; i < modelsToTry.length; i++) {
             const remaining = deadline - Date.now();
@@ -586,28 +577,49 @@ module.exports = async (req, res) => {
 
             const model = modelsToTry[i];
             lastModelTried = model;
-            const thinkingCfg = getFastThinkingConfig(model);
-            const attemptMs = Math.min(PER_MODEL_TIMEOUT_MS, remaining);
+            const thinkingCandidates = getThinkingCandidates(model);
+            const attemptStart = Date.now();
+            let modelTimedOut = false;
 
-            try {
-                aiRes = await callGeminiModel(model, thinkingCfg, attemptMs);
-                // Se il modello non accetta thinkingConfig (HTTP 400), riprova subito senza
-                if (aiRes.status === 400 && thinkingCfg && (deadline - Date.now()) > 4000) {
-                    aiRes = await callGeminiModel(model, null, Math.min(PER_MODEL_TIMEOUT_MS, deadline - Date.now()));
+            for (let tIdx = 0; tIdx < thinkingCandidates.length; tIdx++) {
+                const rem = deadline - Date.now();
+                const attemptMs = Math.min(PER_MODEL_TIMEOUT_MS, rem);
+                if (attemptMs < 3000) {
+                    modelTimedOut = true;
+                    break;
                 }
-            } catch (fetchErr) {
-                if (fetchErr && fetchErr.name === 'AbortError') {
-                    timedOut = true;
-                    aiRes = null;
+
+                try {
+                    aiRes = await callGeminiModel(model, thinkingCandidates[tIdx], attemptMs);
+                } catch (fetchErr) {
+                    if (fetchErr && fetchErr.name === 'AbortError') {
+                        modelTimedOut = true;
+                        aiRes = null;
+                        break;
+                    }
+                    throw fetchErr;
+                }
+
+                if (aiRes.status === 400 && tIdx < thinkingCandidates.length - 1) {
                     continue;
                 }
-                throw fetchErr;
+                break;
             }
 
-            if (aiRes.ok) break;
-            lastStatus = aiRes.status;
-            const errBody = await aiRes.json().catch(() => null);
+            const sec = ((Date.now() - attemptStart) / 1000).toFixed(1);
+
+            if (modelTimedOut) {
+                timedOut = true;
+                attemptsLog.push(`${model} (timeout ${sec}s)`);
+                continue;
+            }
+
+            if (aiRes && aiRes.ok) break;
+
+            lastStatus = aiRes ? aiRes.status : 0;
+            const errBody = aiRes ? await aiRes.json().catch(() => null) : null;
             lastErrorMsg = errBody?.error?.message || '';
+            attemptsLog.push(`${model} (HTTP ${lastStatus}, ${sec}s)`);
             console.error(`[admin/api/parse-pdf] ${model} HTTP ${lastStatus}: ${lastErrorMsg}`);
 
             if (i < modelsToTry.length - 1 && (lastStatus === 404 || lastStatus === 429 || lastStatus === 500 || lastStatus === 503)) {
@@ -617,13 +629,14 @@ module.exports = async (req, res) => {
         }
 
         if (!aiRes || !aiRes.ok) {
+            const trace = attemptsLog.length ? ` [${attemptsLog.join(' -> ')}]` : '';
             if (timedOut && !lastStatus) {
-                return res.status(504).json({ error: 'Analisi scaduta (timeout).' });
+                return res.status(504).json({ error: `Analisi scaduta (timeout)${trace}.` });
             }
             return res.status(lastStatus === 429 ? 429 : 502).json({
                 error: lastStatus === 429
-                    ? 'Quota AI temporaneamente esaurita. Riprova tra poco.'
-                    : `Errore servizio AI (${lastModelTried || 'n/d'} · HTTP ${lastStatus || 502})${lastErrorMsg ? `: ${lastErrorMsg.slice(0, 140)}` : ''}.`,
+                    ? `Quota AI temporaneamente esaurita${trace}.`
+                    : `Errore servizio AI${trace}${lastErrorMsg ? `: ${lastErrorMsg.slice(0, 140)}` : ''}.`,
             });
         }
 
@@ -638,13 +651,7 @@ module.exports = async (req, res) => {
             return res.status(422).json({ error: 'Risposta AI vuota.' });
         }
 
-        const cleanedJson = textParts
-            .replace(/^```json\s*/i, '')
-            .replace(/^```\s*/i, '')
-            .replace(/\s*```$/i, '')
-            .trim();
-
-        const parsedJson = JSON.parse(cleanedJson);
+        const parsedJson = safeParseAiJson(textParts);
         const targetWeeks = Number.isInteger(parsedJson?.totalWeeks)
             ? parsedJson.totalWeeks
             : preferredWeeks;
