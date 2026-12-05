@@ -22,6 +22,122 @@ let _detailDraft = null;
 let _speechRec = null;
 let _isListening = false;
 
+const DRAFT_STORAGE_PREFIX = 'avanguard_pt_plan_draft_v1_';
+const DRAFT_DEBOUNCE_MS = 600;
+const DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 giorni
+let _draftSaveTimer = null;
+
+function getDraftStorageKey(clientId, planId = null) {
+    const trainerId = adminState.trainer?.id || 'anon';
+    if (!clientId) return '';
+    return `${DRAFT_STORAGE_PREFIX}${trainerId}_${clientId}_${planId || 'new'}`;
+}
+
+function loadPlanDraft(clientId, planId = null) {
+    const key = getDraftStorageKey(clientId, planId);
+    if (!key) return null;
+    try {
+        const raw = localStorage.getItem(key);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.days)) {
+            localStorage.removeItem(key);
+            return null;
+        }
+        if (Date.now() - (Number(parsed.savedAt) || 0) > DRAFT_TTL_MS) {
+            localStorage.removeItem(key);
+            return null;
+        }
+        return parsed;
+    } catch (_) {
+        return null;
+    }
+}
+
+export function hasPlanDraft(clientId, planId = null) {
+    return !!loadPlanDraft(clientId, planId);
+}
+
+function clearPlanDraft(clientId, planId = null) {
+    if (_draftSaveTimer) {
+        clearTimeout(_draftSaveTimer);
+        _draftSaveTimer = null;
+    }
+    const key = getDraftStorageKey(clientId, planId);
+    if (!key) return;
+    try {
+        localStorage.removeItem(key);
+    } catch (_) {}
+}
+
+function updateDraftStatusHint(savedAt = null) {
+    const subEl = document.getElementById('plan-editor-client-sub');
+    if (!subEl) return;
+    const base = `Cliente: ${adminState.editor.clientName || '—'}`;
+    if (!savedAt) {
+        subEl.textContent = base;
+        return;
+    }
+    const timeStr = new Date(savedAt).toLocaleTimeString('it-IT', {
+        hour: '2-digit',
+        minute: '2-digit',
+    });
+    subEl.textContent = `${base} · Bozza locale salvata alle ${timeStr}`;
+}
+
+export function flushPlanDraftNow() {
+    if (_draftSaveTimer) {
+        clearTimeout(_draftSaveTimer);
+        _draftSaveTimer = null;
+    }
+    const ed = adminState.editor;
+    if (!ed.clientId || !ed.isDirty) return false;
+
+    const key = getDraftStorageKey(ed.clientId, ed.planId || null);
+    if (!key) return false;
+
+    const savedAt = Date.now();
+    const payload = {
+        version: 1,
+        savedAt,
+        mode: ed.mode,
+        planId: ed.planId || null,
+        clientId: ed.clientId,
+        clientName: ed.clientName || '',
+        title: ed.title || '',
+        notes: ed.notes || '',
+        total_weeks: ed.total_weeks || 6,
+        channel: ed.channel || 'privato',
+        price: ed.price ?? '',
+        is_paid: !!ed.is_paid,
+        start_date: ed.start_date || '',
+        recontact_date: ed.recontact_date || '',
+        activeDayIdx: ed.activeDayIdx || 0,
+        previewWeek: ed.previewWeek || 1,
+        editorMode: ed.editorMode || 'visual',
+        days: Array.isArray(ed.days) ? ed.days : [],
+        rawText: document.getElementById('plan-text-editor')?.value || '',
+    };
+
+    try {
+        localStorage.setItem(key, JSON.stringify(payload));
+        updateDraftStatusHint(savedAt);
+        return true;
+    } catch (err) {
+        console.warn('Impossibile salvare bozza locale:', err);
+        return false;
+    }
+}
+
+function schedulePlanDraftSave() {
+    if (!adminState.editor.clientId || !adminState.editor.isDirty) return;
+    if (_draftSaveTimer) clearTimeout(_draftSaveTimer);
+    _draftSaveTimer = setTimeout(() => {
+        _draftSaveTimer = null;
+        flushPlanDraftNow();
+    }, DRAFT_DEBOUNCE_MS);
+}
+
 /* ---------- HELPER DATE, BLOCCHI & PROGRESSIONE ---------- */
 function addDaysIso(isoDate, deltaDays) {
     if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return '';
@@ -515,8 +631,31 @@ function setTextAiStatus(msg, isErr = false) {
 
 /* ---------- APERTURA EDITOR ---------- */
 export function openPlanEditorForClient(client, existingPlan = null) {
+    if (_draftSaveTimer) {
+        clearTimeout(_draftSaveTimer);
+        _draftSaveTimer = null;
+    }
+
     const ed = adminState.editor;
     const today = getLocalIsoDate();
+
+    const existingDraft = loadPlanDraft(client.id, existingPlan?.id || null);
+    let restoredDraft = null;
+    if (existingDraft) {
+        const dt = new Date(existingDraft.savedAt);
+        const isToday = dt.toDateString() === new Date().toDateString();
+        const whenLabel = isToday
+            ? `oggi alle ${dt.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}`
+            : `${dt.toLocaleDateString('it-IT')} alle ${dt.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}`;
+        const wantRestore = confirm(
+            `Trovata una bozza locale non salvata (${whenLabel}).\n\nVuoi ripristinarla?\n(Premi Annulla per eliminarla e aprire la scheda pulita)`
+        );
+        if (wantRestore) {
+            restoredDraft = existingDraft;
+        } else {
+            clearPlanDraft(client.id, existingPlan?.id || null);
+        }
+    }
 
     ed.clientId = client.id;
     ed.clientName = client.name;
@@ -525,7 +664,26 @@ export function openPlanEditorForClient(client, existingPlan = null) {
     ed.editorMode = 'visual';
     ed.isDirty = false;
 
-    if (existingPlan) {
+    if (restoredDraft) {
+        ed.mode = existingPlan ? 'edit' : 'create';
+        ed.planId = existingPlan ? existingPlan.id : null;
+        ed.title = restoredDraft.title || (existingPlan?.title || `Scheda ${(client.plans_history?.length || 0) + 1} - ${client.name}`);
+        ed.notes = restoredDraft.notes || '';
+        ed.total_weeks = Math.max(6, Math.min(9, Number(restoredDraft.total_weeks) || 6));
+        ed.channel = restoredDraft.channel || 'privato';
+        ed.price = restoredDraft.price != null ? String(restoredDraft.price) : '';
+        ed.is_paid = !!restoredDraft.is_paid;
+        ed.start_date = (restoredDraft.start_date || today).slice(0, 10);
+        ed.recontact_date = (restoredDraft.recontact_date || addDaysIso(ed.start_date, ed.total_weeks * 7 - 7)).slice(0, 10);
+        ed.days = Array.isArray(restoredDraft.days) && restoredDraft.days.length > 0
+            ? JSON.parse(JSON.stringify(restoredDraft.days))
+            : [makeDefaultDay(0)];
+        syncPlanDuration(ed.days, ed.total_weeks);
+        ed.activeDayIdx = Math.max(0, Math.min(ed.days.length - 1, Number(restoredDraft.activeDayIdx) || 0));
+        ed.previewWeek = Math.max(1, Math.min(ed.total_weeks, Number(restoredDraft.previewWeek) || 1));
+        ed.editorMode = restoredDraft.editorMode === 'text' ? 'text' : 'visual';
+        ed.isDirty = true;
+    } else if (existingPlan) {
         ed.mode = 'edit';
         ed.planId = existingPlan.id;
         ed.title = existingPlan.title || 'Scheda';
@@ -556,7 +714,7 @@ export function openPlanEditorForClient(client, existingPlan = null) {
     }
 
     const ta = document.getElementById('plan-text-editor');
-    if (ta) ta.value = '';
+    if (ta) ta.value = restoredDraft ? (restoredDraft.rawText || '') : '';
     setTextAiStatus('');
 
     adminHooks.navigateTo('plan-editor', { force: true });
@@ -565,9 +723,14 @@ export function openPlanEditorForClient(client, existingPlan = null) {
         b.classList.toggle('active', b.dataset.editorPane === 'editor');
     });
     syncMetaInputsFromState();
-    setEditorMode('visual', { syncTextFromVisual: false });
+    setEditorMode(ed.editorMode, { syncTextFromVisual: false });
     renderPlanEditorBody();
     renderPlanLivePreview();
+
+    if (restoredDraft) {
+        updateDraftStatusHint(restoredDraft.savedAt);
+        showToast('Bozza locale ripristinata.');
+    }
 }
 
 function syncMetaInputsFromState() {
@@ -1196,6 +1359,8 @@ function saveExerciseDetailModal() {
     ex.hasWeeklyProg = computeHasWeeklyProg(ex, totalWeeks);
     ed.isDirty = true;
 
+    schedulePlanDraftSave();
+
     _detailDraft = null;
     closeModal('exercise-detail-modal');
     renderPlanEditorBody();
@@ -1216,6 +1381,7 @@ export function insertExerciseIntoEditor(exerciseObj) {
         ed.total_weeks
     ));
     ed.isDirty = true;
+    schedulePlanDraftSave();
     renderPlanEditorBody();
     renderPlanLivePreview();
 }
@@ -1355,6 +1521,7 @@ function toggleVoiceDictation() {
             const sep = ta.value && !ta.value.endsWith('\n') ? '\n' : '';
             ta.value += sep + transcript;
             adminState.editor.isDirty = true;
+            schedulePlanDraftSave();
         }
     };
 
@@ -1374,6 +1541,45 @@ function toggleVoiceDictation() {
 
 /* ---------- EVENTI GLOBALI PLAN EDITOR ---------- */
 export function initPlanEditorEvents() {
+
+    const editorPane = document.getElementById('editor-pane-editor');
+    ['input', 'change', 'click'].forEach((evName) => {
+        editorPane?.addEventListener(evName, () => {
+            if (adminState.editor.isDirty) schedulePlanDraftSave();
+        });
+    });
+
+    document.getElementById('plan-text-editor')?.addEventListener('input', () => {
+        adminState.editor.isDirty = true;
+        schedulePlanDraftSave();
+    });
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden && adminState.activeView === 'plan-editor' && adminState.editor.isDirty) {
+            flushPlanDraftNow();
+        }
+    });
+
+    window.addEventListener('pagehide', () => {
+        if (adminState.activeView === 'plan-editor' && adminState.editor.isDirty) {
+            flushPlanDraftNow();
+        }
+    });
+
+    window.addEventListener('beforeunload', (e) => {
+        if (adminState.activeView === 'plan-editor' && adminState.editor.isDirty) {
+            flushPlanDraftNow();
+            e.preventDefault();
+            e.returnValue = '';
+        }
+    });
+
+    window.addEventListener('online', () => {
+        if (adminState.activeView === 'plan-editor' && adminState.editor.isDirty) {
+            showToast('Connessione ripristinata! Premi "Salva scheda" per salvare sul cloud.');
+        }
+    });
+
     document.getElementById('plan-editor-back-btn')?.addEventListener('click', () => {
         adminHooks.navigateTo('archive');
     });
@@ -1537,6 +1743,7 @@ export function initPlanEditorEvents() {
             const start = ta.selectionStart ?? ta.value.length;
             const end = ta.selectionEnd ?? ta.value.length;
             ta.value = ta.value.slice(0, start) + ins + ta.value.slice(end);
+            adminState.editor.isDirty = true;
             ta.focus();
             ta.selectionStart = ta.selectionEnd = start + ins.length;
         });
@@ -1594,6 +1801,7 @@ export function initPlanEditorEvents() {
             }
             syncPlanDuration(adminState.editor.days, adminState.editor.total_weeks);
             adminState.editor.isDirty = true;
+            schedulePlanDraftSave();
 
             syncMetaInputsFromState();
             renderPlanEditorBody();
@@ -1723,6 +1931,7 @@ export function initPlanEditorEvents() {
                 if (hasContent) {
                     day.exercises.push(makeExercisePayload('', '', '', '', ed.total_weeks));
                     ed.isDirty = true;
+                    schedulePlanDraftSave();
                     renderPlanEditorBody();
                     renderPlanLivePreview();
                     focusGridCell(day.exercises.length - 1, 'name');
@@ -1971,6 +2180,7 @@ export function initPlanEditorEvents() {
                 }
                 syncPlanDuration(adminState.editor.days, adminState.editor.total_weeks);
                 adminState.editor.isDirty = true;
+                schedulePlanDraftSave();
                 syncMetaInputsFromState();
                 renderPlanEditorBody();
                 renderPlanLivePreview();
@@ -2069,13 +2279,23 @@ export function initPlanEditorEvents() {
                     ? 'Nuova scheda salvata e attivata!'
                     : 'Bozza salvata con le note (disattivata fino al 1° esercizio).');
             }
+            clearPlanDraft(ed.clientId, ed.planId || null);
             ed.isDirty = false;
             await Promise.all([adminHooks.refreshArchive(), adminHooks.refreshDashboard()]);
             adminHooks.navigateTo('archive', { force: true });
         } catch (err) {
-            showToast(err.message || 'Errore salvataggio scheda.', 'err');
+            flushPlanDraftNow();
+            showToast(
+                navigator.onLine
+                    ? (err.message || 'Errore salvataggio scheda. Bozza tenuta al sicuro in locale.')
+                    : 'Sei offline: bozza salvata in locale. Ripremi "Salva scheda" quando torna la rete.',
+                'err'
+            );
         } finally {
-            if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Salva scheda'; }
+            if (saveBtn) {
+                saveBtn.disabled = false;
+                updatePlanActivationBadge();
+            }
         }
     });
 }

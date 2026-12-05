@@ -16,6 +16,7 @@ import {
     saveSwrCache,
 } from './state.js';
 import { exportPlanToPdf } from './plan-pdf.js';
+import { hasPlanDraft } from './plan-editor.js';
 
 export function showCodeRevealModal(plainCode) {
     if (!plainCode) return;
@@ -116,6 +117,10 @@ function renderClientDetail(client) {
                     ? '<span class="badge badge-privato">Bozza · Solo note</span>'
                     : '<span class="badge badge-studio">Disattivata</span>');
             
+            const localDraftBadge = hasPlanDraft(client.id, plan.id)
+                ? '<span class="badge badge-online">● Bozza locale</span>'
+                : '';
+            
             const toggleActiveBtn = plan.is_active
                 ? `<button type="button" class="btn btn-ghost btn-sm" data-arch-toggle-active="${escapeHtml(plan.id)}" data-next-active="0">Disattiva</button>`
                 : (exercisesCount > 0
@@ -132,6 +137,7 @@ function renderClientDetail(client) {
                     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                         <strong style="font-size:14px;">${escapeHtml(plan.title)}</strong>
                         ${statusBadge}
+                        ${localDraftBadge}
                         ${priceHtml}
                     </div>
                     <div style="font-size:11.5px;color:var(--text-muted);margin-top:4px;">
@@ -149,6 +155,7 @@ function renderClientDetail(client) {
             </div>
         `;
     };
+    const hasNewPlanDraft = hasPlanDraft(client.id, null);
 
     panel.innerHTML = `
         <div class="client-detail-head">
@@ -164,7 +171,7 @@ function renderClientDetail(client) {
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
                 ${waLink}
                 <button type="button" class="btn btn-ghost btn-sm" data-arch-edit-client="${escapeHtml(client.id)}">Modifica</button>
-                <button type="button" class="btn btn-amber btn-sm" data-arch-new-plan="${escapeHtml(client.id)}">+ Nuova scheda</button>
+                <button type="button" class="btn btn-amber btn-sm" data-arch-new-plan="${escapeHtml(client.id)}">${hasNewPlanDraft ? '● Riprendi bozza' : '+ Nuova scheda'}</button>
             </div>
         </div>
 

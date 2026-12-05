@@ -30,6 +30,7 @@ import {
     openPlanEditorForClient,
     insertExerciseIntoEditor,
     initPlanEditorEvents,
+    flushPlanDraftNow,
 } from './plan-editor.js';
 import {
     refreshCalendar,
@@ -52,6 +53,7 @@ export function navigateTo(viewName, { force = false } = {}) {
         if (!confirm('Hai modifiche non salvate nella scheda. Uscire comunque?')) {
             return;
         }
+        flushPlanDraftNow();
         adminState.editor.isDirty = false;
     }
 
