@@ -205,7 +205,7 @@ async function loadLogoBadgeDataUrl(customPdfLogoUrl = null) {
     }
 }
 
-export async function exportPlanToPdf(clientName, plan, coachName = '') {
+export async function exportPlanToPdf(clientName, plan, coachName = '', pdfLogoUrl = null) {
     
     try {
         if (!window.jspdf || !window.jspdf.jsPDF) {

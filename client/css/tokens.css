@@ -39,15 +39,15 @@
     --glass: rgba(9, 9, 12, 0.64);
     --dock-bg: rgba(16, 16, 21, 0.92);
 
-    --brand-50: rgba(244, 63, 94, 0.09);
-    --brand-100: rgba(244, 63, 94, 0.16);
-    --brand-200: rgba(244, 63, 94, 0.30);
-    --brand-400: #fb7185;
-    --brand-500: #f43f5e;
-    --brand-600: #e11d48;
-    --brand-700: #be123c;
-    --brand-rgb: 244, 63, 94;
-    --brand-contrast: #ffffff;
+    --brand-50: rgba(245, 158, 11, 0.09);
+    --brand-100: rgba(245, 158, 11, 0.16);
+    --brand-200: rgba(245, 158, 11, 0.30);
+    --brand-400: #fbbf24;
+    --brand-500: #f59e0b;
+    --brand-600: #d97706;
+    --brand-700: #b45309;
+    --brand-rgb: 245, 158, 11;
+    --brand-contrast: #111318;
 
     --week0-bg: rgba(245, 158, 11, 0.11);
     --week0-border: rgba(245, 158, 11, 0.30);

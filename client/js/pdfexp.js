@@ -19,7 +19,7 @@ import {
 } from './parser.js';
 
 function hexToRgb(hex) {
-    const clean = String(hex || '#f43f5e').replace('#', '');
+    const clean = String(hex || '#f59e0b').replace('#', '');
     const num = parseInt(clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean, 16);
     return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
 }
