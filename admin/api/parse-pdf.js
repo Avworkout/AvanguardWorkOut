@@ -226,7 +226,7 @@ function hasWeeklyVariation(targets, rests) {
     return false;
 }
 
-const JSON_FORMAT_SPEC = `Restituisci SOLO un oggetto JSON valido con questa struttura esatta:
+const JSON_FORMAT_SPEC = `Restituisci SOLO un oggetto JSON valido (non usare mai virgolette doppie " dentro i valori testo; per i secondi usa "s", es. "2'30s" o "90s") con questa struttura esatta:
 {
   "totalWeeks": 6,
   "days": [
@@ -238,7 +238,7 @@ const JSON_FORMAT_SPEC = `Restituisci SOLO un oggetto JSON valido con questa str
           "name": "Panca Piana Bilanciere",
           "coachNote": "fermo 1s al petto",
           "weeks": [
-            { "week": 1, "target": "4x6", "rests": ["2'30\\""] },
+            { "week": 1, "target": "4x6", "rests": ["2'30s"] },
             { "week": 4, "target": "2x4 + 2x6", "rests": ["3'", "2'"] }
           ]
         }
@@ -551,6 +551,9 @@ module.exports = async (req, res) => {
         }
     };
 
+    let lastModelTried = '';
+    let stage = 'discovery';
+
     try {
         const deadline = Date.now() + TOTAL_TIMEOUT_MS;
         const envModel = cleanModelId(process.env.GEMINI_MODEL);
@@ -561,9 +564,8 @@ module.exports = async (req, res) => {
             ...FALLBACK_MODELS,
         ].filter(Boolean))).slice(0, 4);
 
-        let aiRes = null;
+        let parsedJson = null;
         let lastStatus = 0;
-        let lastModelTried = '';
         let lastErrorMsg = '';
         let timedOut = false;
         const attemptsLog = [];
@@ -577,8 +579,10 @@ module.exports = async (req, res) => {
 
             const model = modelsToTry[i];
             lastModelTried = model;
+            stage = 'call-model';
             const thinkingCandidates = getThinkingCandidates(model);
             const attemptStart = Date.now();
+            let aiRes = null;
             let modelTimedOut = false;
 
             for (let tIdx = 0; tIdx < thinkingCandidates.length; tIdx++) {
@@ -614,23 +618,47 @@ module.exports = async (req, res) => {
                 continue;
             }
 
-            if (aiRes && aiRes.ok) break;
+            if (!aiRes || !aiRes.ok) {
+                lastStatus = aiRes ? aiRes.status : 0;
+                const errBody = aiRes ? await aiRes.json().catch(() => null) : null;
+                lastErrorMsg = errBody?.error?.message || '';
+                attemptsLog.push(`${model} (HTTP ${lastStatus}, ${sec}s)`);
+                console.error(`[admin/api/parse-pdf] ${model} HTTP ${lastStatus}: ${lastErrorMsg}`);
 
-            lastStatus = aiRes ? aiRes.status : 0;
-            const errBody = aiRes ? await aiRes.json().catch(() => null) : null;
-            lastErrorMsg = errBody?.error?.message || '';
-            attemptsLog.push(`${model} (HTTP ${lastStatus}, ${sec}s)`);
-            console.error(`[admin/api/parse-pdf] ${model} HTTP ${lastStatus}: ${lastErrorMsg}`);
+                if (i < modelsToTry.length - 1 && (lastStatus === 404 || lastStatus === 429 || lastStatus === 500 || lastStatus === 503)) {
+                    continue;
+                }
+                break;
+            }
 
-            if (i < modelsToTry.length - 1 && (lastStatus === 404 || lastStatus === 429 || lastStatus === 500 || lastStatus === 503)) {
+            // Parsing JSON dentro al ciclo: se un modello risponde con JSON rotto, prova il successivo
+            stage = 'parse-json';
+            const aiData = await aiRes.json();
+            const textParts = (aiData?.candidates?.[0]?.content?.parts || [])
+                .filter(p => typeof p.text === 'string' && !p.thought)
+                .map(p => p.text)
+                .join('\n')
+                .trim();
+
+            if (!textParts) {
+                attemptsLog.push(`${model} (vuoto, ${sec}s)`);
                 continue;
             }
-            break;
+
+            try {
+                parsedJson = safeParseAiJson(textParts);
+                break;
+            } catch (parseErr) {
+                lastErrorMsg = `JSON non valido: ${parseErr.message}`;
+                attemptsLog.push(`${model} (bad-json, ${sec}s)`);
+                console.error(`[admin/api/parse-pdf] ${model} bad JSON:`, textParts.slice(0, 300));
+                continue;
+            }
         }
 
-        if (!aiRes || !aiRes.ok) {
+        if (!parsedJson) {
             const trace = attemptsLog.length ? ` [${attemptsLog.join(' -> ')}]` : '';
-            if (timedOut && !lastStatus) {
+            if (timedOut && !lastStatus && !lastErrorMsg) {
                 return res.status(504).json({ error: `Analisi scaduta (timeout)${trace}.` });
             }
             return res.status(lastStatus === 429 ? 429 : 502).json({
@@ -640,22 +668,12 @@ module.exports = async (req, res) => {
             });
         }
 
-        const aiData = await aiRes.json();
-        const textParts = (aiData?.candidates?.[0]?.content?.parts || [])
-            .filter(p => typeof p.text === 'string' && !p.thought)
-            .map(p => p.text)
-            .join('\n')
-            .trim();
-
-        if (!textParts) {
-            return res.status(422).json({ error: 'Risposta AI vuota.' });
-        }
-
-        const parsedJson = safeParseAiJson(textParts);
+        stage = 'normalize';
+        const rawDays = Array.isArray(parsedJson) ? parsedJson : parsedJson?.days;
         const targetWeeks = Number.isInteger(parsedJson?.totalWeeks)
             ? parsedJson.totalWeeks
             : preferredWeeks;
-        const { days, detectedWeeks } = normalizeAiDays(parsedJson?.days, targetWeeks);
+        const { days, detectedWeeks } = normalizeAiDays(rawDays, targetWeeks);
 
         if (days.length === 0) {
             return res.status(422).json({ error: 'Nessun giorno o esercizio riconosciuto nel contenuto.' });
@@ -675,6 +693,8 @@ module.exports = async (req, res) => {
             return res.status(504).json({ error: 'Analisi scaduta (timeout).' });
         }
         console.error('Errore interno admin/api/parse-pdf:', err);
-        return res.status(500).json({ error: 'Errore interno durante l\'analisi AI.' });
+        return res.status(500).json({
+            error: `Errore interno AI (${stage}${lastModelTried ? ` · ${lastModelTried}` : ''}): ${err?.message || 'sconosciuto'}`,
+        });
     }
 };
