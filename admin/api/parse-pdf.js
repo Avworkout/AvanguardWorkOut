@@ -536,7 +536,9 @@ module.exports = async (req, res) => {
         const controller = new AbortController();
         const tid = setTimeout(() => controller.abort(), timeoutMs);
         try {
-            const url = `[https://generativelanguage.googleapis.com/v1beta/models/$](https://generativelanguage.googleapis.com/v1beta/models/$){encodeURIComponent(model)}:generateContent`;
+            const url = 'https://generativelanguage.googleapis.com/v1beta/models/'
+                + encodeURIComponent(model)
+                + ':generateContent';
             return await fetch(url, {
                 method: 'POST',
                 headers: {
