@@ -230,11 +230,7 @@ export function renderWorkoutView(currentUser) {
                 ${doneDotHtml}
             </button>
         `;
-    }).join('') + `
-        <button type="button" data-action="open-add-day" class="day-tab-add" title="Aggiungi nuovo giorno">
-            ${UI_SVG.plus}
-        </button>
-    `;
+    }).join('');
 
     const day = currentUser.days.find(d => d.id === uiRuntime.activeDayId);
     const totalEx = day.exercises.length;
@@ -252,7 +248,7 @@ export function renderWorkoutView(currentUser) {
         cardsHtml = `
             <div class="panel-card p-8 text-center mb-3">
                 <p class="text-sm font-bold text-app mb-1">Giorno ancora vuoto</p>
-                <p class="text-xs text-muted">Aggiungi un esercizio singolo o incolla la lista qui sotto.</p>
+                <p class="text-xs text-muted">Nessun esercizio presente in questo giorno.</p>
             </div>
         `;
     } else {
@@ -296,18 +292,10 @@ export function renderWorkoutView(currentUser) {
         </div>
 
         <div>${cardsHtml}</div>
-
-        <div class="grid grid-cols-2 gap-2.5 mt-3">
-            <button type="button" data-action="prepare-single-add" data-day-id="${escapeHtml(day.id)}" class="btn btn-ghost">
-                ${UI_SVG.plus} Esercizio
-            </button>
-            <button type="button" data-action="prepare-bulk-add" data-day-id="${escapeHtml(day.id)}" class="btn btn-outline">
-                ${UI_SVG.bolt} Incolla Lista
-            </button>
-        </div>
     `;
 
     if (carriedAny) saveData();
+
 }
 
 export function selectDay(dayId) {

@@ -26,7 +26,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-    
+
     <!-- Stili modulari locali -->
     <link rel="stylesheet" href="css/tokens.css">
     <link rel="stylesheet" href="css/base.css">
@@ -41,7 +41,7 @@
         <div class="splash-stage">
             <div class="splash-aura" aria-hidden="true"></div>
 
-            <svg class="splash-svg" viewBox="0 0 240 240" fill="none" xmlns="[http://www.w3.org/2000/svg](http://www.w3.org/2000/svg)">
+            <svg class="splash-svg" viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg">
                 <ellipse class="splash-shadow" cx="120" cy="211" rx="44" ry="7" />
                 <circle class="splash-ring" cx="120" cy="114" r="76" />
 
@@ -352,11 +352,8 @@
                     <button onclick="openEditUserModal()" class="btn btn-ghost !p-2.5" title="Modifica profilo">
                         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
                     </button>
-                
                 </div>
             </div>
-
-            
 
             <div class="panel-card p-4">
                 <span class="micro-label">Sfondo</span>
@@ -398,26 +395,11 @@
                     <span id="cloud-status-badge" class="text-[11px] font-bold text-muted">Locale</span>
                 </div>
                 <p class="text-xs text-muted mb-3 leading-relaxed">Usa la stessa chiave segreta su tutti i dispositivi per sincronizzare via server protetto (per nuove chiavi consigliati almeno 10 caratteri).</p>
-                <div class="flex gap-2 mb-4">
+                <div class="flex gap-2">
                     <input type="text" id="cloud-sync-key" class="field font-mono text-sm flex-1" placeholder="es. chiave-segreta-2026">
                     <button onclick="saveCloudKey()" class="btn btn-primary flex-shrink-0">Connetti</button>
                 </div>
-                <div id="cloud-warning" class="text-[11px] text-amber-500 mb-3 hidden">Modalità solo locale attiva.</div>
-
-                <div class="divider-soft pt-3.5">
-                    <span class="micro-label">Backup Locale JSON</span>
-                    <div class="grid grid-cols-2 gap-2 mt-1">
-                        <button onclick="downloadJsonBackup()" class="btn btn-ghost !py-2.5 !text-xs">
-                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                            Esporta JSON
-                        </button>
-                        <button onclick="document.getElementById('backup-file-input').click()" class="btn btn-ghost !py-2.5 !text-xs">
-                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-                            Ripristina JSON
-                        </button>
-                    </div>
-                    <input type="file" id="backup-file-input" accept=".json,application/json" class="hidden" onchange="importJsonBackup(event)">
-                </div>
+                <div id="cloud-warning" class="text-[11px] text-amber-500 mt-3 hidden">Modalità solo locale attiva.</div>
             </div>
         </section>
     </main>
@@ -515,27 +497,7 @@
             </div>
             <label class="micro-label">Rinomina</label>
             <input type="text" id="edit-user-name" class="field mb-4">
-            <div class="flex gap-2.5">
-                <button onclick="deleteUser()" class="btn btn-danger flex-1">Elimina</button>
-                <button onclick="updateUser()" class="btn btn-primary flex-1">Salva</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- ADD DAY -->
-    <div id="add-day-modal" class="fixed inset-0 modal-overlay z-50 hidden flex-col justify-end sm:justify-center p-3 sm:p-4">
-        <div class="modal-card w-full max-w-md mx-auto p-5 max-h-[88vh] overflow-y-auto">
-            <div class="flex justify-between items-center mb-4">
-                <h3 class="text-base font-extrabold">Nuovo Giorno</h3>
-                <button onclick="closeModal('add-day-modal')" class="icon-btn !w-8 !h-8">
-                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-                </button>
-            </div>
-            <label class="micro-label">Nome giorno</label>
-            <input type="text" id="new-day-name" oninput="autoSelectIconForNewDay(this.value)" class="field mb-4" placeholder="es. Giorno 1 - Petto e Bicipiti">
-            <label class="micro-label">Icona muscolare</label>
-            <div id="new-day-icon-grid" class="grid grid-cols-4 gap-2 mb-5"></div>
-            <button onclick="saveDay()" class="btn btn-primary w-full">Aggiungi Giorno</button>
+            <button onclick="updateUser()" class="btn btn-primary w-full">Salva</button>
         </div>
     </div>
 
@@ -552,68 +514,7 @@
             <input type="text" id="edit-day-name" class="field mb-4">
             <label class="micro-label">Icona muscolare</label>
             <div id="edit-day-icon-grid" class="grid grid-cols-4 gap-2 mb-5"></div>
-            <div class="flex gap-2.5">
-                <button onclick="deleteCurrentEditDay()" class="btn btn-danger">Elimina</button>
-                <button onclick="saveEditDay()" class="btn btn-primary flex-1">Salva Modifiche</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- SINGLE ADD EXERCISE -->
-    <div id="single-add-modal" class="fixed inset-0 modal-overlay z-50 hidden flex-col justify-end sm:justify-center p-3 sm:p-4">
-        <div class="modal-card w-full max-w-lg mx-auto p-5 max-h-[88vh] overflow-y-auto">
-            <div class="flex justify-between items-center mb-4">
-                <h3 class="text-base font-extrabold">Nuovo Esercizio</h3>
-                <button onclick="closeModal('single-add-modal')" class="icon-btn !w-8 !h-8">
-                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-                </button>
-            </div>
-            <label class="micro-label">Nome</label>
-            <input type="text" id="single-ex-name" class="field mb-3" placeholder="es. Panca Piana">
-            <label class="micro-label">Annotazione tecnica / TUT (opzionale)</label>
-            <input type="text" id="single-ex-coach-note" maxlength="220" class="field mb-3" placeholder="es. 2&quot; ecc. · fermo 1&quot; al petto">
-            <label class="micro-label">Target base (blocchi separati da +)</label>
-            <input type="text" id="single-ex-target" oninput="handleExerciseTargetInput('single')" class="field mb-3" placeholder="es. 2x4 (3') + 1x6 (2')  oppure  3x10+10">
-            <div id="single-ex-rests-container" class="mb-3"></div>
-
-            <div class="prog-accordion mb-4">
-                <button type="button" id="single-prog-toggle" onclick="toggleProgAccordion('single')" class="prog-accordion-trigger" aria-expanded="false">
-                    <span class="flex items-center gap-2 min-w-0">
-                        <svg class="w-4 h-4 brand-text flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
-                        <span id="single-prog-title" class="truncate">Progressione per settimana (S1–S6)</span>
-                    </span>
-                    <span class="flex items-center gap-1.5 flex-shrink-0">
-                        <span id="single-prog-badge" class="prog-badge">Uniforme</span>
-                        <svg id="single-prog-chevron" class="w-4 h-4 text-dim prog-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-                    </span>
-                </button>
-                <div id="single-prog-body" class="prog-accordion-body hidden">
-                    <p class="text-[11px] text-muted mb-2.5 leading-relaxed">
-                        Personalizza serie, blocchi e recuperi settimana per settimana. Usa <strong>Da Sx in poi</strong> per copiare rapidamente sulle settimane successive.
-                    </p>
-                    <div id="single-prog-weeks-list" class="space-y-2"></div>
-                </div>
-            </div>
-
-            <button onclick="saveSingleExercise()" class="btn btn-primary w-full">Aggiungi</button>
-        </div>
-    </div>
-
-    <!-- BULK ADD (SINGOLO GIORNO) -->
-    <div id="bulk-add-modal" class="fixed inset-0 modal-overlay z-50 hidden flex-col justify-end sm:justify-center p-3 sm:p-4">
-        <div class="modal-card w-full max-w-md mx-auto p-5">
-            <div class="flex justify-between items-center mb-3">
-                <h3 class="text-base font-extrabold">Incolla Lista Esercizi</h3>
-                <button onclick="closeModal('bulk-add-modal')" class="icon-btn !w-8 !h-8">
-                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-                </button>
-            </div>
-            <p class="text-xs text-muted mb-3 leading-relaxed">
-                Una riga per esercizio. Supporta recuperi tra parentesi e progressioni per settimana (fino alla durata impostata):<br>
-                <code>Panca piana - S1-2: 4x6 (2'30") | S3-4: 2x4 (3') + 2x6 (2') | S5-6: 3x3 (3')</code><br>Con ciclo esteso puoi indicare anche le settimane S7–S9.
-            </p>
-            <textarea id="bulk-text" rows="7" class="field !font-mono !text-xs mb-4" placeholder="Panca piana - S1-2: 4x6 (2'30&quot;) | S3-4: 2x4 (3') + 2x6 (2') | S5-6: 3x3 (3')&#10;Croci ai cavi - 3x12 (1'30&quot;)&#10;Curl alternato - 3x10+10 (1')"></textarea>
-            <button onclick="saveBulkExercises()" class="btn btn-primary w-full">Carica Lista</button>
+            <button onclick="saveEditDay()" class="btn btn-primary w-full">Salva Modifiche</button>
         </div>
     </div>
 
