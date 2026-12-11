@@ -357,6 +357,67 @@ export async function exportPlanToPdf(clientName, plan, coachName = '', pdfLogoU
             if (dayName) drawTableHeader(dayName, true);
         };
 
+        // ---------- NOTE & INDICAZIONI PER L'ATLETA (PRIMA DI GIORNO 1) ----------
+        const rawClientNotes = Array.isArray(plan?.client_notes)
+            ? plan.client_notes
+            : (Array.isArray(plan?.clientNotes) ? plan.clientNotes : []);
+        const validClientNotes = rawClientNotes.filter(
+            n => n && (String(n.title || '').trim() || String(n.content || '').trim())
+        );
+
+        if (validClientNotes.length > 0) {
+            if (y + 24 > pageH - 13) addContinuationPage(null);
+
+            doc.setFillColor(...DARK_2);
+            doc.roundedRect(margin, y, contentW, 8.2, 2, 2, 'F');
+            doc.setFillColor(...GOLD);
+            doc.roundedRect(margin, y, 2.6, 8.2, 1, 1, 'F');
+
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(10);
+            doc.setTextColor(255, 255, 255);
+            doc.text("NOTE & INDICAZIONI PER L'ATLETA", margin + 6, y + 5.6);
+            y += 10;
+
+            validClientNotes.forEach((note) => {
+                const titleStr = safeText(note.title || 'Indicazioni');
+                const bodyStr = safeText(note.content || '');
+
+                doc.setFont('helvetica', 'normal');
+                doc.setFontSize(8.2);
+                const bodyLines = bodyStr ? doc.splitTextToSize(bodyStr, contentW - 10) : [];
+                const boxH = Math.max(10, 7.5 + bodyLines.length * 3.8 + (bodyLines.length ? 2.5 : 0));
+
+                if (y + boxH > pageH - 13) {
+                    addContinuationPage(null);
+                }
+
+                doc.setFillColor(...ZEBRA);
+                doc.setDrawColor(...BORDER);
+                doc.setLineWidth(0.25);
+                doc.roundedRect(margin, y, contentW, boxH, 2, 2, 'FD');
+
+                doc.setFillColor(...GOLD);
+                doc.rect(margin, y + 0.5, 1.8, boxH - 1, 'F');
+
+                doc.setFont('helvetica', 'bold');
+                doc.setFontSize(9);
+                doc.setTextColor(...DARK);
+                doc.text(titleStr, margin + 5, y + 5.2);
+
+                if (bodyLines.length > 0) {
+                    doc.setFont('helvetica', 'normal');
+                    doc.setFontSize(8.2);
+                    doc.setTextColor(...INK);
+                    doc.text(bodyLines, margin + 5, y + 9.6);
+                }
+
+                y += boxH + 3.2;
+            });
+
+            y += 3;
+        }
+
         // ---------- RENDER GIORNI & RIGHE MATRICE ----------
         days.forEach((day, dIdx) => {
             const exercises = Array.isArray(day.exercises) ? day.exercises : [];

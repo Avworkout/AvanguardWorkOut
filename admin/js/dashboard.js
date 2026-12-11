@@ -829,6 +829,7 @@ export function initDashboardEvents() {
         const cid = e.currentTarget.dataset.clientId;
         if (cid) {
             adminState.selectedClientId = cid;
+            adminState.archiveViewMode = 'detail';
             adminHooks.navigateTo('archive');
         }
     });
@@ -907,6 +908,7 @@ export function initDashboardEvents() {
         if (card) {
             setNotificationsOverlayOpen(false);
             adminState.selectedClientId = card.dataset.notifOpenClient;
+            adminState.archiveViewMode = 'detail';
             adminHooks.navigateTo('archive');
         }
     });
@@ -934,6 +936,7 @@ export function initDashboardEvents() {
         const row = e.target.closest('[data-open-client]');
         if (row) {
             adminState.selectedClientId = row.dataset.openClient;
+            adminState.archiveViewMode = 'detail';
             adminHooks.navigateTo('archive');
         }
     });
@@ -944,6 +947,7 @@ export function initDashboardEvents() {
         const row = e.target.closest('[data-open-client]');
         if (row) {
             adminState.selectedClientId = row.dataset.openClient;
+            adminState.archiveViewMode = 'detail';
             adminHooks.navigateTo('archive');
         }
     });
@@ -1080,6 +1084,7 @@ export function initDashboardEvents() {
         const clientBtn = e.target.closest('[data-search-client]');
         if (clientBtn) {
             adminState.selectedClientId = clientBtn.dataset.searchClient;
+            adminState.archiveViewMode = 'detail';
             searchBox.classList.add('hidden');
             if (searchInput) searchInput.value = '';
             adminHooks.navigateTo('archive');

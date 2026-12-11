@@ -1,5 +1,5 @@
 /* ====================================================================
-   AVANGUARD PT v3.1 — ARCHIVIO CLIENTI (MASTER-DETAIL + CODICI ONE-TIME)
+   AVANGUARD PT v3.2 — ARCHIVIO CLIENTI (GRIGLIA CARD LED + FULL WORKSPACE)
    ==================================================================== */
 
 import { api } from './api.js';
@@ -10,6 +10,7 @@ import {
     formatEur,
     formatDateIt,
     getInitials,
+    getLocalIsoDate,
     openModal,
     closeModal,
     showToast,
@@ -17,6 +18,157 @@ import {
 } from './state.js';
 import { exportPlanToPdf } from './plan-pdf.js';
 import { hasPlanDraft } from './plan-editor.js';
+
+export const INACTIVE_DAYS_THRESHOLD = 14;
+const EXPIRING_DAYS_THRESHOLD = 7;
+
+function addDaysIsoUtc(isoDate, deltaDays) {
+    if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return '';
+    const [y, m, d] = isoDate.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d + Number(deltaDays || 0)));
+    return dt.toISOString().slice(0, 10);
+}
+
+function diffIsoDays(fromIso, toIso) {
+    if (!fromIso || !toIso) return null;
+    const [y1, m1, d1] = fromIso.slice(0, 10).split('-').map(Number);
+    const [y2, m2, d2] = toIso.slice(0, 10).split('-').map(Number);
+    const t1 = Date.UTC(y1, m1 - 1, d1);
+    const t2 = Date.UTC(y2, m2 - 1, d2);
+    if (!Number.isFinite(t1) || !Number.isFinite(t2)) return null;
+    return Math.round((t2 - t1) / 86400000);
+}
+
+function getPrimaryActivePlan(client) {
+    const history = Array.isArray(client?.plans_history) ? client.plans_history : [];
+    const nonTerminatedActive = history.find(
+        p => p.is_active && !/\(terminata\)\s*$/i.test(String(p.title || ''))
+    );
+    if (nonTerminatedActive) return nonTerminatedActive;
+    if (client?.active_plan && !/\(terminata\)\s*$/i.test(String(client.active_plan.title || ''))) {
+        return client.active_plan;
+    }
+    return null;
+}
+
+function getPlanEndDateIso(plan) {
+    if (!plan) return '';
+    const weeks = Math.max(6, Math.min(9, Number(plan.total_weeks) || 6));
+    const startStr = typeof plan.start_date === 'string' ? plan.start_date.slice(0, 10) : '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(startStr)) {
+        return addDaysIsoUtc(startStr, weeks * 7);
+    }
+    const recStr = typeof plan.recontact_date === 'string' ? plan.recontact_date.slice(0, 10) : '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(recStr)) {
+        return addDaysIsoUtc(recStr, 7);
+    }
+    return '';
+}
+
+function formatSyncShort(lastSyncMs, nowMs) {
+    if (!lastSyncMs || lastSyncMs <= 0) return 'Mai sync';
+    const days = Math.max(0, Math.floor((nowMs - lastSyncMs) / 86400000));
+    if (days === 0) return 'Sync oggi';
+    if (days === 1) return 'Sync ieri';
+    return `Sync ${days}gg fa`;
+}
+
+/**
+ * Calcola stato LED centralizzato con priorità 1 -> 2 -> 3 -> 4:
+ * 1. Rosso:  scheda scaduta o nessuna scheda attiva
+ * 2. Giallo: scheda attiva in scadenza entro 7 giorni
+ * 3. Grigio: inattivo (>= INACTIVE_DAYS_THRESHOLD giorni o mai sincronizzato)
+ * 4. Verde:  tutto ok
+ */
+export function getClientStatusLed(client, nowMs = Date.now()) {
+    const todayIso = getLocalIsoDate(new Date(nowMs));
+    const plan = getPrimaryActivePlan(client);
+    const lastSyncMs = Number(client?.progress_summary?.last_sync_at) || 0;
+    const neverSynced = lastSyncMs <= 0;
+    const daysInactive = neverSynced ? null : Math.max(0, Math.floor((nowMs - lastSyncMs) / 86400000));
+    const isInactive = neverSynced || daysInactive >= INACTIVE_DAYS_THRESHOLD;
+    const syncShort = formatSyncShort(lastSyncMs, nowMs);
+    const inactivityNote = neverSynced
+        ? 'App mai sincronizzata'
+        : `Ultimo sync ${daysInactive === 0 ? 'oggi' : `${daysInactive} gg fa`}`;
+
+    if (!plan) {
+        return {
+            color: 'red',
+            label: 'Nessuna scheda attiva',
+            shortStatus: 'Senza scheda attiva',
+            statusTone: 'is-urgent',
+            syncShort,
+            tooltip: `Nessuna scheda attiva · ${inactivityNote}`,
+            plan: null,
+            endDateIso: '',
+            daysToEnd: null,
+        };
+    }
+
+    const endDateIso = getPlanEndDateIso(plan);
+    const daysToEnd = endDateIso ? diffIsoDays(todayIso, endDateIso) : null;
+
+    // 1. ROSSO: scheda scaduta
+    if (daysToEnd !== null && daysToEnd < 0) {
+        const overdueDays = Math.abs(daysToEnd);
+        return {
+            color: 'red',
+            label: 'Scheda scaduta',
+            shortStatus: `Scaduta ${overdueDays}gg fa`,
+            statusTone: 'is-urgent',
+            syncShort,
+            tooltip: `Scheda scaduta il ${formatDateIt(endDateIso)} (${overdueDays} gg fa) · ${inactivityNote}`,
+            plan,
+            endDateIso,
+            daysToEnd,
+        };
+    }
+
+    // 2. GIALLO: scade entro 7 giorni
+    if (daysToEnd !== null && daysToEnd <= EXPIRING_DAYS_THRESHOLD) {
+        const expText = daysToEnd === 0 ? 'Scade oggi' : (daysToEnd === 1 ? 'Scade domani' : `Scade tra ${daysToEnd}gg`);
+        return {
+            color: 'yellow',
+            label: 'In scadenza',
+            shortStatus: expText,
+            statusTone: 'is-warn',
+            syncShort,
+            tooltip: `${expText} (${formatDateIt(endDateIso)}) · ${inactivityNote}`,
+            plan,
+            endDateIso,
+            daysToEnd,
+        };
+    }
+
+    // 3. GRIGIO: cliente inattivo (>= 14 gg o mai sincronizzato)
+    if (isInactive) {
+        return {
+            color: 'gray',
+            label: neverSynced ? 'Mai sincronizzato' : 'Inattivo',
+            shortStatus: neverSynced ? 'Mai usato app' : `Fermo da ${daysInactive}gg`,
+            statusTone: '',
+            syncShort,
+            tooltip: `${neverSynced ? 'Il cliente non ha mai sincronizzato l\'app' : `Nessun sync da ${daysInactive} giorni (soglia ${INACTIVE_DAYS_THRESHOLD}gg)`}${endDateIso ? ` · Fine scheda ${formatDateIt(endDateIso)}` : ''}`,
+            plan,
+            endDateIso,
+            daysToEnd,
+        };
+    }
+
+    // 4. VERDE: tutto ok
+    return {
+        color: 'green',
+        label: 'Attivo',
+        shortStatus: endDateIso ? `Fine ${formatDateIt(endDateIso)}` : 'Scheda attiva',
+        statusTone: '',
+        syncShort,
+        tooltip: `Tutto ok · ${inactivityNote}${endDateIso ? ` · Fine scheda ${formatDateIt(endDateIso)}` : ''}`,
+        plan,
+        endDateIso,
+        daysToEnd,
+    };
+}
 
 export function showCodeRevealModal(plainCode) {
     if (!plainCode) return;
@@ -52,8 +204,9 @@ function getFilteredClients() {
     const needle = q.trim().toLowerCase();
 
     return adminState.clients.filter((c) => {
+        const primaryPlan = getPrimaryActivePlan(c) || c.active_plan;
         if (channel !== 'all') {
-            if (!c.active_plan || c.active_plan.channel !== channel) return false;
+            if (!primaryPlan || primaryPlan.channel !== channel) return false;
         }
         if (unpaidOnly) {
             const hasUnpaid = (c.plans_history || []).some(
@@ -62,7 +215,7 @@ function getFilteredClients() {
             if (!hasUnpaid) return false;
         }
         if (needle) {
-            const hay = `${c.name} ${c.phone || ''} ${c.private_notes || ''} ${c.active_plan?.title || ''}`.toLowerCase();
+            const hay = `${c.name} ${c.phone || ''} ${c.private_notes || ''} ${primaryPlan?.title || ''}`.toLowerCase();
             if (!hay.includes(needle)) return false;
         }
         return true;
@@ -74,10 +227,12 @@ function renderClientDetail(client) {
     if (!panel) return;
 
     if (!client) {
-        panel.innerHTML = '<div class="empty-state-box">Seleziona un cliente dall\'elenco per vedere schede attive, storico e codice sync.</div>';
+        adminState.archiveViewMode = 'grid';
+        renderArchiveView();
         return;
     }
 
+    const status = getClientStatusLed(client);
     const history = Array.isArray(client.plans_history) ? client.plans_history : [];
     const activePlans = history.filter(p => p.is_active);
     const inactivePlans = history.filter(p => !p.is_active);
@@ -86,6 +241,7 @@ function renderClientDetail(client) {
         ? new Date(client.progress_summary.last_sync_at).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })
         : 'Mai sincronizzato';
     const curWeek = client.progress_summary?.current_week ?? 1;
+    const totalWeeks = status.plan?.total_weeks || client.active_plan?.total_weeks || 6;
 
     let waDigits = String(client.phone || '').replace(/[^\d+]/g, '').replace(/^\+/, '');
     if (waDigits.length >= 9 && waDigits.length <= 10 && !waDigits.startsWith('39')) {
@@ -103,33 +259,40 @@ function renderClientDetail(client) {
         const paidBtn = ch !== 'studio'
             ? `<button type="button" class="paid-toggle-btn ${plan.is_paid ? 'is-paid' : ''}" data-arch-paid="${escapeHtml(plan.id)}" data-next-paid="${plan.is_paid ? '0' : '1'}">${plan.is_paid ? '✓ Saldata' : 'Da saldare'}</button>`
             : '';
-            const daysArr = Array.isArray(plan.days_json) ? plan.days_json : [];
-            const daysCount = daysArr.length;
-            const exercisesCount = daysArr.reduce(
-                (sum, d) => sum + (Array.isArray(d?.exercises) ? d.exercises.filter(ex => String(ex?.name || '').trim() !== '').length : 0),
-                0
-            );
-            const isDraft = !plan.is_active && exercisesCount === 0;
-            
-            const statusBadge = plan.is_active
-                ? '<span class="badge badge-paid">Attiva</span>'
-                : (isDraft
-                    ? '<span class="badge badge-privato">Bozza · Solo note</span>'
-                    : '<span class="badge badge-studio">Disattivata</span>');
-            
-            const localDraftBadge = hasPlanDraft(client.id, plan.id)
-                ? '<span class="badge badge-online">● Bozza locale</span>'
-                : '';
-            
-            const toggleActiveBtn = plan.is_active
-                ? `<button type="button" class="btn btn-ghost btn-sm" data-arch-toggle-active="${escapeHtml(plan.id)}" data-next-active="0">Disattiva</button>`
-                : (exercisesCount > 0
-                    ? `<button type="button" class="btn btn-ghost btn-sm" data-arch-toggle-active="${escapeHtml(plan.id)}" data-next-active="1">Riattiva</button>`
-                    : '');
-            
-            const planNotesHtml = plan.notes
-                ? `<div class="plan-history-notes">📝 ${escapeHtml(plan.notes)}</div>`
-                : '';
+        const daysArr = Array.isArray(plan.days_json) ? plan.days_json : [];
+        const daysCount = daysArr.length;
+        const clientNotesCount = Array.isArray(plan.client_notes)
+            ? plan.client_notes.filter(n => n && (String(n.title || '').trim() || String(n.content || '').trim())).length
+            : 0;
+        const exercisesCount = daysArr.reduce(
+            (sum, d) => sum + (Array.isArray(d?.exercises) ? d.exercises.filter(ex => String(ex?.name || '').trim() !== '').length : 0),
+            0
+        );
+        const isDraft = !plan.is_active && exercisesCount === 0;
+
+        const statusBadge = plan.is_active
+            ? '<span class="badge badge-paid">Attiva</span>'
+            : (isDraft
+                ? '<span class="badge badge-privato">Bozza · Solo note</span>'
+                : '<span class="badge badge-studio">Disattivata</span>');
+
+        const notesCountBadge = clientNotesCount > 0
+            ? `<span class="badge badge-online">Note (${clientNotesCount})</span>`
+            : '';
+
+        const localDraftBadge = hasPlanDraft(client.id, plan.id)
+            ? '<span class="badge badge-online">● Bozza locale</span>'
+            : '';
+
+        const toggleActiveBtn = plan.is_active
+            ? `<button type="button" class="btn btn-ghost btn-sm" data-arch-toggle-active="${escapeHtml(plan.id)}" data-next-active="0">Disattiva</button>`
+            : (exercisesCount > 0
+                ? `<button type="button" class="btn btn-ghost btn-sm" data-arch-toggle-active="${escapeHtml(plan.id)}" data-next-active="1">Riattiva</button>`
+                : '');
+
+        const planNotesHtml = plan.notes
+            ? `<div class="plan-history-notes">📝 ${escapeHtml(plan.notes)}</div>`
+            : '';
 
         return `
             <div class="plan-history-card ${plan.is_active ? 'is-active' : ''}">
@@ -137,6 +300,7 @@ function renderClientDetail(client) {
                     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                         <strong style="font-size:14px;">${escapeHtml(plan.title)}</strong>
                         ${statusBadge}
+                        ${notesCountBadge}
                         ${localDraftBadge}
                         ${priceHtml}
                     </div>
@@ -155,16 +319,32 @@ function renderClientDetail(client) {
             </div>
         `;
     };
+
     const hasNewPlanDraft = hasPlanDraft(client.id, null);
 
     panel.innerHTML = `
-        <div class="client-detail-head">
-            <div style="display:flex;align-items:center;gap:12px;">
-                <span class="profile-avatar" style="width:44px;height:44px;font-size:15px;">${escapeHtml(getInitials(client.name))}</span>
-                <div>
-                    <h2 style="margin:0;font-size:18px;font-weight:800;">${escapeHtml(client.name)}</h2>
-                    <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">
-                        ${client.phone ? escapeHtml(client.phone) : 'Nessun telefono'} · Settimana app: <strong>S${curWeek}</strong> · Sync: ${escapeHtml(lastSync)}
+        <div class="archive-detail-topbar">
+            <button type="button" class="btn btn-ghost btn-sm" data-arch-back-grid="1">← Torna all'Archivio</button>
+            <div class="archive-detail-status-pill" title="${escapeHtml(status.tooltip)}">
+                <span class="status-led is-${escapeHtml(status.color)}"></span>
+                <span>${escapeHtml(status.tooltip)}</span>
+            </div>
+        </div>
+
+        <div class="glass-panel archive-detail-hero">
+            <div class="archive-detail-identity">
+                <div class="archive-detail-avatar-wrap" title="${escapeHtml(status.tooltip)}">
+                    <span class="profile-avatar" style="width:52px;height:52px;font-size:17px;">${escapeHtml(getInitials(client.name))}</span>
+                    <span class="archive-detail-avatar-led status-led is-${escapeHtml(status.color)}"></span>
+                </div>
+                <div style="min-width:0;">
+                    <h1 style="margin:0;font-size:21px;font-weight:800;letter-spacing:-0.02em;">${escapeHtml(client.name)}</h1>
+                    <div style="font-size:12.5px;color:var(--text-muted);margin-top:4px;display:flex;align-items:center;flex-wrap:wrap;gap:8px;">
+                        <span>${client.phone ? escapeHtml(client.phone) : 'Nessun telefono'}</span>
+                        <span>·</span>
+                        <span>Settimana app: <strong style="color:var(--text);">S${curWeek}/S${totalWeeks}</strong></span>
+                        <span>·</span>
+                        <span>Sync: ${escapeHtml(lastSync)}</span>
                     </div>
                 </div>
             </div>
@@ -175,36 +355,43 @@ function renderClientDetail(client) {
             </div>
         </div>
 
-        <div class="client-sync-strip">
-            <div>
-                <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-dim);">Codice Sync Client (cifrato HMAC)</div>
-                <div class="mono" style="font-size:13.5px;font-weight:700;color:var(--amber);margin-top:2px;">${escapeHtml(client.client_code_hint || '••••')}</div>
+        <div class="archive-detail-info-grid">
+            <div class="glass-panel archive-detail-box">
+                <div>
+                    <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-dim);">Codice Sync Client (cifrato HMAC)</div>
+                    <div class="mono" style="font-size:15px;font-weight:800;color:var(--amber);margin-top:5px;">${escapeHtml(client.client_code_hint || '••••')}</div>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button type="button" class="btn btn-ghost btn-sm" data-arch-regen-code="${escapeHtml(client.id)}">Rigenera codice</button>
+                    <button type="button" class="btn btn-danger btn-sm" data-arch-del-client="${escapeHtml(client.id)}">Elimina cliente</button>
+                </div>
             </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <button type="button" class="btn btn-ghost btn-sm" data-arch-regen-code="${escapeHtml(client.id)}">Rigenera codice</button>
-                <button type="button" class="btn btn-danger btn-sm" data-arch-del-client="${escapeHtml(client.id)}">Elimina cliente</button>
+
+            <div class="glass-panel archive-detail-box">
+                <div>
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+                        <span style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-dim);">Note Private PT</span>
+                        <button type="button" class="link-btn" data-arch-edit-client="${escapeHtml(client.id)}">Modifica</button>
+                    </div>
+                    ${client.private_notes
+                        ? `<div style="font-size:12.5px;color:var(--text-muted);white-space:pre-wrap;line-height:1.5;">${escapeHtml(client.private_notes)}</div>`
+                        : '<div style="font-size:12px;color:var(--text-dim);font-style:italic;">Nessuna nota privata inserita per questo cliente.</div>'}
+                </div>
             </div>
         </div>
 
-        ${client.private_notes ? `
-            <div style="margin-bottom:16px;padding:11px 13px;border-radius:12px;background:rgba(9,11,16,0.45);border:1px solid var(--glass-border);">
-                <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;color:var(--text-dim);margin-bottom:4px;">Note private PT</div>
-                <div style="font-size:12.5px;color:var(--text-muted);white-space:pre-wrap;">${escapeHtml(client.private_notes)}</div>
-            </div>
-        ` : ''}
-
-        <div style="margin-bottom:16px;">
-            <div class="card-head" style="margin-bottom:8px;">
-                <h3 class="card-title">Schede attive (${activePlans.length})</h3>
+        <div class="glass-panel archive-plans-section">
+            <div class="card-head" style="margin-bottom:10px;">
+                <h2 class="card-title">Schede attive (${activePlans.length})</h2>
             </div>
             ${activePlans.length > 0
                 ? activePlans.map(renderPlanRow).join('')
                 : '<div class="empty-state-box">Nessuna scheda attiva per questo cliente. Clicca <strong>+ Nuova scheda</strong> per crearne una.</div>'}
         </div>
 
-        <div>
-            <div class="card-head" style="margin-bottom:8px;">
-                <h3 class="card-title">Schede disattivate (${inactivePlans.length})</h3>
+        <div class="glass-panel archive-plans-section">
+            <div class="card-head" style="margin-bottom:10px;">
+                <h2 class="card-title">Schede disattivate (${inactivePlans.length})</h2>
             </div>
             ${inactivePlans.length > 0
                 ? inactivePlans.map(renderPlanRow).join('')
@@ -214,80 +401,112 @@ function renderClientDetail(client) {
 }
 
 export function renderArchiveView() {
-    const listEl = document.getElementById('archive-clients-list');
-    if (!listEl) return;
+    const gridView = document.getElementById('archive-grid-view');
+    const detailView = document.getElementById('archive-detail-view');
+    const gridEl = document.getElementById('archive-clients-grid');
+    if (!gridView || !detailView || !gridEl) return;
+
+    const showDetail = adminState.archiveViewMode === 'detail' && !!adminState.selectedClientId;
+    const selectedClient = showDetail
+        ? adminState.clients.find(c => c.id === adminState.selectedClientId) || null
+        : null;
+
+    if (showDetail && selectedClient) {
+        gridView.classList.add('hidden');
+        detailView.classList.remove('hidden');
+        renderClientDetail(selectedClient);
+        return;
+    }
+
+    if (!adminState.loading.archive) {
+        adminState.archiveViewMode = 'grid';
+    }
+    detailView.classList.add('hidden');
+    gridView.classList.remove('hidden');
 
     if (adminState.loading.archive && adminState.clients.length === 0) {
-        listEl.innerHTML = Array.from({ length: 6 }, (_, i) => `
-            <div class="skel-row-card" aria-hidden="true">
-                <span class="skel skel-circle" style="width:32px;height:32px;"></span>
-                <div class="skel-row-body">
-                    <span class="skel skel-line" style="width:${i % 2 === 0 ? 68 : 54}%;"></span>
-                    <span class="skel skel-line-sm" style="width:46%;"></span>
+        gridEl.innerHTML = Array.from({ length: 8 }, () => `
+            <div class="client-card" aria-hidden="true" style="cursor:default;">
+                <span class="client-card-notch"><span class="skel skel-circle" style="width:11px;height:11px;"></span></span>
+                <div class="client-card-top">
+                    <span class="skel skel-line" style="width:72%;height:15px;"></span>
                 </div>
-                <span class="skel skel-pill"></span>
-            </div>
-        `).join('');
-
-        const panel = document.getElementById('archive-detail-panel');
-        if (panel) {
-            panel.innerHTML = `
-                <div style="display:flex;align-items:center;gap:12px;margin-bottom:18px;" aria-hidden="true">
-                    <span class="skel skel-circle" style="width:44px;height:44px;"></span>
-                    <div class="skel-row-body">
-                        <span class="skel skel-line" style="width:38%;height:15px;"></span>
-                        <span class="skel skel-line-sm" style="width:55%;"></span>
+                <span class="skel skel-line-sm" style="width:85%;"></span>
+                <div class="client-card-meta">
+                    <div class="client-card-stats-row">
+                        <span class="skel skel-pill" style="width:46px;"></span>
+                        <span class="skel skel-line-sm" style="width:44%;"></span>
+                    </div>
+                    <div class="client-card-badges">
+                        <span class="skel skel-pill" style="width:58px;"></span>
+                        <span class="skel skel-line-sm" style="width:30%;"></span>
                     </div>
                 </div>
-                <span class="skel" style="height:56px;border-radius:12px;margin-bottom:16px;" aria-hidden="true"></span>
-                <span class="skel" style="height:78px;border-radius:13px;margin-bottom:10px;" aria-hidden="true"></span>
-                <span class="skel" style="height:78px;border-radius:13px;" aria-hidden="true"></span>
-            `;
-        }
+            </div>
+        `).join('');
         return;
     }
 
     const filtered = getFilteredClients();
 
     if (filtered.length === 0) {
-        listEl.innerHTML = '<div class="empty-state-box">Nessun cliente trovato.</div>';
-        renderClientDetail(null);
+        gridEl.innerHTML = '<div class="empty-state-box" style="grid-column:1 / -1;">Nessun cliente trovato con i filtri attuali.</div>';
         return;
     }
 
-    if (!adminState.selectedClientId || !filtered.some(c => c.id === adminState.selectedClientId)) {
-        adminState.selectedClientId = filtered[0].id;
-    }
+    const nowMs = Date.now();
 
-    listEl.innerHTML = filtered.map((c) => {
-        const isActive = c.id === adminState.selectedClientId;
-        const ap = c.active_plan;
-        const chBadge = ap
-            ? `<span class="badge badge-${escapeHtml(ap.channel || 'privato')}">${escapeHtml(ap.channel || 'privato')}</span>`
+    gridEl.innerHTML = filtered.map((c) => {
+        const status = getClientStatusLed(c, nowMs);
+        const primaryPlan = status.plan;
+        const curWeek = c.progress_summary?.current_week ?? 1;
+        const totalWeeks = primaryPlan?.total_weeks || 6;
+        const weekLabel = primaryPlan ? `S${curWeek}/S${totalWeeks}` : '—';
+
+        const ch = primaryPlan?.channel || null;
+        const chBadge = ch
+            ? `<span class="badge badge-${escapeHtml(ch)}">${escapeHtml(ch)}</span>`
             : '<span class="badge badge-studio">Senza scheda</span>';
-        const unpaidDot = (c.plans_history || []).some(p => p.channel !== 'studio' && !p.is_paid && Number(p.price || 0) > 0)
-            ? '<span class="badge badge-unpaid">€</span>'
-            : '';
+
+        const hasUnpaid = (c.plans_history || []).some(
+            p => p.channel !== 'studio' && !p.is_paid && Number(p.price || 0) > 0
+        );
+        const unpaidBadge = hasUnpaid ? '<span class="badge badge-unpaid">Da saldare</span>' : '';
 
         return `
-            <button type="button" class="archive-client-row ${isActive ? 'active' : ''}" data-select-client="${escapeHtml(c.id)}">
-                <div style="display:flex;align-items:center;gap:10px;min-width:0;">
-                    <span class="followup-avatar">${escapeHtml(getInitials(c.name))}</span>
-                    <div style="min-width:0;">
-                        <div style="font-size:13px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.name)}</div>
-                        <div style="font-size:11px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${ap ? escapeHtml(ap.title) : 'Nessuna scheda attiva'}</div>
-                    </div>
+            <button type="button"
+                    class="client-card"
+                    data-open-client-card="${escapeHtml(c.id)}">
+                <span class="client-card-notch"
+                    data-tooltip="${escapeHtml(status.tooltip)}"
+                    title="${escapeHtml(status.tooltip)}">
+                    <span class="status-led is-${escapeHtml(status.color)}" aria-label="${escapeHtml(status.label)}"></span>
+                </span>
+
+                <div class="client-card-top">
+                    <h3 class="client-card-name">${escapeHtml(c.name)}</h3>
                 </div>
-                <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
-                    ${unpaidDot}
-                    ${chBadge}
+
+                <div class="client-card-plan ${primaryPlan ? '' : 'is-empty'}">
+                    ${primaryPlan ? escapeHtml(primaryPlan.title) : 'Nessuna scheda attiva'}
+                </div>
+
+                <div class="client-card-meta">
+                    <div class="client-card-stats-row">
+                        <span class="client-card-week-pill tabular-nums">${escapeHtml(weekLabel)}</span>
+                        <span class="client-card-status-txt ${escapeHtml(status.statusTone)}">${escapeHtml(status.shortStatus)}</span>
+                    </div>
+                    <div class="client-card-badges">
+                        <div class="client-card-badges-left">
+                            ${chBadge}
+                            ${unpaidBadge}
+                        </div>
+                        <span class="client-card-sync-mini">${escapeHtml(status.syncShort)}</span>
+                    </div>
                 </div>
             </button>
         `;
     }).join('');
-
-    const selected = filtered.find(c => c.id === adminState.selectedClientId) || filtered[0];
-    renderClientDetail(selected);
 }
 
 export async function refreshArchive() {
@@ -330,15 +549,25 @@ export function initArchiveEvents() {
         renderArchiveView();
     });
 
-    document.getElementById('archive-clients-list')?.addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-select-client]');
-        if (!btn) return;
-        adminState.selectedClientId = btn.dataset.selectClient;
+    // Click su card cliente -> apre dettaglio full-workspace
+    document.getElementById('archive-clients-grid')?.addEventListener('click', (e) => {
+        const card = e.target.closest('[data-open-client-card]');
+        if (!card) return;
+        adminState.selectedClientId = card.dataset.openClientCard;
+        adminState.archiveViewMode = 'detail';
         renderArchiveView();
+        window.scrollTo({ top: 0, behavior: 'instant' });
     });
 
-    // Azioni pannello dettaglio cliente
+    // Azioni schermata dettaglio cliente full-workspace
     document.getElementById('archive-detail-panel')?.addEventListener('click', async (e) => {
+        if (e.target.closest('[data-arch-back-grid]')) {
+            adminState.archiveViewMode = 'grid';
+            renderArchiveView();
+            window.scrollTo({ top: 0, behavior: 'instant' });
+            return;
+        }
+
         const client = adminState.clients.find(c => c.id === adminState.selectedClientId);
         if (!client) return;
 
@@ -376,6 +605,7 @@ export function initArchiveEvents() {
             try {
                 await api.deleteClient(client.id);
                 adminState.selectedClientId = null;
+                adminState.archiveViewMode = 'grid';
                 await Promise.all([refreshArchive(), adminHooks.refreshDashboard()]);
                 showToast('Cliente eliminato.');
             } catch (err) {
@@ -474,6 +704,7 @@ export function initArchiveEvents() {
                 const res = await api.createClient({ name, phone, client_code, private_notes });
                 closeModal('client-modal');
                 adminState.selectedClientId = res.client?.id || null;
+                adminState.archiveViewMode = res.client?.id ? 'detail' : 'grid';
                 await Promise.all([refreshArchive(), adminHooks.refreshDashboard()]);
                 if (res.issued_client_code) showCodeRevealModal(res.issued_client_code);
                 showToast(`Cliente "${name}" creato.`);

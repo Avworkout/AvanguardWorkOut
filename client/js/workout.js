@@ -40,6 +40,136 @@ import {
 
 import { saveData } from './sync.js';
 
+const CLIENT_NOTES_TAB_ID = '__CLIENT_NOTES__';
+
+const CLIENT_NOTE_CAT_META = {
+    stretching: {
+        label: 'Stretching',
+        tone: 'is-stretching',
+        svg: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2"/><path d="M5 12c3-2 11-2 14 0"/><path d="M12 7v6l-4 6"/><path d="M12 13l4 6"/></svg>`,
+    },
+    mobility: {
+        label: 'Mobilità',
+        tone: 'is-mobility',
+        svg: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 3 21 9 15 9"/></svg>`,
+    },
+    warmup: {
+        label: 'Riscaldamento',
+        tone: 'is-warmup',
+        svg: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2c.6 3.2-1.8 5.2-1.8 7.5 0 1.4 1.1 2.5 2.5 2.5 1.7 0 2.8-1.5 2.8-3.3 0-.8-.2-1.6-.6-2.3 2.5 1.6 4.1 4.4 4.1 7.4A7 7 0 0 1 5 13.8C5 9.2 8.2 5.3 12 2z"/></svg>`,
+    },
+    approach: {
+        label: 'Avvicinamento',
+        tone: 'is-approach',
+        svg: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>`,
+    },
+    info: {
+        label: 'Indicazioni',
+        tone: 'is-info',
+        svg: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`,
+    },
+    custom: {
+        label: 'Nota Coach',
+        tone: 'is-custom',
+        svg: UI_SVG.note,
+    },
+};
+
+function getValidClientNotes(user) {
+    const raw = Array.isArray(user?.clientNotes) ? user.clientNotes : [];
+    return raw.filter(n => n && (String(n.title || '').trim() !== '' || String(n.content || '').trim() !== ''));
+}
+
+function formatClientNoteBodyHtml(rawContent) {
+    const text = String(rawContent || '').trim();
+    if (!text) return '';
+
+    const lines = text.split(/\r?\n/);
+    const chunks = [];
+    let bulletBuffer = [];
+
+    const flushBullets = () => {
+        if (bulletBuffer.length === 0) return;
+        chunks.push(`<ul class="client-note-bullets">${bulletBuffer.join('')}</ul>`);
+        bulletBuffer = [];
+    };
+
+    for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line) {
+            flushBullets();
+            continue;
+        }
+        const bulletMatch = line.match(/^[-•*]\s+(.+)$/);
+        if (bulletMatch) {
+            bulletBuffer.push(`<li><span class="client-note-bullet-dot" aria-hidden="true"></span><span>${escapeHtml(bulletMatch[1])}</span></li>`);
+            continue;
+        }
+        const numMatch = line.match(/^(\d+)[.)]\s+(.+)$/);
+        if (numMatch) {
+            bulletBuffer.push(`<li class="is-numbered"><span class="client-note-num tabular-nums">${escapeHtml(numMatch[1])}</span><span>${escapeHtml(numMatch[2])}</span></li>`);
+            continue;
+        }
+        flushBullets();
+        chunks.push(`<p class="client-note-paragraph">${escapeHtml(line)}</p>`);
+    }
+    flushBullets();
+
+    return chunks.join('');
+}
+
+function renderClientNotesView(currentUser, clientNotes) {
+    const firstDay = currentUser?.days?.[0] || null;
+
+    const cardsHtml = clientNotes.map((note) => {
+        const meta = CLIENT_NOTE_CAT_META[note.category] || CLIENT_NOTE_CAT_META.info;
+        const title = String(note.title || '').trim() || meta.label;
+        const bodyHtml = formatClientNoteBodyHtml(note.content);
+
+        return `
+            <article class="client-note-card ${meta.tone}">
+                <div class="client-note-card-head">
+                    <span class="client-note-cat-icon" aria-hidden="true">${meta.svg}</span>
+                    <div class="min-w-0 flex-1">
+                        <span class="client-note-cat-kicker">${escapeHtml(meta.label)}</span>
+                        <h3 class="client-note-card-title">${escapeHtml(title)}</h3>
+                    </div>
+                </div>
+                ${bodyHtml ? `<div class="client-note-card-body">${bodyHtml}</div>` : ''}
+            </article>
+        `;
+    }).join('');
+
+    const startWorkoutCta = firstDay
+        ? `
+            <button type="button"
+                data-action="select-day"
+                data-day-id="${escapeHtml(firstDay.id)}"
+                class="btn btn-primary w-full mt-2">
+                <span>Inizia da ${escapeHtml(firstDay.name)}</span>
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+            </button>
+        `
+        : '';
+
+    return `
+        <div class="day-hero client-notes-hero">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="day-hero-icon client-notes-hero-icon">${UI_SVG.note}</div>
+                <div class="min-w-0">
+                    <h2 class="text-base sm:text-lg font-black tracking-tight truncate">Note &amp; Indicazioni</h2>
+                    <div class="text-xs font-semibold text-muted mt-0.5">
+                        ${clientNotes.length} ${clientNotes.length === 1 ? 'sezione' : 'sezioni'} · Preparazione e consigli del Coach
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="client-notes-stack">${cardsHtml}</div>
+        ${startWorkoutCta}
+    `;
+}
+
 let _justCompletedLogKey = null;
 let _justCompletedClearTimer = null;
 let _justLitBlockKey = null;
@@ -172,7 +302,6 @@ export function renderWorkoutView(currentUser) {
     const strip = document.getElementById('day-tabs-strip');
     const container = document.getElementById('active-day-container');
 
-
     const planStrip = document.getElementById('plan-tabs-strip');
     if (planStrip) {
         if (appState.users.length > 1) {
@@ -200,19 +329,40 @@ export function renderWorkoutView(currentUser) {
 
     if (!strip || !container) return;
 
-    if (!currentUser || !currentUser.days || currentUser.days.length === 0) {
+    const clientNotes = getValidClientNotes(currentUser);
+    const hasClientNotes = clientNotes.length > 0;
+    const hasDays = !!(currentUser && Array.isArray(currentUser.days) && currentUser.days.length > 0);
+
+    if (!currentUser || (!hasDays && !hasClientNotes)) {
         strip.innerHTML = '';
         container.innerHTML = renderEmptyState();
         return;
     }
 
-    if (!uiRuntime.activeDayId || !currentUser.days.some(d => d.id === uiRuntime.activeDayId)) {
+    // Apertura di default SEMPRE su Giorno 1 (mai direttamente su Note)
+    let isViewingNotes = hasClientNotes && uiRuntime.activeDayId === CLIENT_NOTES_TAB_ID;
+    if (!hasDays && hasClientNotes) {
+        uiRuntime.activeDayId = CLIENT_NOTES_TAB_ID;
+        isViewingNotes = true;
+    } else if (!isViewingNotes && (!uiRuntime.activeDayId || !currentUser.days.some(d => d.id === uiRuntime.activeDayId))) {
         const firstOpen = currentUser.days.find(d => d.isOpen);
         uiRuntime.activeDayId = firstOpen ? firstOpen.id : currentUser.days[0].id;
     }
 
-    strip.innerHTML = currentUser.days.map(day => {
-        const isActive = day.id === uiRuntime.activeDayId;
+    const notesPillHtml = hasClientNotes
+        ? `
+            <button type="button"
+                data-action="select-day"
+                data-day-id="${CLIENT_NOTES_TAB_ID}"
+                class="day-tab-pill is-notes-tab ${isViewingNotes ? 'active' : ''}">
+                ${UI_SVG.noteSm}
+                <span>Note</span>
+            </button>
+        `
+        : '';
+
+    const dayPillsHtml = (currentUser.days || []).map(day => {
+        const isActive = !isViewingNotes && day.id === uiRuntime.activeDayId;
         const total = day.exercises.length;
         let done = 0;
         for (let i = 0; i < total; i++) {
@@ -231,6 +381,13 @@ export function renderWorkoutView(currentUser) {
             </button>
         `;
     }).join('');
+
+    strip.innerHTML = notesPillHtml + dayPillsHtml;
+
+    if (isViewingNotes) {
+        container.innerHTML = renderClientNotesView(currentUser, clientNotes);
+        return;
+    }
 
     const day = currentUser.days.find(d => d.id === uiRuntime.activeDayId);
     const totalEx = day.exercises.length;
@@ -295,7 +452,6 @@ export function renderWorkoutView(currentUser) {
     `;
 
     if (carriedAny) saveData();
-
 }
 
 export function selectDay(dayId) {
@@ -542,7 +698,6 @@ function renderEmptyState() {
             <p class="text-muted mb-5 max-w-xs mx-auto text-xs leading-relaxed">Incolla tutta la tua scheda in una volta sola, crea il primo giorno oppure sincronizza dal cloud.</p>
             <div class="flex flex-col gap-2 max-w-xs mx-auto">
                 <button type="button" data-action="open-import-plan" class="btn btn-primary">Incolla Scheda Intera</button>
-                <button type="button" data-action="open-add-day" class="btn btn-outline">Nuovo Giorno</button>
                 <button type="button" data-action="open-cloud-settings" class="btn btn-ghost">Connetti Cloud Sync</button>
             </div>
         </div>
@@ -997,7 +1152,7 @@ export function prepareBulkAdd(dayId) {
 
 export function saveSingleExercise() {
     const name = document.getElementById('single-ex-name').value.trim();
-    const coachNote = (document.getElementById('single-ex-coach-note')?.value || '').trim().slice(0, 220);
+    const coachNote = (document.getElementById('single-ex-coach-note')?.value || '').trim().slice(0, 320);
     const rawTarget = document.getElementById('single-ex-target').value.trim() || '3x10';
     if (!name) return;
 
@@ -1118,7 +1273,7 @@ export function saveEditEx() {
     if (!ex) return;
 
     ex.name = newName;
-    const coachNote = (document.getElementById('edit-ex-coach-note')?.value || '').trim().slice(0, 220);
+    const coachNote = (document.getElementById('edit-ex-coach-note')?.value || '').trim().slice(0, 320);
     if (coachNote) ex.coachNote = coachNote;
     else delete ex.coachNote;
 

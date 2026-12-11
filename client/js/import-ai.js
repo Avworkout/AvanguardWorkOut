@@ -26,6 +26,7 @@ let _parsedImportDays = [];
 let _importPlanTab = 'text';
 let _aiSelectedFiles = [];
 let _pdfParsedDays = [];
+let _pdfParsedClientNotes = [];
 let _pdfParsingInFlight = false;
 let _pdfParseReqId = 0;
 let _pdfDropzoneBound = false;
@@ -78,6 +79,7 @@ export function switchImportPlanTab(tab) {
 export function resetPdfImportState() {
     _aiSelectedFiles = [];
     _pdfParsedDays = [];
+    _pdfParsedClientNotes = [];
     _pdfParsingInFlight = false;
     if (_importPlanTab === 'pdf') _parsedImportDays = [];
 
@@ -279,6 +281,7 @@ async function processSelectedAiFiles(files, sourceMode = 'auto') {
     setPdfError('');
     setPdfSuccess('');
     _pdfParsedDays = [];
+    _pdfParsedClientNotes = [];
     if (_importPlanTab === 'pdf') _parsedImportDays = [];
 
     const pdfCandidate = files.find(isPdfFile);
@@ -367,6 +370,7 @@ export function removeAiSelectedFile(index) {
     if (_pdfParsingInFlight) return;
     _aiSelectedFiles.splice(index, 1);
     _pdfParsedDays = [];
+    _pdfParsedClientNotes = [];
     if (_importPlanTab === 'pdf') _parsedImportDays = [];
     setPdfError('');
     setPdfSuccess('');
@@ -463,6 +467,7 @@ export async function analyzePdfWithAi() {
     const reqId = ++_pdfParseReqId;
     _pdfParsingInFlight = true;
     _pdfParsedDays = [];
+    _pdfParsedClientNotes = [];
     _parsedImportDays = [];
     setPdfError('');
     setPdfSuccess('');
@@ -515,13 +520,16 @@ export async function analyzePdfWithAi() {
         }
 
         const days = Array.isArray(data?.days) ? data.days : [];
+        const clientNotes = Array.isArray(data?.clientNotes) ? data.clientNotes : [];
         if (days.length === 0) {
             throw new Error('Nessun giorno o esercizio trovato in questo file.');
         }
 
         _pdfParsedDays = days;
+        _pdfParsedClientNotes = clientNotes;
         const totalEx = days.reduce((acc, d) => acc + (d.exercises?.length || 0), 0);
-        setPdfSuccess(`Estratti ${days.length} giorni e ${totalEx} esercizi. Controlla l'anteprima qui sotto e conferma l'importazione.`);
+        const notesPart = clientNotes.length > 0 ? ` e ${clientNotes.length} sezioni Note` : '';
+        setPdfSuccess(`Estratti ${days.length} giorni, ${totalEx} esercizi${notesPart}. Controlla l'anteprima qui sotto e conferma l'importazione.`);
 
         if (_importPlanTab === 'pdf') {
             _parsedImportDays = _pdfParsedDays;
@@ -568,8 +576,25 @@ function renderImportPlanPreviewList(days, mode = 'text') {
     }
 
     const totalEx = days.reduce((acc, d) => acc + (d.exercises?.length || 0), 0);
+    const notesPreviewHtml = (mode === 'pdf' && _pdfParsedClientNotes.length > 0)
+    ? `<div class="mb-3 pb-2.5 border-b border-app">
+           <div class="flex items-center gap-2 font-extrabold text-app mb-1.5">
+               <span class="brand-text">${UI_SVG.noteSm}</span>
+               <span>Note scheda estratte</span>
+               <span class="text-[10px] font-bold text-dim ml-auto">${_pdfParsedClientNotes.length} sez.</span>
+           </div>
+           <div class="space-y-1 pl-5">
+               ${_pdfParsedClientNotes.map(n => `
+                   <div class="text-[11px]">
+                       <span class="font-bold text-app">${escapeHtml(n.title)}</span>
+                       ${n.content ? `<div class="import-coach-note">${escapeHtml(n.content.slice(0, 140))}${n.content.length > 140 ? '…' : ''}</div>` : ''}
+                   </div>
+               `).join('')}
+           </div>
+       </div>`
+    : '';
 
-    preview.innerHTML = days.map(d => `
+preview.innerHTML = notesPreviewHtml + days.map(d => `
         <div class="mb-3 last:mb-0 pb-2.5 last:pb-0 border-b last:border-b-0 border-app">
             <div class="flex items-center gap-2 font-extrabold text-app mb-1.5">
                 <span class="brand-text">${DAY_ICONS[d.icon]?.svg || DAY_ICONS.dumbbell.svg}</span>
@@ -645,6 +670,19 @@ export function executeImportPlan() {
             ),
         });
     });
+
+    if (_importPlanTab === 'pdf' && _pdfParsedClientNotes.length > 0) {
+        const existingNotes = Array.isArray(currentUser.clientNotes) ? currentUser.clientNotes : [];
+        currentUser.clientNotes = [
+            ...existingNotes,
+            ..._pdfParsedClientNotes.map((n, idx) => ({
+                id: `cn_imp_${baseTs}_${idx}`,
+                title: String(n.title || 'Indicazioni').trim().slice(0, 100),
+                category: String(n.category || 'info'),
+                content: String(n.content || '').trim().slice(0, 3000),
+            })),
+        ];
+    }
 
     uiRuntime.activeDayId = firstNewId;
     saveData();

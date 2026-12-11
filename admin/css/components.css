@@ -3098,3 +3098,628 @@ html[data-card-bg="7"] #body-stage .stage-backdrop-content::before {
 @media (prefers-reduced-motion: reduce) {
     .skel::after { animation: none; }
 }
+
+/* ====================================================================
+   ARCHIVIO CLIENTI v3.2 — GRIGLIA CARD CON INCAVO LED + FULL-WORKSPACE
+   ==================================================================== */
+
+.archive-toolbar {
+    padding: 14px 16px;
+    margin-bottom: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+}
+
+.archive-search-wrap {
+    position: relative;
+    width: 100%;
+}
+
+.archive-search-ico {
+    position: absolute;
+    left: 13px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 16px;
+    height: 16px;
+    color: var(--text-dim);
+    pointer-events: none;
+}
+
+.archive-search-full {
+    width: 100%;
+    padding-left: 38px;
+    height: 42px;
+    font-size: 13.5px;
+    border-radius: 12px;
+}
+
+.archive-filters-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.archive-led-legend {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-dim);
+}
+
+.led-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+/* Griglia Responsive Card Clienti (4 desktop ampio · 3 desktop · 2 tablet · 1 mobile) */
+.archive-cards-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+}
+
+@media (max-width: 1340px) {
+    .archive-cards-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+@media (max-width: 960px) {
+    .archive-cards-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+@media (max-width: 600px) {
+    .archive-cards-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Card Cliente con Incavo/Cutout Arrotondato in alto a sinistra */
+.client-card {
+    position: relative;
+    text-align: left;
+    width: 100%;
+    padding: 14px 15px 14px;
+    border-radius: 18px;
+    border: 1px solid var(--glass-border);
+    background: var(--glass-sheen), var(--glass-bg);
+    backdrop-filter: blur(18px) saturate(145%);
+    -webkit-backdrop-filter: blur(18px) saturate(145%);
+    box-shadow: var(--glass-rim), var(--shadow-panel);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    cursor: pointer;
+    overflow: visible;
+    transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.18s ease, background-color 0.16s ease;
+}
+
+.client-card:hover {
+    z-index: 15;
+    transform: translateY(-2px);
+    border-color: var(--amber-border);
+    box-shadow: 0 18px 36px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(var(--amber-rgb, 226, 184, 59), 0.18);
+}
+
+.client-card:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+}
+
+/* Incavo/Notch arrotondato nell'angolo in alto a sinistra */
+.client-card-notch {
+    position: absolute;
+    top: -1px;
+    left: -1px;
+    width: 38px;
+    height: 34px;
+    border-top-left-radius: 17px;
+    border-bottom-right-radius: 15px;
+    background: var(--bg-deep, #07090d);
+    border-right: 1px solid var(--glass-border);
+    border-bottom: 1px solid var(--glass-border);
+    box-shadow: inset -2px -2px 7px rgba(0, 0, 0, 0.55);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 3;
+}
+
+/* Tooltip istantaneo sul notch LED al passaggio del mouse */
+.client-card-notch[data-tooltip]::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    left: 4px;
+    bottom: calc(100% + 8px);
+    padding: 6px 10px;
+    border-radius: 9px;
+    background: #090c13;
+    border: 1px solid var(--glass-border-strong);
+    color: var(--text);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.35;
+    white-space: nowrap;
+    max-width: 280px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55);
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(4px);
+    transition: opacity 0.14s ease, transform 0.14s ease;
+    z-index: 30;
+}
+
+.client-card-notch[data-tooltip]:hover::after {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+/* Lucina LED di stato (4 colori con glow) — compatibile con .status-led e .client-status-led */
+.status-led,
+.client-status-led {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    display: inline-block;
+    flex-shrink: 0;
+}
+.status-led.is-mini,
+.client-status-led.is-mini {
+    width: 8px;
+    height: 8px;
+}
+
+.status-led.is-red,
+.client-status-led.is-red {
+    background: #ef4444;
+    box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.22), 0 0 10px rgba(239, 68, 68, 0.85);
+}
+.status-led.is-yellow,
+.client-status-led.is-yellow {
+    background: #f59e0b;
+    box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.22), 0 0 10px rgba(245, 158, 11, 0.85);
+}
+.status-led.is-gray,
+.client-status-led.is-gray {
+    background: #94a3b8;
+    box-shadow: 0 0 0 2px rgba(148, 163, 184, 0.18), 0 0 6px rgba(148, 163, 184, 0.45);
+}
+.status-led.is-green,
+.client-status-led.is-green {
+    background: #22c55e;
+    box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.22), 0 0 10px rgba(34, 197, 94, 0.85);
+}
+
+.client-card-top {
+    padding-left: 34px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 24px;
+}
+
+.client-card-name {
+    margin: 0;
+    font-size: 14.5px;
+    font-weight: 800;
+    letter-spacing: -0.015em;
+    color: var(--text);
+    line-height: 1.25;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.client-card-plan {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding: 7px 10px;
+    border-radius: 10px;
+    background: rgba(9, 11, 16, 0.48);
+    border: 1px solid rgba(255, 255, 255, 0.055);
+}
+.client-card-plan.is-empty {
+    color: var(--text-dim);
+    font-style: italic;
+}
+
+.client-card-meta {
+    margin-top: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+
+.client-card-stats-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11.5px;
+}
+
+.client-card-week-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    color: var(--text);
+    font-size: 11px;
+    font-weight: 800;
+}
+
+.client-card-status-txt {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--text-muted);
+    text-align: right;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.client-card-status-txt.is-urgent {
+    color: #fca5a5;
+}
+.client-card-status-txt.is-warn {
+    color: #fcd34d;
+}
+
+.client-card-badges {
+    padding-top: 9px;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.client-card-badges-left {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+    min-width: 0;
+}
+
+.client-card-sync-mini {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--text-dim);
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+/* ---------- DETTAGLIO CLIENTE FULL-WORKSPACE ---------- */
+.archive-detail-workspace {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    animation: viewFadeIn 160ms ease-out;
+}
+
+.archive-detail-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 14px;
+}
+
+.archive-detail-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    border-radius: var(--radius-pill);
+    background: rgba(10, 12, 18, 0.62);
+    border: 1px solid var(--glass-border);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+}
+
+.archive-detail-hero {
+    padding: 20px;
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 14px;
+}
+
+.archive-detail-identity {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+    flex: 1;
+}
+
+.archive-detail-avatar-wrap {
+    position: relative;
+    flex-shrink: 0;
+}
+
+.archive-detail-avatar-led {
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    border: 2px solid var(--surface, #12151d);
+    width: 13px;
+    height: 13px;
+}
+
+.archive-detail-info-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    margin-bottom: 14px;
+}
+
+.archive-detail-box {
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.archive-plans-section {
+    padding: 18px;
+    margin-bottom: 14px;
+}
+
+@media (max-width: 860px) {
+    .archive-detail-info-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* === PLAN EDITOR — TAB "NOTE" === */
+
+.days-tabs-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 14px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--glass-border);
+}
+
+.day-tab-btn.is-notes-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border-color: rgba(96, 165, 250, 0.34);
+    background: rgba(96, 165, 250, 0.08);
+    color: #bfdbfe;
+}
+.day-tab-btn.is-notes-tab:hover {
+    border-color: rgba(96, 165, 250, 0.58);
+    color: #ffffff;
+}
+.day-tab-btn.is-notes-tab.active {
+    background: rgba(96, 165, 250, 0.22);
+    border-color: #60a5fa;
+    color: #ffffff;
+    box-shadow: 0 0 14px rgba(96, 165, 250, 0.22);
+}
+
+.notes-tab-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+    font-size: 10px;
+    font-weight: 800;
+}
+
+.client-notes-editor-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+}
+
+.client-notes-quickbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 14px;
+}
+
+.client-note-quick-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 11px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--glass-border);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text);
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.14s ease;
+}
+.client-note-quick-btn:hover {
+    border-color: var(--amber-border);
+    background: var(--amber-soft);
+    color: var(--amber);
+}
+
+.client-notes-blocks-list {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+}
+
+.client-note-block-card {
+    padding: 13px;
+    border-radius: 13px;
+    background: rgba(10, 13, 20, 0.62);
+    border: 1px solid var(--glass-border);
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+
+.client-note-block-top {
+    display: grid;
+    grid-template-columns: 155px minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: center;
+}
+
+@media (max-width: 640px) {
+    .client-note-block-top {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Anteprima Live App — Pill Note & Card */
+.preview-day-pill.is-notes-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: 1px solid rgba(96, 165, 250, 0.35);
+    color: #93c5fd;
+}
+.preview-day-pill.is-notes-pill.active {
+    background: var(--amber);
+    border-color: var(--amber);
+    color: #12141a;
+}
+
+.preview-note-card {
+    padding: 11px 12px;
+    border-radius: 14px;
+    background: #141822;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-left: 3px solid var(--amber);
+}
+.preview-note-title {
+    font-size: 12.5px;
+    font-weight: 800;
+    color: #f8fafc;
+    margin-bottom: 4px;
+}
+.preview-note-body {
+    font-size: 11.5px;
+    color: #cbd5e1;
+    line-height: 1.5;
+    white-space: pre-wrap;
+}
+
+.preview-note-cat {
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--amber);
+    margin-bottom: 3px;
+}
+
+.preview-pdf-notes-wrap {
+    margin-bottom: 12px;
+    border-radius: 6px;
+    border: 1px solid #e2e8f0;
+    overflow: hidden;
+}
+.preview-pdf-notes-head {
+    font-size: 10.5px;
+    font-weight: 800;
+    background: #181e2c;
+    color: #ffffff;
+    padding: 5px 8px;
+    border-left: 3px solid #e2b83b;
+}
+.preview-pdf-notes-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px;
+    background: #f8fafc;
+}
+.preview-pdf-note-item {
+    padding: 6px 8px;
+    border-radius: 5px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-left: 2.5px solid #e2b83b;
+}
+.preview-pdf-note-title {
+    font-size: 10.5px;
+    font-weight: 800;
+    color: #0f172a;
+    margin-bottom: 2px;
+}
+.preview-pdf-note-text {
+    font-size: 10px;
+    color: #334155;
+    white-space: pre-wrap;
+    line-height: 1.4;
+}
+
+.page-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+.page-head-left,
+.page-head-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+.checkbox-card {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 39px;
+    padding: 0 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--glass-border);
+    background: rgba(9, 11, 16, 0.56);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+    cursor: pointer;
+}
+.checkbox-card input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--amber);
+    cursor: pointer;
+}

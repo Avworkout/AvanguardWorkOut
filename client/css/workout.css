@@ -1019,3 +1019,140 @@ input:checked + .ex-check svg { opacity: 1; transform: scale(1); }
     color: var(--text-muted);
     font-weight: 700;
 }
+
+/* ---------- SEZIONE "NOTE" CLIENTE (PRIMA DI GIORNO 1) ---------- */
+.day-tab-pill.is-notes-tab:not(.active) {
+    border-color: rgba(var(--brand-rgb), 0.30);
+    color: var(--text);
+}
+.day-tab-pill.is-notes-tab:not(.active) svg {
+    color: var(--brand-500);
+}
+
+.client-notes-hero {
+    margin-bottom: 12px;
+}
+
+.client-notes-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    margin-bottom: 12px;
+}
+
+.client-note-card {
+    background: var(--card-glass-sheen), var(--card-glass-bg);
+    backdrop-filter: blur(18px) saturate(160%);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    border: 1px solid var(--card-glass-border);
+    border-left: 3px solid var(--note-accent, var(--brand-500));
+    border-radius: 18px;
+    padding: 14px 15px;
+    box-shadow: var(--card-rim), var(--card-shadow);
+}
+
+.client-note-card.is-stretching { --note-accent: #10b981; --note-accent-soft: rgba(16, 185, 129, 0.14); }
+.client-note-card.is-mobility   { --note-accent: #38bdf8; --note-accent-soft: rgba(56, 189, 248, 0.14); }
+.client-note-card.is-warmup     { --note-accent: #f97316; --note-accent-soft: rgba(249, 115, 22, 0.14); }
+.client-note-card.is-approach   { --note-accent: var(--brand-500); --note-accent-soft: var(--brand-100); }
+.client-note-card.is-info       { --note-accent: #a78bfa; --note-accent-soft: rgba(167, 139, 250, 0.14); }
+.client-note-card.is-custom     { --note-accent: var(--brand-500); --note-accent-soft: var(--brand-100); }
+
+.client-note-card-head {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+}
+
+.client-note-cat-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 12px;
+    background: var(--note-accent-soft, var(--brand-100));
+    color: var(--note-accent, var(--brand-500));
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.client-note-cat-kicker {
+    display: block;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--note-accent, var(--brand-500));
+    line-height: 1.2;
+}
+
+.client-note-card-title {
+    margin: 2px 0 0;
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: -0.015em;
+    color: var(--text);
+    line-height: 1.25;
+}
+
+.client-note-card-body {
+    margin-top: 11px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.client-note-paragraph {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-muted);
+    line-height: 1.55;
+    word-break: break-word;
+}
+
+.client-note-bullets {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.client-note-bullets li {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text);
+    line-height: 1.48;
+    word-break: break-word;
+}
+
+.client-note-bullet-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--note-accent, var(--brand-500));
+    margin-top: 7px;
+    flex-shrink: 0;
+}
+
+.client-note-num {
+    min-width: 19px;
+    height: 19px;
+    border-radius: 6px;
+    background: var(--note-accent-soft, var(--brand-100));
+    color: var(--note-accent, var(--brand-500));
+    font-size: 10.5px;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 1px;
+    flex-shrink: 0;
+}

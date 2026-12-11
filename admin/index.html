@@ -362,21 +362,27 @@
                 <div id="exercises-grid" class="exercises-grid"></div>
             </section>
 
-            <!-- ========== VIEW 3: ARCHIVIO CLIENTI (MASTER-DETAIL) ========== -->
+            <!-- ========== VIEW 3: ARCHIVIO CLIENTI (GRIGLIA CARD + DETTAGLIO FULL-WORKSPACE) ========== -->
             <section id="view-archive" class="view-section hidden">
-                <div class="section-header-bar">
-                    <div>
-                        <h1 class="page-title">Archivio Clienti</h1>
-                        <p class="page-sub">Gestisci profili, codici di sincronizzazione e storico schede</p>
+                <!-- A. SCHERMATA GRIGLIA CLIENTI -->
+                <div id="archive-grid-view">
+                    <div class="section-header-bar">
+                        <div>
+                            <h1 class="page-title">Archivio Clienti</h1>
+                            <p class="page-sub">Gestisci profili, codici di sincronizzazione e storico schede</p>
+                        </div>
+                        <button type="button" id="archive-new-client-btn" class="btn btn-amber">+ Crea nuovo utente</button>
                     </div>
-                    <button type="button" id="archive-new-client-btn" class="btn btn-amber">+ Crea nuovo utente</button>
-                </div>
 
-                <div class="archive-split">
-                    <!-- Colonna sinistra: lista filtrabile -->
-                    <div class="glass-panel archive-list-panel">
-                        <div class="archive-filters">
-                            <input id="archive-search-input" type="search" class="input-field" placeholder="Cerca cliente...">
+                    <div class="glass-panel archive-toolbar">
+                        <div class="archive-search-wrap">
+                            <svg class="archive-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                            </svg>
+                            <input id="archive-search-input" type="search" class="input-field archive-search-full" placeholder="Cerca cliente per nome, telefono, note o scheda...">
+                        </div>
+
+                        <div class="archive-filters-bar">
                             <div class="filter-pills-row" id="archive-channel-pills">
                                 <button type="button" class="filter-pill active" data-arch-channel="all">Tutti</button>
                                 <button type="button" class="filter-pill" data-arch-channel="privato">Privato</button>
@@ -384,14 +390,30 @@
                                 <button type="button" class="filter-pill" data-arch-channel="online">Online</button>
                                 <button type="button" class="filter-pill" data-arch-unpaid="1">Da saldare</button>
                             </div>
+
+                            <div class="archive-led-legend" aria-label="Legenda stato clienti">
+                                <span class="led-legend-item" title="Scheda scaduta o nessuna scheda attiva">
+                                    <span class="client-status-led is-red is-mini"></span>Scaduta / Assente
+                                </span>
+                                <span class="led-legend-item" title="Scade entro 7 giorni">
+                                    <span class="client-status-led is-yellow is-mini"></span>Scade ≤7gg
+                                </span>
+                                <span class="led-legend-item" title="Nessun sync app da 14+ giorni">
+                                    <span class="client-status-led is-gray is-mini"></span>Inattivo
+                                </span>
+                                <span class="led-legend-item" title="Scheda attiva e cliente sincronizzato di recente">
+                                    <span class="client-status-led is-green is-mini"></span>Attivo
+                                </span>
+                            </div>
                         </div>
-                        <div id="archive-clients-list" class="archive-clients-list"></div>
                     </div>
 
-                    <!-- Colonna destra: dettaglio cliente -->
-                    <div id="archive-detail-panel" class="glass-panel archive-detail-panel">
-                        <div class="empty-state-box">Seleziona un cliente dall'elenco per vedere schede attive, storico e codice sync.</div>
-                    </div>
+                    <div id="archive-clients-grid" class="archive-cards-grid"></div>
+                </div>
+
+                <!-- B. SCHERMATA DETTAGLIO CLIENTE (FULL-WORKSPACE, MAI MODALE) -->
+                <div id="archive-detail-view" class="archive-detail-workspace hidden">
+                    <div id="archive-detail-panel"></div>
                 </div>
             </section>
 

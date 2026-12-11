@@ -127,6 +127,10 @@ function initGlobalNavigationAndModals() {
     document.addEventListener('click', (e) => {
         const navBtn = e.target.closest('[data-nav]');
         if (navBtn) {
+            if (navBtn.dataset.nav === 'archive') {
+                adminState.selectedClientId = null;
+                adminState.archiveViewMode = 'grid';
+            }
             navigateTo(navBtn.dataset.nav);
             return;
         }

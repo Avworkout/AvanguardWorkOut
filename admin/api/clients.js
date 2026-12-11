@@ -45,9 +45,10 @@ module.exports = async (req, res) => {
     try {
         // ---------- GET: lista clienti del PT + schede + riepilogo progressi ----------
         if (req.method === 'GET') {
+            // In admin/api/clients.js — dentro if (req.method === 'GET')
             const [clientsRes, plansRes] = await Promise.all([
                 sbRequest(cfg, `clients?trainer_id=eq.${tid}&select=id,trainer_id,client_code_hint,name,phone,private_notes,created_at,updated_at&order=name.asc`),
-                sbRequest(cfg, `workout_plans?trainer_id=eq.${tid}&select=id,client_id,title,notes,total_weeks,days_json,is_active,channel,price,is_paid,start_date,recontact_date,created_at,updated_at&order=created_at.desc`),
+                sbRequest(cfg, `workout_plans?trainer_id=eq.${tid}&select=id,client_id,title,notes,client_notes,total_weeks,days_json,is_active,channel,price,is_paid,start_date,recontact_date,created_at,updated_at&order=created_at.desc`),
             ]);
 
             if (!clientsRes.ok || !plansRes.ok) {

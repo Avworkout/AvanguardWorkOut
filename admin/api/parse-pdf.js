@@ -1,6 +1,7 @@
 /* ====================================================================
-   AVANGUARD ADMIN v3.1 - AI IMPORTER (PDF/FOTO + TESTO DISCORSIVO PT)
-   Zero dipendenze npm, native Node fetch, fast JSON mode + auto-discovery
+   AVANGUARD ADMIN v3.2 - AI IMPORTER (PDF/FOTO + TESTO DISCORSIVO PT)
+   Preserva tecniche d'intensità (Rest-Pause, Drop-Set, Myo-Reps, TUT...)
+   ed estrae le Note Cliente (stretching, mobilità, avvicinamento, info)
    ==================================================================== */
 
 const {
@@ -47,7 +48,6 @@ function scoreDiscoveredModel(id) {
     const ver = verMatch ? parseFloat(verMatch[1]) : 1;
     let score = ver * 20;
 
-    // Priorità massima ai modelli più veloci per evitare timeout sui PDF
     if (lower.includes('flash-lite')) score += 160;
     else if (lower.includes('flash')) score += 140;
     else if (lower.includes('pro')) score += 20;
@@ -56,7 +56,7 @@ function scoreDiscoveredModel(id) {
     if (lower.includes('preview')) score -= 12;
     if (lower.includes('exp')) score -= 40;
     if (lower.includes('latest')) score += 5;
-    if (/-\d{2}-\d{4}$\vert{}-\d{3}$/.test(lower)) score -= 6;
+    if (/-\d{2}-\d{4}$|-\d{3}$/.test(lower)) score -= 6;
     return score;
 }
 
@@ -110,6 +110,10 @@ const VALID_DAY_ICONS = new Set([
     'push', 'pull', 'core', 'fullbody', 'cardio', 'dumbbell',
 ]);
 
+const VALID_NOTE_CATEGORIES = new Set([
+    'stretching', 'mobility', 'warmup', 'approach', 'info', 'custom',
+]);
+
 function detectMimeFromMagicBytes(buf) {
     if (!Buffer.isBuffer(buf) || buf.byteLength < 4) return null;
 
@@ -158,26 +162,33 @@ function parseTargetBlocks(targetText) {
     return blocks.length > 0 ? blocks : [String(targetText)];
 }
 
+function isIntraSetPauseBlock(block) {
+    return /\b(?:rp|rest[\s-]?pause|cluster|myo[\s-]?reps?)\b/i.test(block)
+        || /\+\s*\d{1,2}\s*(?:s|sec|")\s*\+/i.test(block);
+}
+
 function parseTargetAndRests(rawTarget) {
     const rawBlocks = parseTargetBlocks(rawTarget || '3x10');
     const cleanBlocks = [];
     const rests = [];
 
-    const parenRegex = /[\(\[]\s*(?:rec\.?\s*\vert{}recupero\s*\vert{}rest\s*\vert{}r\s*)?(\d+(?:[\.,]\d+)?\s*(?:'\vert{}’\vert{}m(?:in)?\vert{}s(?:ec)?\vert{}")(?:\s*\d+\s*(?:"\vert{}s(?:ec)?)?\vert{}\d{2})?\vert{}\d+:\d{2})\s*[\)\]]/i;
+    const parenRegex = /[\(\[]\s*(?:rec\.?\s*|recupero\s*|rest\s*|r\s*)?(\d+(?:[\.,]\d+)?\s*(?:'|’|m(?:in)?|s(?:ec)?|")(?:\s*\d+\s*(?:"|s(?:ec)?)?|\d{2})?|\d+:\d{2})\s*[\)\]]/i;
     const inlineRegex = /\b(?:rec\.?|recupero|rest)\s*:?\s*(\d+(?:[\.,]\d+)?\s*(?:'|’|m(?:in)?|s(?:ec)?|")(?:\s*\d+\s*(?:"|s(?:ec)?)?|\d{2})?|\d+:\d{2})/i;
 
     rawBlocks.forEach(block => {
         let b = block.trim();
         let rest = '';
-        const mParen = b.match(parenRegex);
-        if (mParen) {
-            rest = normalizeRestLabel(mParen[1]);
-            b = b.replace(mParen[0], '').trim();
-        } else {
-            const mInline = b.match(inlineRegex);
-            if (mInline) {
-                rest = normalizeRestLabel(mInline[1]);
-                b = b.replace(mInline[0], '').trim();
+        if (!isIntraSetPauseBlock(b)) {
+            const mParen = b.match(parenRegex);
+            if (mParen) {
+                rest = normalizeRestLabel(mParen[1]);
+                b = b.replace(mParen[0], '').trim();
+            } else {
+                const mInline = b.match(inlineRegex);
+                if (mInline) {
+                    rest = normalizeRestLabel(mInline[1]);
+                    b = b.replace(mInline[0], '').trim();
+                }
             }
         }
         cleanBlocks.push(b || block.trim());
@@ -215,6 +226,15 @@ function detectDayIconFallback(name) {
     return 'dumbbell';
 }
 
+function detectNoteCategoryFallback(title, content) {
+    const hay = `${title || ''} ${content || ''}`.toLowerCase();
+    if (/stretch|allungament|defatic/.test(hay)) return 'stretching';
+    if (/mobilit|articol|postur|decompression/.test(hay)) return 'mobility';
+    if (/avvicinament|warm[\s-]?up\s+set|serie\s+di\s+avvic/.test(hay)) return 'approach';
+    if (/riscaldament|attivazione|cardio\s+iniz/.test(hay)) return 'warmup';
+    return 'info';
+}
+
 function hasWeeklyVariation(targets, rests) {
     if (!Array.isArray(targets) || targets.length < 2) return false;
     const baseT = String(targets[0] || '').trim();
@@ -226,9 +246,32 @@ function hasWeeklyVariation(targets, rests) {
     return false;
 }
 
+const INTENSITY_RULES = `REGOLA FONDAMENTALE — TECNICHE D'INTENSITÀ E ANNOTAZIONI (NON OMETTERE MAI NULLA):
+Controlla OGNI cella, riga, nota a piè di pagina, legenda o colonna "Tecnica/Note/Metodo" del documento. Cattura, preserva e NON semplificare MAI tecniche d'intensità, metodiche speciali, pause intra-serie o parametri tecnici:
+- Rest-Pause (Rest-Pause, RP, schemi come 6+2+2, 1xMAX + 15s + MAX, 8+3+3 ecc.): conserva le mini-serie in "target" (es. "3x6+2+2" o "1xMAX+15s+MAX"), valorizza "technique" (es. "Rest-Pause 15s") E specifica lo schema completo in "coachNote" se serve (es. "Rest-Pause: 6+2+2 con 15s intra-serie"). NON scambiare MAI la pausa intra-serie (es. 10-20s) con il recupero tra serie ("rests").
+- Drop Set / Stripping: conserva lo schema in "target" (es. "3x10+10" o "3x8+8+8") e scrivi "Drop Set / Stripping" (con eventuale % scalata) in "technique"/"coachNote".
+- Superset / Triset / Giant Set / Jump Set (es. A1/A2, SS, JS): inserisci gli esercizi consecutivi e scrivi in "technique"/"coachNote" es. "Superset con [nome esercizio]" o "Jump Set con [nome]".
+- Myo-Reps / Cluster Set: conserva le mini-serie in "target" (es. "1x15+5+5+5", "4x2+2+2") e indica tecnica + pausa intra-serie in "technique"/"coachNote" (es. "Myo-Reps 15s intra-serie", "Cluster Set 20s").
+- Isometria / Fermo / Squeeze / Peak contraction: es. "Fermo 2s in basso", "Isometria 3s in picco" in "coachNote".
+- TUT / Tempo / Eccentrica lenta: es. "TUT 3-1-1-0", "Eccentrica 4s" in "coachNote".
+- Parziali / Burnout / Cedimento / Top Set / Back-off: es. "Cedimento + parziali in allungamento", "Burnout finale", "Top Set + Back-off" in "coachNote".
+- RIR / RPE / Buffer: es. "RIR 1", "RPE 8.5", "Buffer 2" in "coachNote".
+- Serie di avvicinamento / note di setup: preserva integralmente in "coachNote".
+Se un esercizio ha più dettagli tecnici, conservali TUTTI separati da " · " (es. "Rest-Pause 15s (6+2+2) · TUT 3-1-1-0 · RIR 0"). Se non ha tecnica particolare, lascia "technique": "".`;
+
+const CLIENT_NOTES_RULES = `SEZIONE "clientNotes" (NOTE GENERALI VISIBILI AL CLIENTE):
+Se il documento o testo contiene sezioni introduttive, finali o generali rivolte all'atleta — come riscaldamento, mobilità articolare, stretching/allungamenti, protocollo serie di avvicinamento, indicazioni generali del PT, note su recupero/progressione/respirazione — estraile nell'array "clientNotes" divise in blocchi puliti per argomento (usa "category" solo tra: "stretching", "mobility", "warmup", "approach", "info"). Se non ci sono note generali, imposta "clientNotes": [].`;
+
 const JSON_FORMAT_SPEC = `Restituisci SOLO un oggetto JSON valido (non usare mai virgolette doppie " dentro i valori testo; per i secondi usa "s", es. "2'30s" o "90s") con questa struttura esatta:
 {
   "totalWeeks": 6,
+  "clientNotes": [
+    {
+      "title": "Riscaldamento e Mobilità",
+      "category": "mobility",
+      "content": "5 min tapis roulant leggero\\nExtrarotazioni elastico 2x15\\nMobilità spalle"
+    }
+  ],
   "days": [
     {
       "name": "Giorno 1 - Petto e Bicipiti",
@@ -236,9 +279,10 @@ const JSON_FORMAT_SPEC = `Restituisci SOLO un oggetto JSON valido (non usare mai
       "exercises": [
         {
           "name": "Panca Piana Bilanciere",
-          "coachNote": "fermo 1s al petto",
+          "technique": "Rest-Pause 15s",
+          "coachNote": "Rest-Pause 15s (6+2+2) · fermo 1s al petto · RIR 1",
           "weeks": [
-            { "week": 1, "target": "4x6", "rests": ["2'30s"] },
+            { "week": 1, "target": "4x6+2+2", "rests": ["2'30s"] },
             { "week": 4, "target": "2x4 + 2x6", "rests": ["3'", "2'"] }
           ]
         }
@@ -247,27 +291,92 @@ const JSON_FORMAT_SPEC = `Restituisci SOLO un oggetto JSON valido (non usare mai
   ]
 }`;
 
-const SYSTEM_PROMPT_FILES = `Sei un preparatore atletico esperto e un parser preciso per "Avanguard PT".
-Analizza il PDF o le foto allegate ed estrai TUTTI i giorni e TUTTI gli esercizi.
+const SYSTEM_PROMPT_FILES = `Sei un preparatore atletico esperto e un parser chirurgico per "Avanguard PT".
+Analizza il PDF o le foto allegate ed estrai TUTTI i giorni, TUTTI gli esercizi, TUTTE le tecniche di intensità e le eventuali note generali.
 ${JSON_FORMAT_SPEC}
 Regole:
 1. Ordina i giorni come compaiono; unisci giorni divisi su più pagine. "icon" solo tra: chest, legs, back, shoulders, arms, push, pull, core, fullbody, cardio, dumbbell.
-2. Mantieni varianti tecniche nel nome; metti TUT/fermi/squeeze/superset in "coachNote" (ometti "coachNote" se assente).
-3. "totalWeeks" tra 6 e 9 (default 6). In "weeks" inserisci week 1 e poi SOLO le settimane in cui target o recupero cambiano rispetto alla precedente (le identiche si estendono in automatico). Aggiungi "week0": {"target":"...","rests":[...]} solo se esplicita.
-4. "target" usa "x" minuscola e " + " tra blocchi separati (es. "2x8 + 2x10"), senza recuperi dentro "target". Drop-set: "3x10+10".
-5. "rests" è un array allineato ai blocchi (es. ["2'30\\""]). Ometti se non indicato.
-6. Non inventare dati; se non è una scheda restituisci {"totalWeeks":6,"days":[]}.`;
+2. Mantieni varianti tecniche nel nome esercizio (es. presa, inclinazione, unilaterale).
+3. ${INTENSITY_RULES}
+4. "totalWeeks" tra 6 e 9 (default 6). In "weeks" inserisci week 1 e poi SOLO le settimane in cui target o recupero cambiano rispetto alla precedente (le identiche si estendono in automatico). Aggiungi "week0": {"target":"...","rests":[...]} solo se esplicita.
+5. "target" usa "x" minuscola e " + " tra blocchi con carichi separati (es. "2x8 + 2x10"), senza recuperi tra serie dentro "target". Tecniche a singolo carico (Drop-Set, Rest-Pause, Myo-Reps, unilaterale): es. "3x10+10", "3x6+2+2", "1xMAX+15s+MAX".
+6. "rests" è un array allineato ai blocchi di "target" e contiene SOLO il recupero tra serie (es. ["2'30s"]). Ometti se non indicato.
+7. ${CLIENT_NOTES_RULES}
+8. Non inventare dati; se non è una scheda restituisci {"totalWeeks":6,"clientNotes":[],"days":[]}.`;
 
 const SYSTEM_PROMPT_TEXT = `Sei un preparatore atletico esperto per "Avanguard PT".
-Trasforma la scheda scritta/dettata dal PT in italiano in JSON pulito.
+Trasforma la scheda scritta/dettata dal PT in italiano in JSON pulito senza perdere alcun dettaglio tecnico.
 ${JSON_FORMAT_SPEC}
 Regole:
-1. Capitalizza bene nomi di giorni ed esercizi mantenendo le varianti del PT. Se manca il giorno usa "Giorno 1". "icon" tra: chest, legs, back, shoulders, arms, push, pull, core, fullbody, cardio, dumbbell.
-2. Blocchi multipli ("2x8 poi 2x10") -> "target": "2x8 + 2x10".
-3. Note tecniche (squeeze, fermo, TUT, RPE, superset) in "coachNote" (ometti se assenti), MAI in "target".
-4. Recuperi in "rests" allineati ai blocchi (ometti se non indicati).
+1. Capitalizza bene nomi di giorni ed esercizi mantenendo tutte le varianti del PT. Se manca il giorno usa "Giorno 1". "icon" tra: chest, legs, back, shoulders, arms, push, pull, core, fullbody, cardio, dumbbell.
+2. Blocchi multipli con carichi diversi ("2x8 poi 2x10") -> "target": "2x8 + 2x10".
+3. ${INTENSITY_RULES}
+4. Recuperi tra serie in "rests" allineati ai blocchi (ometti se non indicati).
 5. "totalWeeks" tra 6 e 9. In "weeks" metti week 1 e poi SOLO le settimane in cui target o recupero cambiano. "week0" solo se esplicita.
-6. Non inventare esercizi assenti.`;
+6. ${CLIENT_NOTES_RULES}
+7. Non inventare esercizi assenti.`;
+
+function mergeCoachNoteWithTechnique(rawEx) {
+    const parts = [];
+    const pushSmart = (val) => {
+        const s = String(val || '').trim();
+        if (!s) return;
+        const lower = s.toLowerCase();
+        if (parts.some(p => p.toLowerCase().includes(lower))) return;
+        const subIdx = parts.findIndex(p => lower.includes(p.toLowerCase()));
+        if (subIdx !== -1) {
+            parts[subIdx] = s;
+        } else {
+            parts.push(s);
+        }
+    };
+
+    pushSmart(rawEx.technique || rawEx.tecnica || rawEx.intensityTechnique || rawEx.method || '');
+    pushSmart(rawEx.coachNote || rawEx.note || rawEx.notes || '');
+
+    const rawTut = rawEx.tut || rawEx.tempo;
+    if (rawTut && String(rawTut).trim()) {
+        const t = String(rawTut).trim();
+        pushSmart(/^tut\b|^tempo\b/i.test(t) ? t : `TUT ${t}`);
+    }
+    if (rawEx.rir !== undefined && rawEx.rir !== null && String(rawEx.rir).trim() !== '') {
+        const r = String(rawEx.rir).trim();
+        pushSmart(/^rir\b/i.test(r) ? r : `RIR ${r}`);
+    }
+    if (rawEx.rpe !== undefined && rawEx.rpe !== null && String(rawEx.rpe).trim() !== '') {
+        const r = String(rawEx.rpe).trim();
+        pushSmart(/^rpe\b/i.test(r) ? r : `RPE ${r}`);
+    }
+
+    return parts.join(' · ').slice(0, 320);
+}
+
+function normalizeAiClientNotes(rawClientNotes) {
+    if (!Array.isArray(rawClientNotes)) return [];
+    const out = [];
+    const now = Date.now();
+
+    for (let i = 0; i < rawClientNotes.length && out.length < 25; i++) {
+        const item = rawClientNotes[i];
+        if (!isPlainObject(item)) continue;
+        const title = String(item.title || '').trim().slice(0, 100);
+        const content = String(item.content || '').trim().slice(0, 3000);
+        if (!title && !content) continue;
+
+        const rawCat = String(item.category || '').trim().toLowerCase();
+        const category = VALID_NOTE_CATEGORIES.has(rawCat)
+            ? rawCat
+            : detectNoteCategoryFallback(title, content);
+
+        out.push({
+            id: `cn_ai_${now}_${out.length}`,
+            title: title || 'Indicazioni generali',
+            category,
+            content,
+        });
+    }
+    return out;
+}
 
 function normalizeAiDays(rawDays, preferredWeeks = MIN_WEEKS) {
     if (!Array.isArray(rawDays)) return { days: [], detectedWeeks: MIN_WEEKS };
@@ -372,7 +481,7 @@ function normalizeAiDays(rawDays, preferredWeeks = MIN_WEEKS) {
                 if (Object.keys(map).length > 0) restsByWeek = map;
             }
 
-            const coachNote = String(rawEx.coachNote || '').trim().slice(0, 220);
+            const coachNote = mergeCoachNoteWithTechnique(rawEx);
 
             exercises.push({
                 id: `e_ai_${Date.now()}_${dIdx}_${exercises.length}`,
@@ -517,7 +626,7 @@ module.exports = async (req, res) => {
             inlineData: { mimeType: f.mimeType, data: f.base64 },
         }));
         userParts.push({
-            text: `Estrai la scheda di allenamento completa da ${validatedFiles.length} file allegati in ordine. Rispondi SOLO con JSON compatto.`,
+            text: `Estrai la scheda di allenamento completa da ${validatedFiles.length} file allegati in ordine. Non omettere nessuna tecnica di intensità (Rest-Pause, Drop Set, Superset, Triset, Giant Set, Jump Set, Myo-Reps, Cluster Set, Isometria/Fermo, TUT/Tempo, Eccentrica lenta, Parziali/Burnout/Cedimento, RIR/RPE/Buffer, Serie di avvicinamento) ed estrai eventuali sezioni di riscaldamento/mobilità/stretching/avvicinamento/indicazioni in "clientNotes". Rispondi SOLO con JSON compatto.`,
         });
     }
 
@@ -616,7 +725,7 @@ module.exports = async (req, res) => {
 
             if (modelTimedOut) {
                 timedOut = true;
-                attemptsLog.push(`${model} (timeout ${sec}s)`);
+                attemptsLog.push(`${model} (timeout${sec}s)`);
                 continue;
             }
 
@@ -624,8 +733,7 @@ module.exports = async (req, res) => {
                 lastStatus = aiRes ? aiRes.status : 0;
                 const errBody = aiRes ? await aiRes.json().catch(() => null) : null;
                 lastErrorMsg = errBody?.error?.message || '';
-                attemptsLog.push(`${model} (HTTP ${lastStatus}, ${sec}s)`);
-                console.error(`[admin/api/parse-pdf] ${model} HTTP ${lastStatus}: ${lastErrorMsg}`);
+                attemptsLog.push(`${model} (HTTP${lastStatus}, ${sec}s)`); console.error(`[admin/api/parse-pdf] ${model} HTTP ${lastStatus}:${lastErrorMsg}`);
 
                 if (i < modelsToTry.length - 1 && (lastStatus === 404 || lastStatus === 429 || lastStatus === 500 || lastStatus === 503)) {
                     continue;
@@ -633,7 +741,6 @@ module.exports = async (req, res) => {
                 break;
             }
 
-            // Parsing JSON dentro al ciclo: se un modello risponde con JSON rotto, prova il successivo
             stage = 'parse-json';
             const aiData = await aiRes.json();
             const textParts = (aiData?.candidates?.[0]?.content?.parts || [])
@@ -643,7 +750,7 @@ module.exports = async (req, res) => {
                 .trim();
 
             if (!textParts) {
-                attemptsLog.push(`${model} (vuoto, ${sec}s)`);
+                attemptsLog.push(`${model} (vuoto,${sec}s)`);
                 continue;
             }
 
@@ -651,9 +758,7 @@ module.exports = async (req, res) => {
                 parsedJson = safeParseAiJson(textParts);
                 break;
             } catch (parseErr) {
-                lastErrorMsg = `JSON non valido: ${parseErr.message}`;
-                attemptsLog.push(`${model} (bad-json, ${sec}s)`);
-                console.error(`[admin/api/parse-pdf] ${model} bad JSON:`, textParts.slice(0, 300));
+                lastErrorMsg = `JSON non valido: ${parseErr.message}`; attemptsLog.push(`${model} (bad-json, ${sec}s)`); console.error(`[admin/api/parse-pdf] ${model} bad JSON:`, textParts.slice(0, 300));
                 continue;
             }
         }
@@ -676,6 +781,7 @@ module.exports = async (req, res) => {
             ? parsedJson.totalWeeks
             : preferredWeeks;
         const { days, detectedWeeks } = normalizeAiDays(rawDays, targetWeeks);
+        const clientNotes = normalizeAiClientNotes(parsedJson?.clientNotes || parsedJson?.client_notes);
 
         if (days.length === 0) {
             return res.status(422).json({ error: 'Nessun giorno o esercizio riconosciuto nel contenuto.' });
@@ -683,9 +789,11 @@ module.exports = async (req, res) => {
 
         return res.status(200).json({
             days,
+            clientNotes,
             meta: {
                 daysCount: days.length,
                 exercisesCount: days.reduce((s, d) => s + d.exercises.length, 0),
+                clientNotesCount: clientNotes.length,
                 detectedWeeks,
                 model: lastModelTried,
             },

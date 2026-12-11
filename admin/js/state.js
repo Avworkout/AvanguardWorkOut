@@ -69,12 +69,14 @@ function createInitialState() {
 
         clients: [],
         selectedClientId: null,
+        archiveViewMode: 'grid', // 'grid' | 'detail'
         archiveFilters: {
             q: '',
             channel: 'all',
             unpaidOnly: false,
         },
 
+        // In admin/js/state.js — dentro createInitialState() -> editor:
         editor: {
             mode: 'create',
             planId: null,
@@ -82,6 +84,7 @@ function createInitialState() {
             clientName: '',
             title: 'Scheda 1',
             notes: '',
+            clientNotes: [],
             total_weeks: 6,
             channel: 'privato',
             price: '',
@@ -89,6 +92,7 @@ function createInitialState() {
             start_date: todayIso,
             recontact_date: '',
             previewMode: 'app',
+            activeEditorTab: 'day', // 'notes' | 'day'
             activeDayIdx: 0,
             days: [],
             isDirty: false,

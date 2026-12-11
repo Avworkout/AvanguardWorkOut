@@ -1,6 +1,6 @@
 /* ====================================================================
-   AVANGUARD PT v3.1 — PLAN EDITOR 65/35 (VISUALE EXCEL + TESTO AI | PREVIEW)
-   Griglia settimanale S1..SN con propagazione a cascata, multi-blocco & AI
+   AVANGUARD PT v3.2 — PLAN EDITOR 65/35 (NOTE CLIENTE + EXCEL + TESTO AI)
+   Tab Note prima di Giorno 1, griglia S1..SN a cascata, multi-blocco & AI
    ==================================================================== */
 
 import { api } from './api.js';
@@ -26,6 +26,68 @@ const DRAFT_STORAGE_PREFIX = 'avanguard_pt_plan_draft_v1_';
 const DRAFT_DEBOUNCE_MS = 600;
 const DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 giorni
 let _draftSaveTimer = null;
+
+const CLIENT_NOTE_CATEGORIES = [
+    { id: 'stretching', label: 'Stretching / Allungamenti' },
+    { id: 'mobility',   label: 'Mobilità articolare' },
+    { id: 'warmup',     label: 'Riscaldamento' },
+    { id: 'approach',   label: 'Serie di avvicinamento' },
+    { id: 'info',       label: 'Indicazioni generali' },
+    { id: 'custom',     label: 'Sezione libera' },
+];
+
+const CLIENT_NOTE_CAT_LABEL = Object.fromEntries(CLIENT_NOTE_CATEGORIES.map(c => [c.id, c.label]));
+
+const CLIENT_NOTE_PRESETS = {
+    stretching: {
+        title: 'Stretching & Allungamenti',
+        category: 'stretching',
+        placeholder: 'es. - Pectoral stretch al muro: 2x30s per lato\n- Allungamento femorali da seduto: 2x40s',
+    },
+    mobility: {
+        title: 'Mobilità Articolare',
+        category: 'mobility',
+        placeholder: 'es. - Extrarotazioni con elastico: 2x15\n- Cat-Cow toracica: 2x10 lente',
+    },
+    warmup: {
+        title: 'Riscaldamento Iniziale',
+        category: 'warmup',
+        placeholder: 'es. - 5 min camminata in salita o cyclette leggera\n- Attivazione core e scapole',
+    },
+    approach: {
+        title: 'Serie di Avvicinamento',
+        category: 'approach',
+        placeholder: 'es. Sul primo fondamentale:\n- 50% del carico x 8 rip\n- 70% x 4 rip\n- 85% x 2 rip',
+    },
+    info: {
+        title: 'Indicazioni Generali',
+        category: 'info',
+        placeholder: 'es. Mantieni sempre 1-2 rep di buffer nei multiarticolari e cura l\'eccentrica controllata.',
+    },
+    custom: {
+        title: '',
+        category: 'custom',
+        placeholder: 'Scrivi qui le indicazioni visibili all\'atleta nell\'app...',
+    },
+};
+
+function sanitizeClientNotesList(raw) {
+    if (!Array.isArray(raw)) return [];
+    return raw
+        .filter(item => item && typeof item === 'object')
+        .map((item, idx) => ({
+            id: (typeof item.id === 'string' && item.id.trim()) ? item.id.trim() : `cn_${Date.now()}_${idx}`,
+            title: typeof item.title === 'string' ? item.title : '',
+            category: CLIENT_NOTE_CAT_LABEL[item.category] ? item.category : 'info',
+            content: typeof item.content === 'string' ? item.content : '',
+        }));
+}
+
+function getNonEmptyClientNotes(notes) {
+    return (Array.isArray(notes) ? notes : []).filter(
+        n => n && (String(n.title || '').trim() !== '' || String(n.content || '').trim() !== '')
+    );
+}
 
 function getDraftStorageKey(clientId, planId = null) {
     const trainerId = adminState.trainer?.id || 'anon';
@@ -98,7 +160,7 @@ export function flushPlanDraftNow() {
 
     const savedAt = Date.now();
     const payload = {
-        version: 1,
+        version: 2,
         savedAt,
         mode: ed.mode,
         planId: ed.planId || null,
@@ -106,12 +168,14 @@ export function flushPlanDraftNow() {
         clientName: ed.clientName || '',
         title: ed.title || '',
         notes: ed.notes || '',
+        clientNotes: Array.isArray(ed.clientNotes) ? ed.clientNotes : [],
         total_weeks: ed.total_weeks || 6,
         channel: ed.channel || 'privato',
         price: ed.price ?? '',
         is_paid: !!ed.is_paid,
         start_date: ed.start_date || '',
         recontact_date: ed.recontact_date || '',
+        activeEditorTab: ed.activeEditorTab || 'day',
         activeDayIdx: ed.activeDayIdx || 0,
         previewWeek: ed.previewWeek || 1,
         editorMode: ed.editorMode || 'visual',
@@ -442,10 +506,14 @@ function parseBlockSpecLocal(specStr) {
     for (const raw of blocks) {
         let b = raw.trim();
         let r = '';
-        const m = b.match(parenRe);
-        if (m) {
-            r = normalizeRestLabel(m[1]);
-            b = b.replace(m[0], '').trim();
+        const isIntraSet = /\b(?:rp|rest[\s-]?pause|cluster|myo[\s-]?reps?)\b/i.test(b)
+            || /\+\s*\d{1,2}\s*(?:s|sec|")\s*\+/i.test(b);
+        if (!isIntraSet) {
+            const m = b.match(parenRe);
+            if (m) {
+                r = normalizeRestLabel(m[1]);
+                b = b.replace(m[0], '').trim();
+            }
         }
         cleanBlocks.push((b || raw.trim()).replace(/×/g, 'x'));
         rests.push(r);
@@ -659,6 +727,7 @@ export function openPlanEditorForClient(client, existingPlan = null) {
 
     ed.clientId = client.id;
     ed.clientName = client.name;
+    ed.activeEditorTab = 'day';
     ed.activeDayIdx = 0;
     ed.previewWeek = 1;
     ed.editorMode = 'visual';
@@ -669,6 +738,7 @@ export function openPlanEditorForClient(client, existingPlan = null) {
         ed.planId = existingPlan ? existingPlan.id : null;
         ed.title = restoredDraft.title || (existingPlan?.title || `Scheda ${(client.plans_history?.length || 0) + 1} - ${client.name}`);
         ed.notes = restoredDraft.notes || '';
+        ed.clientNotes = sanitizeClientNotesList(restoredDraft.clientNotes);
         ed.total_weeks = Math.max(6, Math.min(9, Number(restoredDraft.total_weeks) || 6));
         ed.channel = restoredDraft.channel || 'privato';
         ed.price = restoredDraft.price != null ? String(restoredDraft.price) : '';
@@ -679,6 +749,7 @@ export function openPlanEditorForClient(client, existingPlan = null) {
             ? JSON.parse(JSON.stringify(restoredDraft.days))
             : [makeDefaultDay(0)];
         syncPlanDuration(ed.days, ed.total_weeks);
+        ed.activeEditorTab = restoredDraft.activeEditorTab === 'notes' ? 'notes' : 'day';
         ed.activeDayIdx = Math.max(0, Math.min(ed.days.length - 1, Number(restoredDraft.activeDayIdx) || 0));
         ed.previewWeek = Math.max(1, Math.min(ed.total_weeks, Number(restoredDraft.previewWeek) || 1));
         ed.editorMode = restoredDraft.editorMode === 'text' ? 'text' : 'visual';
@@ -688,6 +759,7 @@ export function openPlanEditorForClient(client, existingPlan = null) {
         ed.planId = existingPlan.id;
         ed.title = existingPlan.title || 'Scheda';
         ed.notes = existingPlan.notes || '';
+        ed.clientNotes = sanitizeClientNotesList(existingPlan.client_notes ?? existingPlan.clientNotes);
         ed.total_weeks = Math.max(6, Math.min(9, Number(existingPlan.total_weeks) || 6));
         ed.channel = existingPlan.channel || 'privato';
         ed.price = existingPlan.price != null ? String(existingPlan.price) : '';
@@ -704,6 +776,7 @@ export function openPlanEditorForClient(client, existingPlan = null) {
         ed.planId = null;
         ed.title = `Scheda ${nextNum} - ${client.name}`;
         ed.notes = '';
+        ed.clientNotes = [];
         ed.total_weeks = 6;
         ed.channel = 'privato';
         ed.price = '';
@@ -779,27 +852,145 @@ function focusGridCell(rowIdx, colKey) {
     }
 }
 
-/* ---------- RENDER MODALITÀ VISUALE (GRIGLIA EXCEL CON FORWARD-FILL) ---------- */
+function updateNotesTabCountBadge() {
+    const notesBtn = document.querySelector('#plan-editor-days-tabs [data-ed-notes-tab]');
+    if (!notesBtn) return;
+    const count = getNonEmptyClientNotes(adminState.editor.clientNotes).length;
+    let badge = notesBtn.querySelector('.notes-tab-count');
+    if (count > 0) {
+        if (!badge) {
+            badge = document.createElement('span');
+            badge.className = 'notes-tab-count tabular-nums';
+            notesBtn.appendChild(badge);
+        }
+        badge.textContent = String(count);
+    } else if (badge) {
+        badge.remove();
+    }
+}
+
+/* ---------- RENDER PANE "NOTE" VISIBILI AL CLIENTE ---------- */
+function renderClientNotesEditorPane(editorHost) {
+    const ed = adminState.editor;
+    if (!Array.isArray(ed.clientNotes)) ed.clientNotes = [];
+    const blocks = ed.clientNotes;
+
+    const blocksHtml = blocks.length > 0
+        ? blocks.map((note, idx) => {
+            const preset = CLIENT_NOTE_PRESETS[note.category] || CLIENT_NOTE_PRESETS.custom;
+            return `
+                <div class="client-note-block-card" data-cn-idx="${idx}">
+                    <div class="client-note-block-top">
+                        <select class="input-field" data-cn-field="category" data-cn-idx="${idx}" aria-label="Categoria sezione">
+                            ${CLIENT_NOTE_CATEGORIES.map(c => `
+                                <option value="${escapeHtml(c.id)}" ${note.category === c.id ? 'selected' : ''}>${escapeHtml(c.label)}</option>
+                            `).join('')}
+                        </select>
+                        <input
+                            type="text"
+                            class="input-field"
+                            data-cn-field="title"
+                            data-cn-idx="${idx}"
+                            maxlength="100"
+                            value="${escapeHtml(note.title || '')}"
+                            placeholder="Titolo sezione (es. Stretching, Mobilità, Avvicinamento...)"
+                        >
+                        <div class="plan-grid-actions">
+                            <button type="button" class="plan-grid-icon-btn" data-cn-move="${idx}" data-dir="-1" ${idx === 0 ? 'disabled' : ''} title="Sposta su">↑</button>
+                            <button type="button" class="plan-grid-icon-btn" data-cn-move="${idx}" data-dir="1" ${idx === blocks.length - 1 ? 'disabled' : ''} title="Sposta giù">↓</button>
+                            <button type="button" class="plan-grid-icon-btn is-danger" data-cn-del="${idx}" title="Rimuovi blocco">×</button>
+                        </div>
+                    </div>
+                    <textarea
+                        rows="4"
+                        maxlength="3000"
+                        class="input-field"
+                        data-cn-field="content"
+                        data-cn-idx="${idx}"
+                        placeholder="${escapeHtml(preset.placeholder)}"
+                    >${escapeHtml(note.content || '')}</textarea>
+                </div>
+            `;
+        }).join('')
+        : `<div class="empty-state-box">
+               Nessuna nota visibile al cliente inserita.<br>
+               Usa i pulsanti rapidi qui sopra per aggiungere <strong>Stretching</strong>, <strong>Mobilità</strong>, <strong>Riscaldamento</strong>, <strong>Serie di avvicinamento</strong> o <strong>Indicazioni</strong>.
+           </div>`;
+
+    editorHost.innerHTML = `
+        <div class="client-notes-editor-head">
+            <div>
+                <div style="font-size:14px;font-weight:800;color:var(--text);">Note visibili al cliente</div>
+                <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">
+                    Compaiono nell'app dell'atleta nella scheda <strong>Note</strong> (prima di Giorno 1). Usa una riga per punto elenco (es. <code>- ...</code>).
+                </div>
+            </div>
+            <span class="badge badge-online">Visibile all'atleta</span>
+        </div>
+
+        <div class="client-notes-quickbar" role="group" aria-label="Aggiungi sezione nota rapida">
+            <button type="button" class="client-note-quick-btn" data-cn-add-preset="stretching">+ Stretching</button>
+            <button type="button" class="client-note-quick-btn" data-cn-add-preset="mobility">+ Mobilità</button>
+            <button type="button" class="client-note-quick-btn" data-cn-add-preset="warmup">+ Riscaldamento</button>
+            <button type="button" class="client-note-quick-btn" data-cn-add-preset="approach">+ Avvicinamento</button>
+            <button type="button" class="client-note-quick-btn" data-cn-add-preset="info">+ Indicazioni</button>
+            <button type="button" class="client-note-quick-btn" data-cn-add-preset="custom">+ Blocco libero</button>
+        </div>
+
+        <div class="client-notes-blocks-list">
+            ${blocksHtml}
+        </div>
+    `;
+}
+
+/* ---------- RENDER MODALITÀ VISUALE (TAB NOTE + GRIGLIA EXCEL) ---------- */
 export function renderPlanEditorBody() {
     const ed = adminState.editor;
     if (ed.days.length === 0) ed.days.push(makeDefaultDay(0));
     if (ed.activeDayIdx >= ed.days.length) ed.activeDayIdx = ed.days.length - 1;
+    if (!Array.isArray(ed.clientNotes)) ed.clientNotes = [];
 
-    const totalWeeks = Math.max(6, Math.min(9, Number(ed.total_weeks) || 6));
-    const curWeek = ed.previewWeek || 1;
+    const isNotesTab = ed.activeEditorTab === 'notes';
+    const validNotesCount = getNonEmptyClientNotes(ed.clientNotes).length;
+
+    // Nasconde "Duplica giorno" quando si è sul tab Note
+    document.getElementById('plan-dup-day-btn')?.classList.toggle('hidden', isNotesTab);
 
     const tabsEl = document.getElementById('plan-editor-days-tabs');
     if (tabsEl) {
-        tabsEl.innerHTML = ed.days.map((d, idx) => `
-            <button type="button" class="day-tab-btn ${idx === ed.activeDayIdx ? 'active' : ''}" data-ed-day-tab="${idx}">
+        const notesTabHtml = `
+            <button type="button" class="day-tab-btn is-notes-tab ${isNotesTab ? 'active' : ''}" data-ed-notes-tab="1" title="Note visibili al cliente (stretching, mobilità, avvicinamento...)">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z"/>
+                    <path d="M15 3v4a2 2 0 0 0 2 2h4"/>
+                    <path d="M8 13h8"/><path d="M8 17h5"/>
+                </svg>
+                <span>Note</span>
+                ${validNotesCount > 0 ? `<span class="notes-tab-count tabular-nums">${validNotesCount}</span>` : ''}
+            </button>
+        `;
+
+        const dayTabsHtml = ed.days.map((d, idx) => `
+            <button type="button" class="day-tab-btn ${!isNotesTab && idx === ed.activeDayIdx ? 'active' : ''}" data-ed-day-tab="${idx}">
                 ${escapeHtml(d.name || `Giorno ${idx + 1}`)}
             </button>
         `).join('');
+
+        tabsEl.innerHTML = notesTabHtml + dayTabsHtml;
     }
 
-    const activeDay = ed.days[ed.activeDayIdx];
     const editorHost = document.getElementById('plan-active-day-editor');
-    if (!editorHost || !activeDay) return;
+    if (!editorHost) return;
+
+    if (isNotesTab) {
+        renderClientNotesEditorPane(editorHost);
+        return;
+    }
+
+    const totalWeeks = Math.max(6, Math.min(9, Number(ed.total_weeks) || 6));
+    const curWeek = ed.previewWeek || 1;
+    const activeDay = ed.days[ed.activeDayIdx];
+    if (!activeDay) return;
 
     const iconOpts = [
         ['dumbbell', 'Generico'], ['chest', 'Petto'], ['back', 'Dorso'], ['legs', 'Gambe'],
@@ -819,7 +1010,7 @@ export function renderPlanEditorBody() {
     }).join('');
 
     const rowsHtml = dayExercises.map((ex, eIdx) => {
-        const prog = ensureExerciseProgression(ex, totalWeeks);
+        ensureExerciseProgression(ex, totalWeeks);
         const restsArr = getExerciseRestsForWeek(ex, 1);
         const restVal = restsArr.filter(Boolean).join(' + ');
         const hasAdvanced = !!ex.week0Target || hasCustomRestsByWeek(ex, totalWeeks);
@@ -882,7 +1073,7 @@ export function renderPlanEditorBody() {
                         data-ed-ex-field="coachNote"
                         data-grid-col="note"
                         value="${escapeHtml(ex.coachNote || '')}"
-                        placeholder="TUT, fermo, note..."
+                        placeholder="Rest-Pause, TUT, fermo, RIR..."
                         autocomplete="off"
                     >
                 </td>
@@ -910,7 +1101,7 @@ export function renderPlanEditorBody() {
                             <th class="col-ex">Esercizio</th>
                             ${weekHeadersHtml}
                             <th class="col-rest">Rec.</th>
-                            <th class="col-note">Note</th>
+                            <th class="col-note">Note / Tecnica</th>
                             <th class="col-actions">Azioni</th>
                         </tr>
                     </thead>
@@ -950,15 +1141,17 @@ export function renderPlanEditorBody() {
     `;
 }
 
-/* ---------- RENDER ANTEPRIMA LIVE 35% (MULTI-BLOCCO + SETTIMANE) ---------- */
+/* ---------- RENDER ANTEPRIMA LIVE 35% (APP + PDF CON SEZIONE NOTE) ---------- */
 export function renderPlanLivePreview() {
     updatePlanActivationBadge();
     const host = document.getElementById('plan-live-preview');
     if (!host) return;
     const ed = adminState.editor;
     const curWeek = ed.previewWeek ?? 1;
+    const validClientNotes = getNonEmptyClientNotes(ed.clientNotes);
+    const isViewingNotes = ed.activeEditorTab === 'notes';
 
-    // Aggiorna contatore volume (giorni · esercizi · serie)
+    // Aggiorna contatore volume (giorni · esercizi · serie · note)
     const volBadge = document.getElementById('preview-volume-badge');
     if (volBadge) {
         let exCount = 0;
@@ -970,7 +1163,8 @@ export function renderPlanLivePreview() {
                 setsCount += estimateSetsFromTarget(getExerciseTargetForWeek(ex, curWeek));
             }
         }
-        volBadge.textContent = `${ed.days.length} giorn${ed.days.length === 1 ? 'o' : 'i'} · ${exCount} es. · ~${setsCount} serie`;
+        const notesSuffix = validClientNotes.length > 0 ? ` · ${validClientNotes.length} note` : '';
+        volBadge.textContent = `${ed.days.length} giorn${ed.days.length === 1 ? 'o' : 'i'} · ${exCount} es. · ~${setsCount} serie${notesSuffix}`;
     }
 
     if (ed.previewMode === 'pdf') {
@@ -984,6 +1178,22 @@ export function renderPlanLivePreview() {
             : `<span class="brand-logo-box" style="width:32px;height:32px;padding:5px;border-radius:8px;">
             <img src="./assets/logo.svg" alt="Avanguard" class="brand-logo-img">
             </span>`;
+
+        const pdfNotesHtml = validClientNotes.length > 0
+            ? `
+                <div class="preview-pdf-notes-wrap">
+                    <div class="preview-pdf-notes-head">NOTE &amp; INDICAZIONI PER L'ATLETA</div>
+                    <div class="preview-pdf-notes-grid">
+                        ${validClientNotes.map(n => `
+                            <div class="preview-pdf-note-item">
+                                <div class="preview-pdf-note-title">${escapeHtml(n.title || CLIENT_NOTE_CAT_LABEL[n.category] || 'Nota')}</div>
+                                ${n.content ? `<div class="preview-pdf-note-text">${escapeHtml(n.content)}</div>` : ''}
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `
+            : '';
 
         host.innerHTML = `
             <div class="preview-pdf-matrix-wrap">
@@ -1002,6 +1212,7 @@ export function renderPlanLivePreview() {
                 </div>
 
                 <div style="padding:10px;">
+                    ${pdfNotesHtml}
                     ${ed.days.map(d => `
                         <div style="margin-bottom:12px;">
                             <div style="font-size:11px;font-weight:800;background:#181e2c;color:#ffffff;padding:5px 8px;border-left:3px solid #e2b83b;border-radius:4px 4px 0 0;">
@@ -1053,7 +1264,7 @@ export function renderPlanLivePreview() {
         return;
     }
 
-    // Anteprima App Client (multi-blocco con carichi separati)
+    // Anteprima App Client (con pill "Note" prima di Giorno 1)
     const activeDay = ed.days[ed.activeDayIdx] || ed.days[0];
     const hasW0 = planHasWeek0(ed.days);
     const weekNums = [];
@@ -1064,43 +1275,66 @@ export function renderPlanLivePreview() {
         <button type="button" class="preview-week-pill ${curWeek === w ? 'active' : ''}" data-preview-week="${w}">S${w}</button>
     `).join('');
 
-    const dayPillsHtml = ed.days.map((d, i) => `
-        <button type="button" class="preview-day-pill ${i === ed.activeDayIdx ? 'active' : ''}" data-preview-day="${i}">${escapeHtml(d.name || `G${i + 1}`)}</button>
+    const showNotesPill = validClientNotes.length > 0 || isViewingNotes;
+    const notesPillHtml = showNotesPill
+        ? `<button type="button" class="preview-day-pill is-notes-pill ${isViewingNotes ? 'active' : ''}" data-preview-notes="1">
+               <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                   <path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z"/><path d="M15 3v4a2 2 0 0 0 2 2h4"/>
+               </svg>
+               <span>Note</span>
+           </button>`
+        : '';
+
+    const dayPillsHtml = notesPillHtml + ed.days.map((d, i) => `
+        <button type="button" class="preview-day-pill ${!isViewingNotes && i === ed.activeDayIdx ? 'active' : ''}" data-preview-day="${i}">${escapeHtml(d.name || `G${i + 1}`)}</button>
     `).join('');
 
-    const exCardsHtml = (activeDay?.exercises || []).length === 0
-        ? '<div class="empty-state-box">Aggiungi esercizi a sinistra o usa la scheda <strong>Testo + ✦ Gemini</strong>.</div>'
-        : activeDay.exercises.map((ex, eIdx) => {
-            const targetStr = getExerciseTargetForWeek(ex, curWeek);
-            const blocks = parseTargetBlocks(targetStr);
-            const restsArr = getExerciseRestsForWeek(ex, curWeek);
-            const isVar = computeHasWeeklyProg(ex, ed.total_weeks);
+    let bodyCardsHtml = '';
+    if (isViewingNotes) {
+        bodyCardsHtml = validClientNotes.length === 0
+            ? '<div class="empty-state-box">Aggiungi almeno un blocco a sinistra: apparirà qui nella schermata Note dell\'app cliente.</div>'
+            : validClientNotes.map(n => `
+                <div class="preview-note-card">
+                    <div class="preview-note-cat">${escapeHtml(CLIENT_NOTE_CAT_LABEL[n.category] || 'Indicazioni')}</div>
+                    <div class="preview-note-title">${escapeHtml(n.title || 'Nota')}</div>
+                    ${n.content ? `<div class="preview-note-body">${escapeHtml(n.content)}</div>` : ''}
+                </div>
+            `).join('');
+    } else {
+        bodyCardsHtml = (activeDay?.exercises || []).length === 0
+            ? '<div class="empty-state-box">Aggiungi esercizi a sinistra o usa la scheda <strong>Testo + ✦ Gemini</strong>.</div>'
+            : activeDay.exercises.map((ex, eIdx) => {
+                const targetStr = getExerciseTargetForWeek(ex, curWeek);
+                const blocks = parseTargetBlocks(targetStr);
+                const restsArr = getExerciseRestsForWeek(ex, curWeek);
+                const isVar = computeHasWeeklyProg(ex, ed.total_weeks);
 
-            const blocksHtml = blocks.map((blk, bIdx) => {
-                const rLabel = normalizeRestLabel(restsArr[bIdx] || (blocks.length === 1 ? restsArr[0] : '') || '');
-                const blkTag = blk.replace(/x/gi, '×');
-                return `
-                    <div class="preview-block-row">
-                        <div class="preview-block-left">
-                            <span class="preview-block-target">${escapeHtml(blkTag)}</span>
-                            ${rLabel ? `<span class="preview-block-rest">⏱ ${escapeHtml(rLabel)}</span>` : ''}
+                const blocksHtml = blocks.map((blk, bIdx) => {
+                    const rLabel = normalizeRestLabel(restsArr[bIdx] || (blocks.length === 1 ? restsArr[0] : '') || '');
+                    const blkTag = blk.replace(/x/gi, '×');
+                    return `
+                        <div class="preview-block-row">
+                            <div class="preview-block-left">
+                                <span class="preview-block-target">${escapeHtml(blkTag)}</span>
+                                ${rLabel ? `<span class="preview-block-rest">⏱ ${escapeHtml(rLabel)}</span>` : ''}
+                            </div>
+                            <span class="preview-block-kg">${blocks.length > 1 ? `Carico ${bIdx + 1}` : '— kg'}</span>
                         </div>
-                        <span class="preview-block-kg">${blocks.length > 1 ? `Carico ${bIdx + 1}` : '— kg'}</span>
+                    `;
+                }).join('');
+
+                return `
+                    <div class="preview-ex-card" data-preview-open-detail="${eIdx}" title="Clicca per modificare target, recuperi e progressioni">
+                        <div class="preview-ex-head">
+                            <div class="preview-ex-name">${escapeHtml(ex.name || 'Senza nome')}</div>
+                            ${isVar ? `<span class="ex-mini-tag is-prog" style="font-size:9.5px;">S${curWeek}</span>` : ''}
+                        </div>
+                        ${ex.coachNote ? `<div class="preview-ex-note">${escapeHtml(ex.coachNote)}</div>` : ''}
+                        <div class="preview-blocks-stack">${blocksHtml}</div>
                     </div>
                 `;
             }).join('');
-
-            return `
-                <div class="preview-ex-card" data-preview-open-detail="${eIdx}" title="Clicca per modificare target, recuperi e progressioni">
-                    <div class="preview-ex-head">
-                        <div class="preview-ex-name">${escapeHtml(ex.name || 'Senza nome')}</div>
-                        ${isVar ? `<span class="ex-mini-tag is-prog" style="font-size:9.5px;">S${curWeek}</span>` : ''}
-                    </div>
-                    ${ex.coachNote ? `<div class="preview-ex-note">${escapeHtml(ex.coachNote)}</div>` : ''}
-                    <div class="preview-blocks-stack">${blocksHtml}</div>
-                </div>
-            `;
-        }).join('');
+    }
 
     host.innerHTML = `
         <div class="preview-app-shell">
@@ -1116,7 +1350,7 @@ export function renderPlanLivePreview() {
             <div class="preview-days-strip">${dayPillsHtml}</div>
 
             <div style="display:flex;flex-direction:column;gap:8px;">
-                ${exCardsHtml}
+                ${bodyCardsHtml}
             </div>
         </div>
     `;
@@ -1295,7 +1529,7 @@ function saveExerciseDetailModal() {
 
     const totalWeeks = ed.total_weeks;
     const name = document.getElementById('ex-det-name').value.trim();
-    const note = document.getElementById('ex-det-note').value.trim();
+    const note = document.getElementById('ex-det-note').value.trim().slice(0, 320);
 
     if (!name) {
         showToast('Inserisci il nome dell\'esercizio.', 'err');
@@ -1372,6 +1606,7 @@ function saveExerciseDetailModal() {
 export function insertExerciseIntoEditor(exerciseObj) {
     const ed = adminState.editor;
     if (ed.days.length === 0) ed.days.push(makeDefaultDay(0));
+    ed.activeEditorTab = 'day';
     const day = ed.days[ed.activeDayIdx] || ed.days[0];
     day.exercises.push(makeExercisePayload(
         exerciseObj.name,
@@ -1615,8 +1850,15 @@ export function initPlanEditorEvents() {
         });
     });
 
-    // Interazioni dentro l'Anteprima Live (cambio settimana, cambio giorno, click esercizio -> modale)
+    // Interazioni dentro l'Anteprima Live (Note, settimane, giorni, click esercizio -> modale)
     document.getElementById('plan-live-preview')?.addEventListener('click', (e) => {
+        if (e.target.closest('[data-preview-notes]')) {
+            adminState.editor.activeEditorTab = 'notes';
+            renderPlanEditorBody();
+            renderPlanLivePreview();
+            return;
+        }
+
         const wkBtn = e.target.closest('[data-preview-week]');
         if (wkBtn) {
             adminState.editor.previewWeek = Number(wkBtn.dataset.previewWeek);
@@ -1627,6 +1869,7 @@ export function initPlanEditorEvents() {
 
         const dayBtn = e.target.closest('[data-preview-day]');
         if (dayBtn) {
+            adminState.editor.activeEditorTab = 'day';
             adminState.editor.activeDayIdx = Number(dayBtn.dataset.previewDay) || 0;
             renderPlanEditorBody();
             renderPlanLivePreview();
@@ -1692,16 +1935,24 @@ export function initPlanEditorEvents() {
         adminState.editor.isDirty = true;
     });
 
-    // Tab giorni, Aggiungi giorno, Duplica giorno
+    // Tab Note / Tab giorni, Aggiungi giorno, Duplica giorno
     document.getElementById('plan-editor-days-tabs')?.addEventListener('click', (e) => {
+        if (e.target.closest('[data-ed-notes-tab]')) {
+            adminState.editor.activeEditorTab = 'notes';
+            renderPlanEditorBody();
+            renderPlanLivePreview();
+            return;
+        }
         const btn = e.target.closest('[data-ed-day-tab]');
         if (!btn) return;
+        adminState.editor.activeEditorTab = 'day';
         adminState.editor.activeDayIdx = Number(btn.dataset.edDayTab) || 0;
         renderPlanEditorBody();
         renderPlanLivePreview();
     });
 
     document.getElementById('plan-add-day-btn')?.addEventListener('click', () => {
+        adminState.editor.activeEditorTab = 'day';
         adminState.editor.days.push(makeDefaultDay(adminState.editor.days.length));
         adminState.editor.activeDayIdx = adminState.editor.days.length - 1;
         adminState.editor.isDirty = true;
@@ -1711,6 +1962,7 @@ export function initPlanEditorEvents() {
 
     document.getElementById('plan-dup-day-btn')?.addEventListener('click', () => {
         const ed = adminState.editor;
+        if (ed.activeEditorTab === 'notes') return;
         const src = ed.days[ed.activeDayIdx];
         if (!src) return;
         const clone = JSON.parse(JSON.stringify(src));
@@ -1764,6 +2016,7 @@ export function initPlanEditorEvents() {
             return;
         }
         adminState.editor.days = parsedDays;
+        adminState.editor.activeEditorTab = 'day';
         adminState.editor.activeDayIdx = 0;
         adminState.editor.isDirty = true;
         setTextAiStatus(`Applicati ${parsedDays.length} giorni all'anteprima!`);
@@ -1786,7 +2039,7 @@ export function initPlanEditorEvents() {
 
         btn.disabled = true;
         btn.classList.add('is-loading');
-        setTextAiStatus('✦ Gemini AI sta strutturando giorni, blocchi, carichi e note tecniche...');
+        setTextAiStatus('✦ Gemini AI sta strutturando giorni, tecniche di intensità, blocchi e note...');
 
         try {
             const res = await api.parseTextWithAi(raw, adminState.editor.total_weeks);
@@ -1794,6 +2047,10 @@ export function initPlanEditorEvents() {
                 throw new Error('Nessun esercizio riconosciuto dal testo.');
             }
             adminState.editor.days = res.days;
+            if (Array.isArray(res.clientNotes) && res.clientNotes.length > 0) {
+                adminState.editor.clientNotes = sanitizeClientNotesList(res.clientNotes);
+            }
+            adminState.editor.activeEditorTab = 'day';
             adminState.editor.activeDayIdx = 0;
             adminState.editor.previewWeek = 1;
             if (res.meta?.detectedWeeks) {
@@ -1808,7 +2065,8 @@ export function initPlanEditorEvents() {
             renderPlanLivePreview();
 
             ta.value = serializeDaysToText(adminState.editor.days, adminState.editor.total_weeks);
-            setTextAiStatus(`✦ Trasformazione completata: ${res.meta?.daysCount || res.days.length} giorni e ${res.meta?.exercisesCount || 0} esercizi pronti nell'anteprima.`);
+            const notesMsg = (res.clientNotes?.length || 0) > 0 ? ` e ${res.clientNotes.length} sezioni Note` : '';
+            setTextAiStatus(`✦ Trasformazione completata: ${res.meta?.daysCount || res.days.length} giorni, ${res.meta?.exercisesCount || 0} esercizi${notesMsg} pronti nell'anteprima.`);
             showToast('Scheda trasformata con Gemini AI!');
         } catch (err) {
             setTextAiStatus(err.message || 'Errore trasformazione AI.', true);
@@ -1819,10 +2077,24 @@ export function initPlanEditorEvents() {
         }
     });
 
-    // Delegation editor giorno attivo (Griglia Excel-like + Forward-Fill)
+    // Delegation editor attivo (Note Cliente + Griglia Excel-like con Forward-Fill)
     const dayHost = document.getElementById('plan-active-day-editor');
     dayHost?.addEventListener('input', (e) => {
         const ed = adminState.editor;
+
+        // Campi Note visibili al cliente (senza re-render per mantenere il focus)
+        const cnField = e.target.dataset?.cnField;
+        if (cnField) {
+            const idx = Number(e.target.dataset.cnIdx);
+            const note = ed.clientNotes?.[idx];
+            if (!note) return;
+            note[cnField] = e.target.value;
+            ed.isDirty = true;
+            updateNotesTabCountBadge();
+            renderPlanLivePreview();
+            return;
+        }
+
         const day = ed.days[ed.activeDayIdx];
         if (!day) return;
 
@@ -1880,7 +2152,6 @@ export function initPlanEditorEvents() {
                 const parts = e.target.value.split(/[+/]/).map(normalizeRestLabel).filter(Boolean);
                 ex.rests = parts;
                 if (ex.restsByWeek && typeof ex.restsByWeek === 'object') {
-                    // Mantiene eventuale S0, ma uniforma S1..SN sul recupero editato in griglia
                     if (ex.restsByWeek['0']) {
                         const keepW0 = ex.restsByWeek['0'];
                         ex.restsByWeek = { '0': keepW0 };
@@ -1895,7 +2166,7 @@ export function initPlanEditorEvents() {
                 }
                 ex.hasWeeklyProg = computeHasWeeklyProg(ex, ed.total_weeks);
             } else if (field === 'coachNote') {
-                const n = e.target.value.trim();
+                const n = e.target.value.trim().slice(0, 320);
                 if (n) ex.coachNote = n;
                 else delete ex.coachNote;
             }
@@ -1957,6 +2228,17 @@ export function initPlanEditorEvents() {
     });
 
     dayHost?.addEventListener('change', (e) => {
+        if (e.target.dataset?.cnField === 'category') {
+            const idx = Number(e.target.dataset.cnIdx);
+            const note = adminState.editor.clientNotes?.[idx];
+            if (note) {
+                note.category = e.target.value;
+                adminState.editor.isDirty = true;
+                renderPlanLivePreview();
+            }
+            return;
+        }
+
         if (e.target.id === 'ed-day-icon-select') {
             const day = adminState.editor.days[adminState.editor.activeDayIdx];
             if (day) {
@@ -1968,6 +2250,55 @@ export function initPlanEditorEvents() {
 
     dayHost?.addEventListener('click', (e) => {
         const ed = adminState.editor;
+
+        // Azioni blocchi Note Cliente
+        const presetBtn = e.target.closest('[data-cn-add-preset]');
+        if (presetBtn) {
+            const preset = CLIENT_NOTE_PRESETS[presetBtn.dataset.cnAddPreset] || CLIENT_NOTE_PRESETS.custom;
+            if (!Array.isArray(ed.clientNotes)) ed.clientNotes = [];
+            ed.clientNotes.push({
+                id: `cn_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+                title: preset.title,
+                category: preset.category,
+                content: '',
+            });
+            ed.isDirty = true;
+            renderPlanEditorBody();
+            renderPlanLivePreview();
+            const lastIdx = ed.clientNotes.length - 1;
+            const focusTarget = preset.title
+                ? dayHost.querySelector(`textarea[data-cn-idx="${lastIdx}"]`)
+                : dayHost.querySelector(`input[data-cn-idx="${lastIdx}"]`);
+            focusTarget?.focus();
+            return;
+        }
+
+        const cnMoveBtn = e.target.closest('[data-cn-move]');
+        if (cnMoveBtn) {
+            const idx = Number(cnMoveBtn.dataset.cnMove);
+            const dir = Number(cnMoveBtn.dataset.dir);
+            const nextIdx = idx + dir;
+            if (Array.isArray(ed.clientNotes) && nextIdx >= 0 && nextIdx < ed.clientNotes.length) {
+                [ed.clientNotes[idx], ed.clientNotes[nextIdx]] = [ed.clientNotes[nextIdx], ed.clientNotes[idx]];
+                ed.isDirty = true;
+                renderPlanEditorBody();
+                renderPlanLivePreview();
+            }
+            return;
+        }
+
+        const cnDelBtn = e.target.closest('[data-cn-del]');
+        if (cnDelBtn) {
+            const idx = Number(cnDelBtn.dataset.cnDel);
+            if (Array.isArray(ed.clientNotes)) {
+                ed.clientNotes.splice(idx, 1);
+                ed.isDirty = true;
+                renderPlanEditorBody();
+                renderPlanLivePreview();
+            }
+            return;
+        }
+
         const day = ed.days[ed.activeDayIdx];
         if (!day) return;
 
@@ -2132,17 +2463,19 @@ export function initPlanEditorEvents() {
         showToast(`"${found.name}" aggiunto.`);
     });
 
-    // Scarica PDF
+    // Scarica PDF (include anche client_notes)
     document.getElementById('plan-download-pdf-btn')?.addEventListener('click', () => {
         const ed = adminState.editor;
         exportPlanToPdf(ed.clientName, {
             title: ed.title,
             total_weeks: ed.total_weeks,
+            start_date: ed.start_date,
             days_json: ed.days,
+            client_notes: getNonEmptyClientNotes(ed.clientNotes),
         }, adminState.trainer?.name || '');
     });
 
-    // Import AI PDF / Foto
+    // Import AI PDF / Foto (popola giorni + eventuali clientNotes)
     document.getElementById('plan-ai-import-btn')?.addEventListener('click', () => {
         const inp = document.getElementById('admin-ai-file-input');
         const st = document.getElementById('admin-ai-status');
@@ -2173,6 +2506,10 @@ export function initPlanEditorEvents() {
             const res = await api.parsePdfWithAi(payloadFiles);
             if (Array.isArray(res.days) && res.days.length > 0) {
                 adminState.editor.days = res.days;
+                if (Array.isArray(res.clientNotes) && res.clientNotes.length > 0) {
+                    adminState.editor.clientNotes = sanitizeClientNotesList(res.clientNotes);
+                }
+                adminState.editor.activeEditorTab = 'day';
                 adminState.editor.activeDayIdx = 0;
                 adminState.editor.previewWeek = 1;
                 if (res.meta?.detectedWeeks) {
@@ -2185,7 +2522,8 @@ export function initPlanEditorEvents() {
                 renderPlanEditorBody();
                 renderPlanLivePreview();
                 closeModal('ai-import-modal');
-                showToast(`Estratti ${res.days.length} giorni con AI.`);
+                const notesInfo = (res.clientNotes?.length || 0) > 0 ? ` e ${res.clientNotes.length} sezioni Note` : '';
+                showToast(`Estratti ${res.days.length} giorni${notesInfo} con AI.`);
             }
         } catch (err) {
             if (st) st.textContent = err.message || 'Errore analisi AI.';
@@ -2197,7 +2535,6 @@ export function initPlanEditorEvents() {
 
     // Salva scheda su Supabase via /api/plans
     document.getElementById('plan-save-btn')?.addEventListener('click', async () => {
-        
         const ed = adminState.editor;
         const saveBtn = document.getElementById('plan-save-btn');
         if (!ed.clientId) {
@@ -2250,12 +2587,20 @@ export function initPlanEditorEvents() {
                 }),
         }));
 
+        const cleanClientNotes = getNonEmptyClientNotes(ed.clientNotes).map((n, idx) => ({
+            id: n.id || `cn_${Date.now()}_${idx}`,
+            title: String(n.title || '').trim().slice(0, 100),
+            category: CLIENT_NOTE_CAT_LABEL[n.category] ? n.category : 'info',
+            content: String(n.content || '').trim().slice(0, 3000),
+        }));
+
         const hasExercises = cleanDays.some(d => d.exercises.length > 0);
 
         const payload = {
             client_id: ed.clientId,
             title: ed.title.trim() || 'Scheda 1',
             notes: (ed.notes || '').trim(),
+            client_notes: cleanClientNotes,
             total_weeks: totalWeeks,
             days_json: cleanDays,
             channel: ed.channel,
@@ -2265,7 +2610,7 @@ export function initPlanEditorEvents() {
             recontact_date: ed.recontact_date || undefined,
             is_active: hasExercises,
         };
-        
+
         if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Salvataggio...'; }
         try {
             if (ed.mode === 'edit' && ed.planId) {

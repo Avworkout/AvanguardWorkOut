@@ -11,10 +11,10 @@ export function normalizeRestLabel(str) {
 
 export function parseTargetBlocks(targetText) {
     if (!targetText) return ['3x10'];
-    const rawParts = targetText.split('+').map(p => p.trim()).filter(p => p !== '');
-    if (rawParts.length === 0) return [targetText];
+    const rawParts = String(targetText).split('+').map(p => p.trim()).filter(p => p !== '');
+    if (rawParts.length === 0) return [String(targetText)];
 
-    const hasNxR = (s) => /\d\s*[x×]\s*\d/i.test(s);
+    const hasNxR = (s) => /\d\s*[x×]\s*(?:\d|max|amrap)/i.test(s);
     const blocks = [];
     let current = '';
     for (const part of rawParts) {
@@ -28,7 +28,12 @@ export function parseTargetBlocks(targetText) {
         }
     }
     if (current !== '') blocks.push(current);
-    return blocks.length > 0 ? blocks : [targetText];
+    return blocks.length > 0 ? blocks : [String(targetText)];
+}
+
+function isIntraSetPauseBlock(block) {
+    return /\b(?:rp|rest[\s-]?pause|cluster|myo[\s-]?reps?)\b/i.test(block)
+        || /\+\s*\d{1,2}\s*(?:s|sec|")\s*\+/i.test(block);
 }
 
 export function parseTargetAndRests(rawTarget) {
@@ -36,21 +41,23 @@ export function parseTargetAndRests(rawTarget) {
     const cleanBlocks = [];
     const rests = [];
 
-    const parenRegex = /[\(\[]\s*(?:rec\.?\s*|recupero\s*|r\s*)?(\d+(?:[\.,]\d+)?\s*(?:'|’|m(?:in)?|s(?:ec)?|")(?:\s*\d+\s*(?:"|s(?:ec)?)?|\d{2})?|\d+:\d{2})\s*[\)\]]/i;
+    const parenRegex = /[\(\[]\s*(?:rec\.?\s*|recupero\s*|rest\s*|r\s*)?(\d+(?:[\.,]\d+)?\s*(?:'|’|m(?:in)?|s(?:ec)?|")(?:\s*\d+\s*(?:"|s(?:ec)?)?|\d{2})?|\d+:\d{2})\s*[\)\]]/i;
     const inlineRegex = /\b(?:rec\.?|recupero|rest)\s*:?\s*(\d+(?:[\.,]\d+)?\s*(?:'|’|m(?:in)?|s(?:ec)?|")(?:\s*\d+\s*(?:"|s(?:ec)?)?|\d{2})?|\d+:\d{2})/i;
 
     rawBlocks.forEach(block => {
         let b = block.trim();
         let rest = '';
-        const mParen = b.match(parenRegex);
-        if (mParen) {
-            rest = normalizeRestLabel(mParen[1]);
-            b = b.replace(mParen[0], '').trim();
-        } else {
-            const mInline = b.match(inlineRegex);
-            if (mInline) {
-                rest = normalizeRestLabel(mInline[1]);
-                b = b.replace(mInline[0], '').trim();
+        if (!isIntraSetPauseBlock(b)) {
+            const mParen = b.match(parenRegex);
+            if (mParen) {
+                rest = normalizeRestLabel(mParen[1]);
+                b = b.replace(mParen[0], '').trim();
+            } else {
+                const mInline = b.match(inlineRegex);
+                if (mInline) {
+                    rest = normalizeRestLabel(mInline[1]);
+                    b = b.replace(mInline[0], '').trim();
+                }
             }
         }
         cleanBlocks.push(b || block.trim());
