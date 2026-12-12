@@ -52,8 +52,12 @@ import {
     handleProgRestRowInput,
     toggleDone,
     toggleBlockDone,
+    toggleBlockSets,
     handleWeightInputDebounced,
     commitWeightInput,
+    handleSetWeightInputDebounced,
+    commitSetWeightInput,
+    resetBlockSetWeights,
     toggleExerciseNote,
     handleNoteInputDebounced,
     commitNoteInput,
@@ -356,6 +360,19 @@ export function setupDelegatedEvents() {
                         switchUser(actionEl.dataset.userId);
                     }
                     return;
+
+                case 'toggle-block-sets': {
+                    const bIdx = parseInt(actionEl.dataset.blockIndex, 10);
+                    const sCnt = parseInt(actionEl.dataset.setCount, 10) || 2;
+                    if (!isNaN(bIdx)) toggleBlockSets(actionEl.dataset.logKey, bIdx, sCnt);
+                    return;
+                }
+                case 'reset-block-sets': {
+                    const bIdx = parseInt(actionEl.dataset.blockIndex, 10);
+                    const sCnt = parseInt(actionEl.dataset.setCount, 10) || 2;
+                    if (!isNaN(bIdx)) resetBlockSetWeights(actionEl.dataset.logKey, bIdx, sCnt);
+                    return;
+                }
                 case 'prepare-single-add':
                     prepareSingleAdd(actionEl.dataset.dayId);
                     return;
@@ -455,6 +472,8 @@ export function setupDelegatedEvents() {
         if (!target || !target.matches) return;
         if (target.matches('input[data-weight-input="1"]')) {
             handleWeightInputDebounced(target);
+        } else if (target.matches('input[data-set-weight-input="1"]')) {
+            handleSetWeightInputDebounced(target);
         } else if (target.matches('textarea[data-note-input="1"]')) {
             handleNoteInputDebounced(target);
         } else if (target.matches('input[data-rest-prefix][data-rest-idx]')) {
@@ -474,6 +493,8 @@ export function setupDelegatedEvents() {
             toggleDone(target.dataset.logKey, target.checked, bCnt);
         } else if (target.matches('input[data-weight-input="1"]')) {
             commitWeightInput(target);
+        } else if (target.matches('input[data-set-weight-input="1"]')) {
+            commitSetWeightInput(target);
         } else if (target.matches('textarea[data-note-input="1"]')) {
             commitNoteInput(target);
         }
@@ -484,6 +505,8 @@ export function setupDelegatedEvents() {
         if (!target || !target.matches) return;
         if (target.matches('input[data-weight-input="1"]')) {
             commitWeightInput(target);
+        } else if (target.matches('input[data-set-weight-input="1"]')) {
+            commitSetWeightInput(target);
         } else if (target.matches('textarea[data-note-input="1"]')) {
             commitNoteInput(target);
         }

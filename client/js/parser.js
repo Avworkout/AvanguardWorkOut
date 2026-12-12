@@ -31,6 +31,14 @@ export function parseTargetBlocks(targetText) {
     return blocks.length > 0 ? blocks : [String(targetText)];
 }
 
+export function getBlockSetCount(blockStr) {
+    const m = String(blockStr || '').trim().match(/(?:^|\s)(\d+)\s*[x×]\s*(?:\d|max|amrap)/i);
+    if (!m) return 1;
+    const n = parseInt(m[1], 10);
+    if (!Number.isFinite(n) || n < 2) return 1;
+    return Math.min(n, 15);
+}
+
 function isIntraSetPauseBlock(block) {
     return /\b(?:rp|rest[\s-]?pause|cluster|myo[\s-]?reps?)\b/i.test(block)
         || /\+\s*\d{1,2}\s*(?:s|sec|")\s*\+/i.test(block);
@@ -448,8 +456,19 @@ export function buildWeekWeightEntry(userId, dayId, ex, w) {
         return Number.isFinite(n) ? n : null;
     });
 
+    const setBreakdown = Array.from({ length: blockCount }, (_, idx) => {
+        const setCount = getBlockSetCount(blocks[idx]);
+        const rawSets = log?.setWeights?.[String(idx)];
+        if (setCount < 2 || !Array.isArray(rawSets) || rawSets.length === 0) return null;
+        const vals = Array.from({ length: setCount }, (__, sIdx) => {
+            const v = rawSets[sIdx];
+            return (v !== '' && v !== undefined && v !== null) ? String(v).trim() : (truncated[idx] || '-');
+        });
+        return vals.join('/');
+    });
+
     const text = hasAny ? truncated.map(v => v !== '' ? v : '-').join(' + ') : '-';
-    return { week: w, blockCount, values: truncated, nums, hasAny, text };
+    return { week: w, blockCount, values: truncated, nums, hasAny, text, setBreakdown };
 }
 
 export function getExerciseReportData(userId, dayId, ex) {

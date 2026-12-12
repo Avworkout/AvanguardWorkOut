@@ -76,7 +76,7 @@ function createInitialState() {
             unpaidOnly: false,
         },
 
-        // In admin/js/state.js — dentro createInitialState() -> editor:
+
         editor: {
             mode: 'create',
             planId: null,
@@ -102,7 +102,7 @@ function createInitialState() {
             month: curMonth,
             miniMonth: curMonth,
             anchorDate: todayIso,
-            viewMode: 'week', // 'day' | 'week' | 'workweek' | 'month'
+            viewMode: (typeof window !== 'undefined' && window.innerWidth <= 780) ? 'day' : 'week',
             templates: [],
             entries: [],
             recontactMarkers: [],

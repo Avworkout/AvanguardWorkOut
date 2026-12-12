@@ -1,0 +1,528 @@
+/* ====================================================================
+   AVANGUARD PT — RESPONSIVE MOBILE PATCH (<= 780px) + FIX LAYOUT BASE
+   ==================================================================== */
+
+html,
+body {
+    overflow-x: clip;
+    max-width: 100%;
+}
+
+/* Fix header Plan Editor & Impostazioni (Desktop + Mobile) */
+.page-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.page-head-left,
+.page-head-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.checkbox-card {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 39px;
+    padding: 0 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--glass-border);
+    background: rgba(9, 11, 16, 0.56);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+    cursor: pointer;
+}
+
+.checkbox-card input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--amber);
+    cursor: pointer;
+}
+
+/* Previene espansione indesiderata dei contenitori CSS Grid */
+.main-stage,
+.view-section,
+.editor-meta-card,
+.editor-builder-card,
+#plan-active-day-editor,
+.archive-detail-workspace,
+.cal-main-area {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.exercises-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+}
+
+/* Evita tooltip bloccati al tap su schermi touch */
+@media (hover: none) {
+    .client-card-notch[data-tooltip]::after {
+        display: none;
+    }
+    .client-card:hover {
+        transform: none;
+    }
+}
+
+/* ---------- BREAKPOINT TABLET (<= 1080px) ---------- */
+@media (max-width: 1080px) {
+    .cal-shell {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 1024px) {
+    .plan-editor-grid-65,
+    .plan-editor-grid-65.is-preview-full {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 960px) {
+    .dash-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* ---------- BREAKPOINT MOBILE (<= 780px) ---------- */
+@media (max-width: 780px) {
+    :root {
+        --topbar-h: 58px;
+    }
+
+    /* 1. Anti-zoom iOS Safari su input/select/textarea */
+    .input-field,
+    .global-search-input,
+    .plan-text-area,
+    .kanban-add-input {
+        font-size: 16px;
+    }
+
+    /* 2. Topbar & Ricerca Globale full-width */
+    .topbar {
+        padding: 8px 10px;
+        gap: 8px;
+    }
+
+    .topbar-left {
+        gap: 8px;
+    }
+
+    .brand-logo-box {
+        width: 34px;
+        height: 34px;
+        padding: 6px;
+        border-radius: 10px;
+    }
+
+    .global-search-input {
+        height: 36px;
+        padding: 0 12px 0 34px;
+    }
+
+    .search-icon {
+        left: 11px;
+    }
+
+    .search-dropdown {
+        position: fixed;
+        top: calc(var(--topbar-h) + 4px);
+        left: 10px;
+        right: 10px;
+        max-height: 62dvh;
+    }
+
+    .topbar-right {
+        gap: 6px;
+    }
+
+    .circle-glass-btn {
+        width: 36px;
+        height: 36px;
+    }
+
+    .profile-pill {
+        height: 36px;
+        gap: 4px;
+        padding: 3px 4px;
+    }
+
+    /* 3. Bottom Dock a 6 voci pulita e senza tagli */
+    .slim-dock {
+        left: 8px;
+        right: 8px;
+        bottom: calc(8px + env(safe-area-inset-bottom));
+        padding: 5px 4px;
+        gap: 2px;
+        border-radius: 20px;
+    }
+
+    .dock-btn {
+        min-width: 0;
+        height: 48px;
+        padding: 4px 2px;
+        border-radius: 13px;
+        gap: 3px;
+    }
+
+    .dock-btn svg {
+        width: 18px;
+        height: 18px;
+        flex-shrink: 0;
+    }
+
+    .dock-label {
+        display: block;
+        font-size: 9px;
+        line-height: 1;
+        letter-spacing: -0.01em;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 100%;
+    }
+
+    .main-stage {
+        padding: calc(var(--topbar-h) + 8px) 10px calc(82px + env(safe-area-inset-bottom)) 10px;
+    }
+
+    .page-title {
+        font-size: 18px;
+    }
+
+    .page-sub {
+        font-size: 12px;
+    }
+
+    .section-header-bar,
+    .page-head {
+        gap: 10px;
+        margin-bottom: 12px;
+    }
+
+    .page-head-actions {
+        width: 100%;
+    }
+
+    .page-head-actions .btn {
+        flex: 1 1 auto;
+        justify-content: center;
+    }
+
+    /* 4. Dashboard: KPI, Grafici, Kanban & Centro Notifiche */
+    .dash-grid {
+        gap: 12px;
+    }
+
+    .dash-bottom-charts {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 12px;
+    }
+
+    .kpi-panel {
+        padding: 13px;
+    }
+
+    .kpi-tile {
+        padding: 10px;
+    }
+
+    .kpi-val {
+        font-size: 18px;
+    }
+
+    .rev-bars-grid {
+        gap: 6px;
+    }
+
+    .rev-bar-val {
+        font-size: 9.5px;
+    }
+
+    .rev-bar-lbl {
+        font-size: 10.5px;
+    }
+
+    .donut-layout {
+        gap: 12px;
+    }
+
+    .right-list-panel {
+        max-height: 300px;
+    }
+
+    /* Centro Notifiche a pieno schermo su mobile (non schiacciato nella card) */
+    #body-stage {
+        overflow: visible;
+    }
+
+    .dash-notif-overlay {
+        position: fixed;
+        inset: calc(var(--topbar-h) + 6px) 10px calc(74px + env(safe-area-inset-bottom)) 10px;
+        z-index: 70;
+        padding: 14px;
+        border-radius: 20px;
+    }
+
+    .notif-panel-head {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+    }
+
+    .notif-head-actions {
+        justify-content: space-between;
+    }
+
+    .notif-card {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+    }
+
+    .notif-card-sub {
+        white-space: normal;
+        line-height: 1.35;
+    }
+
+    .notif-card-actions {
+        justify-content: flex-end;
+    }
+
+    /* 5. Archivio Clienti & Dettaglio Full-Workspace */
+    .archive-toolbar {
+        padding: 12px;
+        margin-bottom: 12px;
+    }
+
+    .archive-filters-bar {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 8px;
+    }
+
+    .archive-led-legend {
+        gap: 8px 12px;
+        font-size: 10.5px;
+    }
+
+    .archive-detail-topbar {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .archive-detail-status-pill {
+        width: 100%;
+        border-radius: 12px;
+        line-height: 1.35;
+    }
+
+    .archive-detail-hero {
+        padding: 14px;
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .archive-detail-hero > div:last-child {
+        width: 100%;
+    }
+
+    .archive-detail-hero > div:last-child > * {
+        flex: 1 1 auto;
+    }
+
+    .archive-detail-box,
+    .archive-plans-section {
+        padding: 14px;
+    }
+
+    .plan-history-card {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .plan-history-card > div:last-child {
+        width: 100%;
+        padding-top: 8px;
+        border-top: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    /* 6. Plan Editor: Tab scorrevoli + Griglia Excel leggibile */
+    .editor-mobile-switch {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        width: 100%;
+    }
+
+    .editor-meta-card,
+    .editor-builder-card {
+        padding: 13px;
+    }
+
+    .builder-topbar {
+        gap: 8px;
+    }
+
+    .days-tabs-bar {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        padding-bottom: 10px;
+        scrollbar-width: none;
+    }
+
+    .days-tabs-bar::-webkit-scrollbar {
+        display: none;
+    }
+
+    .days-tabs-bar .day-tab-btn {
+        flex-shrink: 0;
+    }
+
+    .plan-grid-hint {
+        font-size: 11px;
+        padding: 7px 9px;
+    }
+
+    .plan-excel-table th.col-ex,
+    .plan-excel-table td.col-ex {
+        width: 136px;
+        min-width: 136px;
+    }
+
+    .plan-excel-table th.col-week,
+    .plan-excel-table td.col-week {
+        width: 82px;
+        min-width: 82px;
+    }
+
+    .plan-grid-input {
+        height: 36px;
+        font-size: 14px;
+    }
+
+    .plan-text-area {
+        min-height: 260px;
+    }
+
+    /* 7. Calendario: 100dvh + scroll sincronizzato header/colonne */
+    .cal-shell {
+        height: calc(100dvh - var(--topbar-h) - 88px - env(safe-area-inset-bottom));
+        min-height: 460px;
+    }
+
+    .cal-top-bar {
+        padding: 8px 10px;
+        gap: 8px;
+    }
+
+    .cal-top-left {
+        width: 100%;
+        justify-content: flex-start;
+    }
+
+    .cal-top-controls {
+        width: 100%;
+        justify-content: space-between;
+        gap: 6px;
+    }
+
+    .cal-view-switch {
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .cal-view-switch .seg-btn {
+        padding: 6px 4px;
+        font-size: 11px;
+        text-align: center;
+    }
+
+    .cal-actions-group {
+        margin-left: auto;
+    }
+
+    /* Scroll unico (orizzontale + verticale) così giorni e ore restano sempre allineati */
+    .cal-tg-shell {
+        overflow: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .cal-tg-sticky-top {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        min-width: calc(50px + var(--tg-cols, 7) * 84px);
+    }
+
+    .cal-tg-scroll-body {
+        overflow: visible;
+        flex: none;
+        min-width: calc(50px + var(--tg-cols, 7) * 84px);
+    }
+
+    .cal-tg-header-row,
+    .cal-tg-allday-row,
+    .cal-tg-canvas {
+        grid-template-columns: 50px minmax(0, 1fr);
+    }
+
+    .cal-tg-gutter-head,
+    .cal-tg-allday-lbl,
+    .cal-tg-axis {
+        position: sticky;
+        left: 0;
+        z-index: 6;
+        background: #0d111a;
+    }
+
+    .cal-tg-days-head-grid,
+    .cal-tg-allday-grid,
+    .cal-tg-cols-grid {
+        min-width: 0;
+    }
+
+    .cal-month-grid {
+        grid-auto-rows: minmax(76px, 1fr);
+    }
+
+    .cal-month-cell {
+        padding: 4px;
+    }
+
+    /* 8. Modali stile Bottom Sheet su mobile */
+    .modal-backdrop {
+        align-items: flex-end;
+        padding: 0;
+    }
+
+    .modal-box,
+    .modal-box-lg,
+    .ex-pt-modal {
+        width: 100%;
+        max-width: 100%;
+        max-height: 90dvh;
+        border-radius: 22px 22px 0 0;
+        padding: 16px 14px calc(18px + env(safe-area-inset-bottom));
+        border-bottom: 0;
+    }
+
+    .modal-actions {
+        flex-wrap: wrap;
+    }
+
+    .modal-actions .btn {
+        flex: 1 1 auto;
+    }
+}

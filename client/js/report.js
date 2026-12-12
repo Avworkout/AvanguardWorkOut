@@ -89,9 +89,12 @@ export function generateReport() {
                 md += `Prova (S0): ${reportData.week0.text}kg\n`;
             }
 
-            const weightsStr = reportData.weeks.map(item =>
-                item.hasAny ? `S${item.week}: ${item.text}kg` : `S${item.week}: -`
-            );
+            const weightsStr = reportData.weeks.map(item => {
+                if (!item.hasAny) return `S${item.week}: -`;
+                const details = (item.setBreakdown || []).filter(Boolean);
+                const detailTag = details.length ? ` [${details.join(' + ')}]` : '';
+                return `S${item.week}: ${item.text}kg${detailTag}`;
+            });
 
             md += `Progressione: ${weightsStr.join(' -> ')}\n`;
             md += `Trend: ${reportData.trend.mdLabel}\n\n`;

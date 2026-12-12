@@ -35,6 +35,7 @@ export const uiRuntime = {
     activeDayId: null,
     openPopoverId: null,
     openNoteKeys: new Set(),
+    openSetKeys: new Set(),
     currentExportText: '',
     calcMode: '1rm',
 };

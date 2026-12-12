@@ -310,6 +310,7 @@ export async function confirmNewAccount({ blankLocal = false } = {}) {
         hooks.stopRestTimer(true);
         hooks.closeAllPopovers();
         uiRuntime.openNoteKeys.clear();
+        uiRuntime.openSetKeys.clear();
         uiRuntime.activeDayId = null;
 
         replaceAppState(createBlankAppState({ keepAppearance: true }));

@@ -27,6 +27,7 @@ import {
 
 import {
     parseTargetBlocks,
+    getBlockSetCount,
     parseTargetAndRests,
     normalizeRestLabel,
     getRawTargetForWeek,
@@ -189,12 +190,21 @@ let _hasPendingWeightInput = false;
 let _noteInputDebounceTimer = null;
 let _hasPendingNoteInput = false;
 
+let _setWeightInputDebounceTimer = null;
+let _hasPendingSetWeightInput = false;
+
 export function flushPendingWorkoutInputs() {
     let flushed = false;
     if (_weightInputDebounceTimer) {
         clearTimeout(_weightInputDebounceTimer);
         _weightInputDebounceTimer = null;
         _hasPendingWeightInput = false;
+        flushed = true;
+    }
+    if (_setWeightInputDebounceTimer) {
+        clearTimeout(_setWeightInputDebounceTimer);
+        _setWeightInputDebounceTimer = null;
+        _hasPendingSetWeightInput = false;
         flushed = true;
     }
     if (_noteInputDebounceTimer) {
@@ -469,6 +479,54 @@ function getNormalizedBlocksDone(log, blockCount) {
     return Array(count).fill(false);
 }
 
+function parseWeightNum(v) {
+    const s = String(v ?? '').trim().replace(',', '.');
+    if (!s) return null;
+    const n = parseFloat(s);
+    return Number.isFinite(n) ? n : null;
+}
+
+function areWeightsEqual(a, b) {
+    const sa = String(a ?? '').trim();
+    const sb = String(b ?? '').trim();
+    if (sa === '' && sb === '') return true;
+    const na = parseWeightNum(sa);
+    const nb = parseWeightNum(sb);
+    if (na !== null && nb !== null) return Math.abs(na - nb) < 1e-6;
+    return sa === sb;
+}
+
+function getBlockSetWeights(log, blockIndex, setCount, parentVal) {
+    const fallback = String(parentVal ?? '');
+    const stored = log?.setWeights?.[String(blockIndex)];
+    if (!Array.isArray(stored) || stored.length === 0) {
+        return Array(setCount).fill(fallback);
+    }
+    return Array.from({ length: setCount }, (_, sIdx) => {
+        const v = stored[sIdx];
+        return (v !== undefined && v !== null) ? String(v) : fallback;
+    });
+}
+
+function hasCustomBlockSetWeights(log, blockIndex, setCount, parentVal) {
+    if (setCount < 2) return false;
+    const stored = log?.setWeights?.[String(blockIndex)];
+    if (!Array.isArray(stored) || stored.length === 0) return false;
+    const vals = getBlockSetWeights(log, blockIndex, setCount, parentVal);
+    return vals.some(v => !areWeightsEqual(v, parentVal));
+}
+
+function formatSetDeltaBadge(setVal, parentVal) {
+    if (areWeightsEqual(setVal, parentVal)) return '';
+    const sn = parseWeightNum(setVal);
+    const pn = parseWeightNum(parentVal);
+    if (sn === null) return 'vuota';
+    if (pn === null) return `${sn} kg`;
+    const diff = Number((sn - pn).toFixed(2));
+    if (diff === 0) return '';
+    return `${diff > 0 ? '+' : ''}${diff} kg`;
+}
+
 function renderExerciseCard(currentUser, day, ex) {
     const logKey = `w${appState.week}_${currentUser.id}_${day.id}_${ex.id}`;
     const log = appState.logs[logKey] || { done: false, weights: [], up: false };
@@ -505,6 +563,7 @@ function renderExerciseCard(currentUser, day, ex) {
 
     let carriedNow = false;
     let prevWeights = null;
+    let prevSetWeightsMap = null;
     if (appState.week >= 1) {
         const prevWeek = appState.week - 1;
         const prevLog = appState.logs[`w${prevWeek}_${currentUser.id}_${day.id}_${ex.id}`];
@@ -517,6 +576,9 @@ function renderExerciseCard(currentUser, day, ex) {
         if (pArr.some(v => v !== '' && v !== undefined && v !== null)) {
             prevWeights = pArr;
         }
+        if (prevLog?.setWeights && typeof prevLog.setWeights === 'object') {
+            prevSetWeightsMap = prevLog.setWeights;
+        }
     }
 
     const activeSlice = weightsArray.slice(0, blocks.length);
@@ -528,9 +590,27 @@ function renderExerciseCard(currentUser, day, ex) {
             return (pv !== '' && pv !== undefined && pv !== null) ? String(pv) : '';
         });
         if (carriedWeights.some(v => v !== '')) {
+            const carriedSetWeights = {};
+            if (prevSetWeightsMap) {
+                blocks.forEach((blk, idx) => {
+                    const setCount = getBlockSetCount(blk);
+                    const prevArr = prevSetWeightsMap[String(idx)];
+                    if (setCount < 2 || !Array.isArray(prevArr) || prevArr.length === 0) return;
+                    const parentVal = carriedWeights[idx] ?? '';
+                    const mapped = Array.from({ length: setCount }, (__, sIdx) => {
+                        const v = prevArr[sIdx];
+                        return (v !== undefined && v !== null) ? String(v) : parentVal;
+                    });
+                    if (mapped.some(v => !areWeightsEqual(v, parentVal))) {
+                        carriedSetWeights[String(idx)] = mapped;
+                    }
+                });
+            }
+
             appState.logs[logKey] = {
                 ...(appState.logs[logKey] || {}),
                 weights: carriedWeights,
+                ...(Object.keys(carriedSetWeights).length > 0 ? { setWeights: carriedSetWeights } : {}),
                 done: false,
                 up: false,
                 carried: true,
@@ -556,6 +636,11 @@ function renderExerciseCardInternal(dayId, ex, logKey, log, blocks, restsArray, 
         const isBlockDone = !!blocksDone[i];
         const blockLitKey = `${logKey}:${i}`;
         const isJustLit = isBlockDone && _justLitBlockKey === blockLitKey;
+        const setCount = getBlockSetCount(block);
+        const canExpandSets = setCount >= 2;
+        const hasCustomSets = canExpandSets && hasCustomBlockSetWeights(log, i, setCount, val);
+        const isSetsOpen = canExpandSets && uiRuntime.openSetKeys.has(blockLitKey);
+
         const restVal = (restsArray && restsArray[i]) ? restsArray[i] : '';
         const restPillHtml = restVal
             ? `<button type="button"
@@ -569,27 +654,103 @@ function renderExerciseCardInternal(dayId, ex, logKey, log, blocks, restsArray, 
                </button>`
             : '';
 
+        const expandBtnHtml = canExpandSets
+            ? `<button type="button"
+                   data-action="toggle-block-sets"
+                   data-log-key="${escapeHtml(logKey)}"
+                   data-block-index="${i}"
+                   data-set-count="${setCount}"
+                   data-sets-toggle-for="${escapeHtml(blockLitKey)}"
+                   class="block-sets-toggle ${isSetsOpen ? 'is-open' : ''} ${hasCustomSets ? 'has-custom-sets' : ''}"
+                   aria-expanded="${isSetsOpen ? 'true' : 'false'}"
+                   title="${hasCustomSets ? 'Carichi personalizzati per serie' : `Espandi le ${setCount} serie`}">
+                   ${UI_SVG.chevronDown}
+               </button>`
+            : '';
+
+        let setsDrawerHtml = '';
+        if (canExpandSets) {
+            const setVals = getBlockSetWeights(log, i, setCount, val);
+            const setRowsHtml = setVals.map((sVal, sIdx) => {
+                const isMod = !areWeightsEqual(sVal, val);
+                const deltaTxt = formatSetDeltaBadge(sVal, val);
+                return `
+                    <div class="block-set-row ${isMod ? 'is-modified' : ''}"
+                        data-set-row-for="${escapeHtml(blockLitKey)}"
+                        data-set-index="${sIdx}">
+                        <div class="flex items-center gap-2 min-w-0 flex-1">
+                            <span class="block-set-num tabular-nums">${sIdx + 1}</span>
+                            <span class="block-set-label">Serie ${sIdx + 1}</span>
+                            <span class="block-set-delta tabular-nums ${deltaTxt ? '' : 'hidden'}"
+                                data-set-delta-for="${escapeHtml(blockLitKey)}:${sIdx}">${escapeHtml(deltaTxt)}</span>
+                        </div>
+                        <div class="weight-pill is-sub ${isMod ? 'is-sub-modified' : ''}">
+                            <input type="number" step="0.25" inputmode="decimal"
+                                placeholder="—" value="${escapeHtml(sVal)}"
+                                data-set-weight-input="1"
+                                data-log-key="${escapeHtml(logKey)}"
+                                data-block-index="${i}"
+                                data-block-key="${escapeHtml(blockLitKey)}"
+                                data-set-index="${sIdx}"
+                                data-set-count="${setCount}">
+                            <span class="unit">kg</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            setsDrawerHtml = `
+                <div class="block-sets-drawer ${isSetsOpen ? 'open' : ''}" data-sets-drawer-for="${escapeHtml(blockLitKey)}">
+                    <div class="block-sets-drawer-inner">
+                        <div class="block-sets-panel ${hasCustomSets ? 'has-custom-sets' : ''}" data-sets-panel-for="${escapeHtml(blockLitKey)}">
+                            <div class="block-sets-head">
+                                <span class="block-sets-title">Carichi per singola serie</span>
+                                <button type="button"
+                                    data-action="reset-block-sets"
+                                    data-log-key="${escapeHtml(logKey)}"
+                                    data-block-index="${i}"
+                                    data-set-count="${setCount}"
+                                    data-sets-reset-for="${escapeHtml(blockLitKey)}"
+                                    class="block-sets-reset ${hasCustomSets ? '' : 'hidden'}">
+                                    Uniforma
+                                </button>
+                            </div>
+                            <div class="block-sets-rows">${setRowsHtml}</div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
         return `
-            <div class="ex-block-item ${isBlockDone ? 'is-block-done' : ''} ${isJustLit ? 'just-lit' : ''}"
-                 data-action="toggle-block"
-                 data-log-key="${escapeHtml(logKey)}"
-                 data-block-index="${i}"
-                 data-block-count="${blocks.length}"
-                 data-block-row-key="${escapeHtml(blockLitKey)}">
-                <span class="block-shine-layer" aria-hidden="true"></span>
-                <div class="flex flex-wrap items-center gap-2 min-w-0 flex-1">
-                    <span class="block-status-dot" aria-hidden="true">${UI_SVG.check}</span>
-                    <span class="text-xs font-extrabold brand-text uppercase tracking-wide tabular-nums">${escapeHtml(block)}</span>
-                    ${restPillHtml}
+            <div class="ex-block-wrap">
+                <div class="ex-block-item ${isBlockDone ? 'is-block-done' : ''} ${isJustLit ? 'just-lit' : ''}"
+                    data-action="toggle-block"
+                    data-log-key="${escapeHtml(logKey)}"
+                    data-block-index="${i}"
+                    data-block-count="${blocks.length}"
+                    data-block-row-key="${escapeHtml(blockLitKey)}">
+                    <span class="block-shine-layer" aria-hidden="true"></span>
+                    <div class="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+                        <span class="block-status-dot" aria-hidden="true">${UI_SVG.check}</span>
+                        <span class="text-xs font-extrabold brand-text uppercase tracking-wide tabular-nums">${escapeHtml(block)}</span>
+                        ${restPillHtml}
+                    </div>
+                    <div class="block-weight-controls">
+                        <div class="weight-pill ${canExpandSets ? 'has-expand' : ''} ${hasCustomSets ? 'has-custom-sets' : ''}"
+                            data-weight-pill-for="${escapeHtml(blockLitKey)}">
+                            <input type="number" step="0.25" inputmode="decimal"
+                                placeholder="—" value="${escapeHtml(val)}"
+                                data-weight-input="1"
+                                data-log-key="${escapeHtml(logKey)}"
+                                data-block-index="${i}"
+                                data-set-count="${setCount}">
+                            <span class="unit">kg</span>
+                        </div>
+                        ${expandBtnHtml}
+                    </div>
                 </div>
-                <div class="weight-pill">
-                    <input type="number" step="0.25" inputmode="decimal"
-                        placeholder="—" value="${escapeHtml(val)}"
-                        data-weight-input="1"
-                        data-log-key="${escapeHtml(logKey)}"
-                        data-block-index="${i}">
-                    <span class="unit">kg</span>
-                </div>
+                ${setsDrawerHtml}
             </div>
         `;
     }).join('');
@@ -1410,7 +1571,47 @@ export function toggleBlockDone(logKey, blockIndex, blockCount = 1) {
     }
 }
 
-function applyWeightValueInMemory(logKey, value, index) {
+function refreshBlockSetsDom(logKey, blockIndex, setCount) {
+    const blockKey = `${logKey}:${blockIndex}`;
+    const esc = CSS.escape(blockKey);
+    const log = appState.logs[logKey];
+    const parentVal = log?.weights?.[blockIndex] ?? '';
+    const hasCustom = hasCustomBlockSetWeights(log, blockIndex, setCount, parentVal);
+    const setVals = getBlockSetWeights(log, blockIndex, setCount, parentVal);
+
+    const parentPill = document.querySelector(`[data-weight-pill-for="${esc}"]`);
+    if (parentPill) parentPill.classList.toggle('has-custom-sets', hasCustom);
+
+    const toggleBtn = document.querySelector(`[data-sets-toggle-for="${esc}"]`);
+    if (toggleBtn) {
+        toggleBtn.classList.toggle('has-custom-sets', hasCustom);
+        toggleBtn.title = hasCustom ? 'Carichi personalizzati per serie' : `Espandi le ${setCount} serie`;
+    }
+
+    const panel = document.querySelector(`[data-sets-panel-for="${esc}"]`);
+    if (panel) panel.classList.toggle('has-custom-sets', hasCustom);
+
+    const resetBtn = document.querySelector(`[data-sets-reset-for="${esc}"]`);
+    if (resetBtn) resetBtn.classList.toggle('hidden', !hasCustom);
+
+    for (let sIdx = 0; sIdx < setCount; sIdx++) {
+        const sVal = setVals[sIdx] ?? '';
+        const isMod = !areWeightsEqual(sVal, parentVal);
+        const row = document.querySelector(`[data-set-row-for="${esc}"][data-set-index="${sIdx}"]`);
+        if (row) {
+            row.classList.toggle('is-modified', isMod);
+            row.querySelector('.weight-pill')?.classList.toggle('is-sub-modified', isMod);
+        }
+        const deltaEl = document.querySelector(`[data-set-delta-for="${CSS.escape(`${blockKey}:${sIdx}`)}"]`);
+        if (deltaEl) {
+            const deltaTxt = formatSetDeltaBadge(sVal, parentVal);
+            deltaEl.textContent = deltaTxt;
+            deltaEl.classList.toggle('hidden', !deltaTxt);
+        }
+    }
+}
+
+function applyWeightValueInMemory(logKey, value, index, setCount = 1) {
     if (!appState.logs[logKey]) appState.logs[logKey] = { done: false, weights: [], up: false };
     if (!Array.isArray(appState.logs[logKey].weights)) appState.logs[logKey].weights = [];
     const prevVal = appState.logs[logKey].weights[index] ?? '';
@@ -1423,15 +1624,31 @@ function applyWeightValueInMemory(logKey, value, index) {
         const badge = document.querySelector(`[data-carried-for="${CSS.escape(logKey)}"]`);
         if (badge) badge.remove();
     }
+
+    // Se l'utente modifica il carico padre, riallinea tutte le sub-serie a questo valore
+    if (changed && setCount >= 2) {
+        if (appState.logs[logKey].setWeights) {
+            delete appState.logs[logKey].setWeights[String(index)];
+            if (Object.keys(appState.logs[logKey].setWeights).length === 0) {
+                delete appState.logs[logKey].setWeights;
+            }
+        }
+        const blockKey = `${logKey}:${index}`;
+        document.querySelectorAll(`input[data-set-weight-input="1"][data-block-key="${CSS.escape(blockKey)}"]`)
+            .forEach(inp => { inp.value = nextVal; });
+        refreshBlockSetsDom(logKey, index, setCount);
+    }
+
     return changed;
 }
 
 export function handleWeightInputDebounced(inputEl) {
     const logKey = inputEl.dataset.logKey;
     const index = parseInt(inputEl.dataset.blockIndex, 10);
+    const setCount = parseInt(inputEl.dataset.setCount, 10) || 1;
     if (!logKey || isNaN(index)) return;
 
-    applyWeightValueInMemory(logKey, inputEl.value, index);
+    applyWeightValueInMemory(logKey, inputEl.value, index, setCount);
     _hasPendingWeightInput = true;
 
     if (_weightInputDebounceTimer) clearTimeout(_weightInputDebounceTimer);
@@ -1445,9 +1662,10 @@ export function handleWeightInputDebounced(inputEl) {
 export function commitWeightInput(inputEl) {
     const logKey = inputEl.dataset.logKey;
     const index = parseInt(inputEl.dataset.blockIndex, 10);
+    const setCount = parseInt(inputEl.dataset.setCount, 10) || 1;
     if (!logKey || isNaN(index)) return;
 
-    const changed = applyWeightValueInMemory(logKey, inputEl.value, index);
+    const changed = applyWeightValueInMemory(logKey, inputEl.value, index, setCount);
     if (_weightInputDebounceTimer) {
         clearTimeout(_weightInputDebounceTimer);
         _weightInputDebounceTimer = null;
@@ -1456,6 +1674,143 @@ export function commitWeightInput(inputEl) {
         _hasPendingWeightInput = false;
         saveData();
     }
+}
+
+export function toggleBlockSets(logKey, blockIndex, setCount = 2) {
+    if (!logKey || isNaN(blockIndex) || setCount < 2) return;
+    const blockKey = `${logKey}:${blockIndex}`;
+    const esc = CSS.escape(blockKey);
+    const drawer = document.querySelector(`[data-sets-drawer-for="${esc}"]`);
+    const btn = document.querySelector(`[data-sets-toggle-for="${esc}"]`);
+    const willOpen = !uiRuntime.openSetKeys.has(blockKey);
+
+    if (willOpen) uiRuntime.openSetKeys.add(blockKey);
+    else uiRuntime.openSetKeys.delete(blockKey);
+
+    if (drawer) drawer.classList.toggle('open', willOpen);
+    if (btn) {
+        btn.classList.toggle('is-open', willOpen);
+        btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+    }
+}
+
+function applySetWeightValueInMemory(logKey, blockIndex, setIndex, setCount, rawValue) {
+    if (!appState.logs[logKey]) appState.logs[logKey] = { done: false, weights: [], up: false };
+    const log = appState.logs[logKey];
+    if (!Array.isArray(log.weights)) log.weights = [];
+
+    const nextVal = String(rawValue ?? '');
+    let parentVal = log.weights[blockIndex] ?? '';
+
+    const currentSets = getBlockSetWeights(log, blockIndex, setCount, parentVal);
+    const prevVal = currentSets[setIndex] ?? '';
+    const changed = String(prevVal) !== nextVal;
+
+    currentSets[setIndex] = nextVal;
+
+    // Se il carico padre era vuoto e viene inserito un carico nella prima serie compilata, imposta quello come padre (mai media)
+    if (String(parentVal).trim() === '' && nextVal.trim() !== '') {
+        parentVal = nextVal;
+        log.weights[blockIndex] = parentVal;
+        const parentInput = document.querySelector(
+            `input[data-weight-input="1"][data-log-key="${CSS.escape(logKey)}"][data-block-index="${blockIndex}"]`
+        );
+        if (parentInput) parentInput.value = parentVal;
+    }
+
+    // Se tutte le serie hanno lo stesso identico carico non vuoto, riallinea il padre e toglie il glow
+    const firstNonEmpty = currentSets[0];
+    const allIdentical = firstNonEmpty.trim() !== '' && currentSets.every(v => areWeightsEqual(v, firstNonEmpty));
+
+    if (allIdentical) {
+        if (!areWeightsEqual(parentVal, firstNonEmpty)) {
+            log.weights[blockIndex] = firstNonEmpty;
+            const parentInput = document.querySelector(
+                `input[data-weight-input="1"][data-log-key="${CSS.escape(logKey)}"][data-block-index="${blockIndex}"]`
+            );
+            if (parentInput) parentInput.value = firstNonEmpty;
+        }
+        if (log.setWeights) {
+            delete log.setWeights[String(blockIndex)];
+            if (Object.keys(log.setWeights).length === 0) delete log.setWeights;
+        }
+    } else if (currentSets.every(v => areWeightsEqual(v, parentVal))) {
+        if (log.setWeights) {
+            delete log.setWeights[String(blockIndex)];
+            if (Object.keys(log.setWeights).length === 0) delete log.setWeights;
+        }
+    } else {
+        if (!log.setWeights || typeof log.setWeights !== 'object') log.setWeights = {};
+        log.setWeights[String(blockIndex)] = currentSets;
+    }
+
+    if (log.carried && changed) {
+        log.carried = false;
+        const badge = document.querySelector(`[data-carried-for="${CSS.escape(logKey)}"]`);
+        if (badge) badge.remove();
+    }
+
+    refreshBlockSetsDom(logKey, blockIndex, setCount);
+    return changed;
+}
+
+export function handleSetWeightInputDebounced(inputEl) {
+    const logKey = inputEl.dataset.logKey;
+    const blockIndex = parseInt(inputEl.dataset.blockIndex, 10);
+    const setIndex = parseInt(inputEl.dataset.setIndex, 10);
+    const setCount = parseInt(inputEl.dataset.setCount, 10) || 2;
+    if (!logKey || isNaN(blockIndex) || isNaN(setIndex)) return;
+
+    applySetWeightValueInMemory(logKey, blockIndex, setIndex, setCount, inputEl.value);
+    _hasPendingSetWeightInput = true;
+
+    if (_setWeightInputDebounceTimer) clearTimeout(_setWeightInputDebounceTimer);
+    _setWeightInputDebounceTimer = setTimeout(() => {
+        _setWeightInputDebounceTimer = null;
+        _hasPendingSetWeightInput = false;
+        saveData();
+    }, WEIGHT_INPUT_DEBOUNCE_MS);
+}
+
+export function commitSetWeightInput(inputEl) {
+    const logKey = inputEl.dataset.logKey;
+    const blockIndex = parseInt(inputEl.dataset.blockIndex, 10);
+    const setIndex = parseInt(inputEl.dataset.setIndex, 10);
+    const setCount = parseInt(inputEl.dataset.setCount, 10) || 2;
+    if (!logKey || isNaN(blockIndex) || isNaN(setIndex)) return;
+
+    const changed = applySetWeightValueInMemory(logKey, blockIndex, setIndex, setCount, inputEl.value);
+    if (_setWeightInputDebounceTimer) {
+        clearTimeout(_setWeightInputDebounceTimer);
+        _setWeightInputDebounceTimer = null;
+    }
+    if (changed || _hasPendingSetWeightInput) {
+        _hasPendingSetWeightInput = false;
+        saveData();
+    }
+}
+
+export function resetBlockSetWeights(logKey, blockIndex, setCount = 2) {
+    if (!logKey || isNaN(blockIndex)) return;
+    if (_setWeightInputDebounceTimer) {
+        clearTimeout(_setWeightInputDebounceTimer);
+        _setWeightInputDebounceTimer = null;
+    }
+    _hasPendingSetWeightInput = false;
+
+    const log = appState.logs[logKey];
+    const parentVal = log?.weights?.[blockIndex] ?? '';
+    if (log?.setWeights) {
+        delete log.setWeights[String(blockIndex)];
+        if (Object.keys(log.setWeights).length === 0) delete log.setWeights;
+    }
+
+    const blockKey = `${logKey}:${blockIndex}`;
+    document.querySelectorAll(`input[data-set-weight-input="1"][data-block-key="${CSS.escape(blockKey)}"]`)
+        .forEach(inp => { inp.value = parentVal; });
+
+    refreshBlockSetsDom(logKey, blockIndex, setCount);
+    saveData();
 }
 
 export function toggleExerciseNote(logKey) {
@@ -1579,6 +1934,7 @@ export function changeWeek(delta) {
     const newWeek = appState.week + delta;
     if (newWeek >= 0 && newWeek <= getProgramWeekCount()) {
         uiRuntime.openNoteKeys.clear();
+        uiRuntime.openSetKeys.clear();
         appState.week = newWeek;
         saveData();
         hooks.renderApp();
@@ -1588,6 +1944,7 @@ export function changeWeek(delta) {
 export function jumpToWeek(weekNum) {
     if (weekNum >= 0 && weekNum <= getProgramWeekCount()) {
         uiRuntime.openNoteKeys.clear();
+        uiRuntime.openSetKeys.clear();
         appState.week = weekNum;
         saveData();
         hooks.renderApp();
