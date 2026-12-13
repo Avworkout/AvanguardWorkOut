@@ -98,6 +98,11 @@ export const api = {
         adminCode: '',
     }),
 
+    getTemplates: () => apiRequest('/api/templates'),
+    createTemplate: (payload) => apiRequest('/api/templates', { method: 'POST', body: payload }),
+    updateTemplate: (payload) => apiRequest('/api/templates', { method: 'PATCH', body: payload }),
+    deleteTemplate: (id) => apiRequest(`/api/templates?id=${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
     getDashboard: (q = '') => {
         const qs = q ? `?q=${encodeURIComponent(q)}` : '';
         return apiRequest(`/api/dashboard${qs}`);

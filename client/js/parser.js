@@ -1,8 +1,8 @@
 /* ====================================================================
-   AVANGUARD WORKOUT v3.1 — PARSER BLOCCHI, RECUPERI, S0-S9 & REPORT
+   AVANGUARD WORKOUT v3.1 — PARSER BLOCCHI, RECUPERI, S0-S12 & REPORT
    ==================================================================== */
 
-import { DEFAULT_PROGRAM_WEEKS, detectDayIcon } from './config.js';
+import { MIN_PROGRAM_WEEKS, detectDayIcon } from './config.js';
 import { appState, getProgramWeekCount } from './state.js';
 
 export function normalizeRestLabel(str) {
@@ -214,7 +214,7 @@ export function summarizeWeeklyProgression(exOrParsed) {
 export function applyProgressionAndRestsToExercise(ex, targets, rests, { week0Target = undefined, week0Rests = undefined, clearWeek0 = false } = {}) {
     const cleanTargets = [];
     const cleanRests = [];
-    const weekCount = Math.max(DEFAULT_PROGRAM_WEEKS, getProgramWeekCount(), Array.isArray(targets) ? targets.length : 0);
+    const weekCount = Math.max(MIN_PROGRAM_WEEKS, getProgramWeekCount(), Array.isArray(targets) ? targets.length : 0);
 
     for (let i = 0; i < weekCount; i++) {
         const fallbackTarget = cleanTargets[i - 1] || targets?.[0] || '3x10';
@@ -265,7 +265,7 @@ export function parseWeeklyProgressionSpec(rawSpec) {
     const segments = String(rawSpec || '').split(/[|;]/).map(s => s.trim()).filter(Boolean);
     if (segments.length === 0) return null;
 
-    const weekSegRegex = /^(?:sett\.?|settimana|s|w)\s*([0-9])(?:\s*[-–—]\s*(?:s|w)?\s*([0-9]))?\s*[:\-]\s*(.+)$/i;
+    const weekSegRegex = /^(?:sett\.?|settimana|s|w)\s*(\d{1,2})(?:\s*[-–—]\s*(?:s|w)?\s*(\d{1,2}))?\s*[:\-]\s*(.+)$/i;
     const matched = [];
 
     for (const seg of segments) {
@@ -336,7 +336,7 @@ export function parseExerciseLine(line) {
     let cleaned = line.replace(/^[\-\*•\d\.\)\s]+(?=[A-Za-zÀ-ÿ])/, '').trim();
     if (!cleaned) cleaned = line.trim();
 
-    const weekStartMatch = cleaned.match(/^(.*?)(?:\s*[-–—:|]\s*|\s+)((?:sett\.?|settimana|s|w)\s*[0-9](?:\s*[-–—]\s*(?:s|w)?\s*[0-9])?\s*[:\-].+)$/i);
+    const weekStartMatch = cleaned.match(/^(.*?)(?:\s*[-–—:|]\s*|\s+)((?:sett\.?|settimana|s|w)\s*\d{1,2}(?:\s*[-–—]\s*(?:s|w)?\s*\d{1,2})?\s*[:\-].+)$/i);
     if (weekStartMatch && weekStartMatch[1].trim()) {
         const weekly = parseWeeklyProgressionSpec(weekStartMatch[2].trim());
         if (weekly) {

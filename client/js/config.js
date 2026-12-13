@@ -8,12 +8,17 @@ export const DIRTY_KEY = 'avanguard_dirty';
 export const CLOUD_DEBOUNCE_MS = 4000;
 export const WEIGHT_INPUT_DEBOUNCE_MS = 500;
 
+
+export const MIN_PROGRAM_WEEKS = 1;
 export const DEFAULT_PROGRAM_WEEKS = 6;
-export const MAX_PROGRAM_WEEKS = 9;
+export const MAX_PROGRAM_WEEKS = 12;
+
 export const NAV_TABS_ORDER = ['workout', 'weight', 'report', 'settings'];
 
 export const MAX_PDF_IMPORT_BYTES = 3 * 1024 * 1024;
 export const MAX_AI_IMAGES = 5;
+
+
 
 export const THEMES = {
     red:       { label: 'Crimson',     400: '#fb7185', 500: '#f43f5e', 600: '#e11d48', 700: '#be123c', rgb: '244, 63, 94',   contrast: '#ffffff' },

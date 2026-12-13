@@ -1,5 +1,5 @@
 /* ====================================================================
-   AVANGUARD WORKOUT v3.1 — CLOUD SYNC OFFLINE-SAFE, BACKUP & APRI NUOVO
+   AVANGUARD WORKOUT v3.2 — CLOUD SYNC STRICT PT-ONLY & REVOCA ISTANTANEA
    ==================================================================== */
 
 import {
@@ -7,7 +7,6 @@ import {
     STORAGE_KEY,
     CLOUD_DEBOUNCE_MS,
     UI_SVG,
-    escapeHtml,
 } from './config.js';
 
 import {
@@ -23,9 +22,60 @@ import {
     persistLocalOnly,
 } from './state.js';
 
+const SESSION_CHECK_INTERVAL_MS = 30000;
+const SESSION_CHECK_MIN_GAP_MS = 10000;
+
 let _cloudDebounceTimer = null;
 let _cloudSyncInFlight = false;
 let _cloudSyncQueued = false;
+let _sessionWatchTimer = null;
+let _sessionCheckInFlight = false;
+let _lastSessionCheckAt = 0;
+let _isRevoking = false;
+
+export function revokeLocalSession({ notify = true, message = '' } = {}) {
+    if (_isRevoking) return;
+    _isRevoking = true;
+
+    try {
+        if (_cloudDebounceTimer) {
+            clearTimeout(_cloudDebounceTimer);
+            _cloudDebounceTimer = null;
+        }
+        _cloudSyncQueued = false;
+        hooks.flushPendingInputs?.();
+        hooks.stopRestTimer?.(true);
+        hooks.closeAllPopovers?.();
+        hooks.closeModal?.('dislike-ex-modal');
+
+        uiRuntime.openNoteKeys.clear();
+        uiRuntime.openSetKeys.clear();
+        uiRuntime.activeDayId = null;
+
+        replaceAppState(createBlankAppState({ keepAppearance: true }));
+        try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+        setLocalDirty(false);
+
+        const cloudInput = document.getElementById('cloud-sync-key');
+        if (cloudInput) cloudInput.value = '';
+        const gateInput = document.getElementById('access-gate-input');
+        if (gateInput) gateInput.value = '';
+
+        updateCloudStatusUi('ok');
+        hooks.applyAppearance();
+        hooks.renderApp();
+
+        if (notify) {
+            hooks.showToast(
+                message || 'Codice non più valido o rigenerato dal Personal Trainer.',
+                'err',
+                4200
+            );
+        }
+    } finally {
+        _isRevoking = false;
+    }
+}
 
 export function saveData({ immediate = false, touch = true } = {}) {
     if (touch) {
@@ -84,19 +134,21 @@ export async function flushCloudSync({ keepalive = false } = {}) {
 
     _cloudSyncInFlight = true;
     let lastOk = true;
+    let wasRevoked = false;
 
     try {
         do {
             _cloudSyncQueued = false;
             updateCloudStatusUi('syncing');
 
+            const sentKey = appState.syncKey;
             const sentUpdatedAt = Number(appState.updatedAt) || 0;
             const payloadStr = JSON.stringify({ state: appState });
             const fetchOpts = {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'x-sync-key': appState.syncKey,
+                    'x-sync-key': sentKey,
                 },
                 body: payloadStr,
             };
@@ -105,6 +157,16 @@ export async function flushCloudSync({ keepalive = false } = {}) {
             }
 
             const res = await fetch('/api/sync', fetchOpts);
+
+            if (res.status === 401) {
+                lastOk = false;
+                wasRevoked = true;
+                if (appState.syncKey === sentKey) {
+                    revokeLocalSession({ notify: true });
+                }
+                break;
+            }
+
             if (!res.ok) {
                 console.error('Errore salvataggio cloud:', res.status, await res.text().catch(() => ''));
                 lastOk = false;
@@ -117,11 +179,11 @@ export async function flushCloudSync({ keepalive = false } = {}) {
             }
         } while (_cloudSyncQueued && navigator.onLine);
 
-        if (lastOk) {
+        if (lastOk && !wasRevoked) {
             if (!navigator.onLine) updateCloudStatusUi('offline');
             else updateCloudStatusUi(isLocalDirty() ? 'pending' : 'ok');
         }
-        return { ok: lastOk };
+        return { ok: lastOk, revoked: wasRevoked };
     } catch (e) {
         console.error('Errore salvataggio cloud:', e);
         updateCloudStatusUi(navigator.onLine ? 'error' : 'offline');
@@ -131,28 +193,38 @@ export async function flushCloudSync({ keepalive = false } = {}) {
     }
 }
 
-export async function fetchCloudState() {
-    if (!CLOUD_ENABLED || !appState.syncKey) return { ok: false, state: null };
+export async function fetchCloudState(overrideKey = null) {
+    const keyToUse = String(overrideKey !== null ? overrideKey : appState.syncKey || '').trim();
+    if (!CLOUD_ENABLED || !keyToUse) return { ok: false, state: null };
     if (!navigator.onLine) {
-        updateCloudStatusUi('offline');
+        if (overrideKey === null) updateCloudStatusUi('offline');
         return { ok: false, offline: true, state: null };
     }
-    updateCloudStatusUi('syncing');
+    if (overrideKey === null) updateCloudStatusUi('syncing');
     try {
         const res = await fetch('/api/sync', {
             method: 'GET',
-            headers: { 'x-sync-key': appState.syncKey },
+            headers: { 'x-sync-key': keyToUse },
         });
+        if (res.status === 401) {
+            const errData = await res.json().catch(() => null);
+            return {
+                ok: false,
+                invalidCode: true,
+                error: errData?.error || 'Codice non valido.',
+                state: null,
+            };
+        }
         if (!res.ok) {
             console.error('Errore scaricamento cloud:', res.status, await res.text().catch(() => ''));
-            updateCloudStatusUi('error');
+            if (overrideKey === null) updateCloudStatusUi('error');
             return { ok: false, state: null };
         }
         const data = await res.json();
         return { ok: true, state: (data && data.state) ? data.state : null };
     } catch (e) {
         console.error('Errore scaricamento cloud:', e);
-        updateCloudStatusUi(navigator.onLine ? 'error' : 'offline');
+        if (overrideKey === null) updateCloudStatusUi(navigator.onLine ? 'error' : 'offline');
         return { ok: false, state: null };
     }
 }
@@ -162,29 +234,32 @@ export async function syncWithCloud({ isManualConnect = false } = {}) {
 
     const activeSyncKey = appState.syncKey;
     const fetched = await fetchCloudState();
+
+    if (fetched.invalidCode) {
+        if (!isManualConnect && appState.syncKey === activeSyncKey) {
+            revokeLocalSession({ notify: true });
+        }
+        return { ok: false, action: 'revoked', invalidCode: true };
+    }
+
     if (!fetched.ok) return { ok: false, action: 'error' };
 
     const cloudState = fetched.state;
+    if (!cloudState) {
+        if (!isManualConnect && appState.syncKey === activeSyncKey) {
+            revokeLocalSession({ notify: true });
+        }
+        return { ok: false, action: 'revoked', invalidCode: true };
+    }
+
     const dirty = isLocalDirty();
     const localEmpty = !hasMeaningfulLocalData(appState);
     const localTs = Number(appState.updatedAt) || 0;
-
-    if (!cloudState) {
-        if (!localEmpty || dirty) {
-            if (!appState.updatedAt) appState.updatedAt = Date.now();
-            setLocalDirty(true);
-            persistLocalOnly();
-            const pushRes = await flushCloudSync();
-            return { ok: pushRes.ok, action: 'pushed' };
-        }
-        updateCloudStatusUi('ok');
-        return { ok: true, action: 'noop' };
-    }
-
     const cloudTs = Number(cloudState.updatedAt) || 0;
 
     if (dirty && localTs > cloudTs && !(isManualConnect && localEmpty)) {
         const pushRes = await flushCloudSync();
+        if (pushRes.revoked) return { ok: false, action: 'revoked', invalidCode: true };
         return { ok: pushRes.ok, action: 'pushed' };
     }
 
@@ -202,166 +277,162 @@ export async function syncWithCloud({ isManualConnect = false } = {}) {
     return { ok: true, action: 'noop' };
 }
 
-export async function saveCloudKey() {
-    const key = document.getElementById('cloud-sync-key').value.trim();
-    if (key.length < 4) {
-        alert('Inserisci una chiave di almeno 4 caratteri!');
-        return;
-    }
-    appState.syncKey = key;
-    persistLocalOnly();
-
-    if (CLOUD_ENABLED) {
-        const res = await syncWithCloud({ isManualConnect: true });
-        if (!res.ok) {
-            alert('Connessione a /api/sync non riuscita. I dati locali restano al sicuro.');
-        }
-    } else {
-        updateCloudStatusUi('ok');
-    }
-    hooks.renderApp();
-}
-
-export function openNewAccountModal() {
-    const keyInput = document.getElementById('new-account-sync-key');
-    const nameInput = document.getElementById('new-account-user-name');
-    const banner = document.getElementById('new-account-status-banner');
-    if (keyInput) keyInput.value = '';
-    if (nameInput) nameInput.value = '';
-
-    if (banner) {
-        if (CLOUD_ENABLED && appState.syncKey) {
-            banner.className = 'new-account-notice is-safe mb-3.5';
-            banner.innerHTML = `L'account attuale (<code>${escapeHtml(appState.syncKey)}</code>) resta salvato sul cloud. Puoi tornarci in qualsiasi momento reinserendo la stessa chiave.`;
-        } else if (hasMeaningfulLocalData(appState)) {
-            banner.className = 'new-account-notice is-warn mb-3.5';
-            banner.innerHTML = `<strong>Attenzione:</strong> non hai una chiave Cloud attiva. I dati presenti solo su questo dispositivo verranno azzerati (esporta prima un backup JSON se vuoi conservarli).`;
-        } else {
-            banner.className = 'new-account-notice mb-3.5';
-            banner.textContent = 'Inserisci una nuova chiave per iniziare un account pulito sul cloud, oppure apri una pagina vuota in locale.';
-        }
+export async function verifySessionAlive({ force = false } = {}) {
+    if (!CLOUD_ENABLED || !appState.syncKey || !navigator.onLine) return { ok: true, skipped: true };
+    if (_sessionCheckInFlight || _isRevoking) return { ok: true, skipped: true };
+    if (!force && (Date.now() - _lastSessionCheckAt) < SESSION_CHECK_MIN_GAP_MS) {
+        return { ok: true, skipped: true };
     }
 
-    hooks.openModal('new-account-modal');
-    setTimeout(() => keyInput?.focus(), 80);
-}
-
-export function generateRandomSyncKey() {
-    const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
-    const part = (len) => {
-        const bytes = new Uint8Array(len);
-        if (window.crypto?.getRandomValues) window.crypto.getRandomValues(bytes);
-        else for (let i = 0; i < len; i++) bytes[i] = Math.floor(Math.random() * 256);
-        return Array.from(bytes, b => chars[b % chars.length]).join('');
-    };
-    const input = document.getElementById('new-account-sync-key');
-    if (input) {
-        input.value = `avg-${part(4)}-${part(4)}`;
-        input.focus();
-        input.select();
-    }
-}
-
-export async function confirmNewAccount({ blankLocal = false } = {}) {
-    const keyInput = document.getElementById('new-account-sync-key');
-    const nameInput = document.getElementById('new-account-user-name');
-    const confirmBtn = document.getElementById('new-account-confirm-btn');
-    const blankBtn = document.getElementById('new-account-blank-btn');
-
-    const newKey = blankLocal ? '' : (keyInput?.value.trim() || '');
-    const initialName = nameInput?.value.trim() || '';
-    const prevSyncKey = appState.syncKey || '';
-
-    if (!blankLocal) {
-        if (newKey.length < 4) {
-            alert('Inserisci una chiave di almeno 4 caratteri, oppure usa "Apri pagina vuota senza chiave".');
-            keyInput?.focus();
-            return;
-        }
-        if (newKey === prevSyncKey) {
-            alert('Stai già usando questa chiave Cloud Sync. Inseriscine una diversa per aprire un nuovo utente.');
-            keyInput?.focus();
-            return;
-        }
-    }
-
-    if (!prevSyncKey && hasMeaningfulLocalData(appState)) {
-        const ok = confirm('I dati locali attuali non sono collegati a nessuna chiave cloud e verranno azzerati. Vuoi continuare?');
-        if (!ok) return;
-    }
-
-    if (confirmBtn) { confirmBtn.disabled = true; confirmBtn.textContent = 'Apertura in corso...'; }
-    if (blankBtn) blankBtn.disabled = true;
+    _sessionCheckInFlight = true;
+    _lastSessionCheckAt = Date.now();
+    const checkedKey = appState.syncKey;
 
     try {
-        if (hooks.flushPendingInputs()) {
+        const res = await fetch('/api/sync?check=1', {
+            method: 'GET',
+            headers: { 'x-sync-key': checkedKey },
+        });
+        if (res.status === 401) {
+            if (appState.syncKey === checkedKey) {
+                revokeLocalSession({ notify: true });
+            }
+            return { ok: false, revoked: true };
+        }
+        return { ok: res.ok };
+    } catch (_) {
+        return { ok: false, offline: !navigator.onLine };
+    } finally {
+        _sessionCheckInFlight = false;
+    }
+}
+
+export function startSessionWatch() {
+    if (_sessionWatchTimer) clearInterval(_sessionWatchTimer);
+    _sessionWatchTimer = setInterval(() => {
+        if (!document.hidden && navigator.onLine && appState.syncKey) {
+            verifySessionAlive();
+        }
+    }, SESSION_CHECK_INTERVAL_MS);
+}
+
+export async function connectWithCode(rawCode) {
+    const key = String(rawCode || '').trim();
+    if (key.length < 4) {
+        return { ok: false, error: 'Inserisci un codice valido fornito dal tuo Personal Trainer.' };
+    }
+    if (!navigator.onLine) {
+        return { ok: false, error: 'Sei offline. Serve connessione internet per verificare il codice.' };
+    }
+
+    updateCloudStatusUi('syncing');
+    const fetched = await fetchCloudState(key);
+
+    if (fetched.invalidCode || (fetched.ok && !fetched.state)) {
+        updateCloudStatusUi('ok');
+        return { ok: false, error: 'Codice non valido. Controlla il codice o richiedilo al tuo Personal Trainer.' };
+    }
+
+    if (!fetched.ok) {
+        updateCloudStatusUi('error');
+        return { ok: false, error: 'Impossibile verificare il codice ora. Riprova tra poco.' };
+    }
+
+    const isChangingAccount = appState.syncKey && appState.syncKey !== key;
+    if (isChangingAccount) {
+        hooks.stopRestTimer?.(true);
+        hooks.closeAllPopovers?.();
+        uiRuntime.openNoteKeys.clear();
+        uiRuntime.openSetKeys.clear();
+        uiRuntime.activeDayId = null;
+        replaceAppState(createBlankAppState({ keepAppearance: true }));
+    }
+
+    appState.syncKey = key;
+    mergeStateSafely(fetched.state);
+    appState.syncKey = key;
+    persistLocalOnly();
+    setLocalDirty(false);
+
+    const cloudInput = document.getElementById('cloud-sync-key');
+    if (cloudInput) cloudInput.value = key;
+
+    hooks.applyAppearance();
+    updateCloudStatusUi('ok');
+    hooks.renderApp();
+    hooks.switchTab('workout');
+    hooks.showToast('Scheda sincronizzata!', 'ok');
+    return { ok: true };
+}
+
+export async function saveCloudKey() {
+    const inputEl = document.getElementById('cloud-sync-key');
+    const res = await connectWithCode(inputEl?.value || '');
+    if (!res.ok) {
+        if (inputEl) inputEl.value = appState.syncKey || '';
+        hooks.showToast(res.error, 'err');
+        inputEl?.focus();
+    }
+}
+
+export async function manualSyncNow() {
+    if (!appState.syncKey) {
+        hooks.switchTab('settings', 'cloud-section');
+        return { ok: false };
+    }
+    if (!navigator.onLine) {
+        updateCloudStatusUi('offline');
+        hooks.showToast('Sei offline: i dati restano salvati in locale.', 'err');
+        return { ok: false, offline: true };
+    }
+
+    const btn = document.getElementById('header-sync-btn');
+    btn?.classList.add('sync-pulse');
+    try {
+        if (hooks.flushPendingInputs?.()) {
             appState.updatedAt = Date.now();
             setLocalDirty(true);
             persistLocalOnly();
         }
-        if (_cloudDebounceTimer) {
-            clearTimeout(_cloudDebounceTimer);
-            _cloudDebounceTimer = null;
+        const res = await syncWithCloud();
+        if (res.action === 'revoked') return res;
+        if (!res.ok) {
+            hooks.showToast('Errore sincronizzazione. Riprova tra poco.', 'err');
+            return res;
         }
-        if (CLOUD_ENABLED && prevSyncKey && isLocalDirty() && navigator.onLine) {
-            await flushCloudSync();
-        }
-
-        hooks.stopRestTimer(true);
-        hooks.closeAllPopovers();
-        uiRuntime.openNoteKeys.clear();
-        uiRuntime.openSetKeys.clear();
-        uiRuntime.activeDayId = null;
-
-        replaceAppState(createBlankAppState({ keepAppearance: true }));
-        try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
-        setLocalDirty(false);
-
-        const cloudInput = document.getElementById('cloud-sync-key');
-
-        if (blankLocal) {
-            if (initialName) {
-                const uid = 'u_' + Date.now();
-                appState.users.push({ id: uid, name: initialName, days: [] });
-                appState.currentUserId = uid;
-            }
-            if (cloudInput) cloudInput.value = '';
-            persistLocalOnly();
-            updateCloudStatusUi('ok');
+        if (res.action === 'pulled') {
+            hooks.renderApp();
+            hooks.showToast('Scheda aggiornata dal Coach!', 'ok');
+        } else if (res.action === 'pushed') {
+            hooks.showToast('Progressi salvati sul cloud!', 'ok');
         } else {
-            appState.syncKey = newKey;
-            if (cloudInput) cloudInput.value = newKey;
-            persistLocalOnly();
-
-            if (CLOUD_ENABLED) {
-                const res = await syncWithCloud({ isManualConnect: true });
-                if (!res.ok) {
-                    alert('Nuova sessione aperta in locale, ma la connessione a /api/sync non è riuscita.');
-                } else if (res.action === 'noop' && initialName) {
-                    const uid = 'u_' + Date.now();
-                    appState.users.push({ id: uid, name: initialName, days: [] });
-                    appState.currentUserId = uid;
-                    await saveData({ immediate: true });
-                }
-            } else {
-                if (initialName) {
-                    const uid = 'u_' + Date.now();
-                    appState.users.push({ id: uid, name: initialName, days: [] });
-                    appState.currentUserId = uid;
-                    persistLocalOnly();
-                }
-                updateCloudStatusUi('ok');
-            }
+            hooks.showToast('Scheda già aggiornata.', 'ok');
         }
-
-        hooks.closeModal('new-account-modal');
-        hooks.applyAppearance();
-        hooks.renderApp();
-        hooks.switchTab('workout');
+        return res;
     } finally {
-        if (confirmBtn) { confirmBtn.disabled = false; confirmBtn.textContent = 'Apri con questa chiave'; }
-        if (blankBtn) blankBtn.disabled = false;
+        btn?.classList.remove('sync-pulse');
     }
+}
+
+export async function disconnectAccount() {
+    const confirmed = await hooks.showConfirm({
+        title: 'Disconnetti scheda',
+        message: 'Vuoi uscire da questo codice? I tuoi progressi restano al sicuro sul cloud e potrai rientrare in qualsiasi momento.',
+        confirmText: 'Disconnetti',
+        danger: true,
+    });
+    if (!confirmed) return;
+
+    if (hooks.flushPendingInputs?.()) {
+        appState.updatedAt = Date.now();
+        setLocalDirty(true);
+        persistLocalOnly();
+    }
+    if (appState.syncKey && isLocalDirty() && navigator.onLine) {
+        await flushCloudSync();
+    }
+    revokeLocalSession({ notify: false });
+    hooks.showToast('Disconnesso. Inserisci un nuovo codice PT.', 'ok');
 }
 
 export function updateCloudStatusUi(status = 'ok') {
@@ -409,42 +480,4 @@ export function updateCloudStatusUi(status = 'ok') {
         icon.style.color = '#10b981';
         if (badge) { badge.textContent = 'Connesso'; badge.style.color = '#10b981'; }
     }
-}
-
-export function downloadJsonBackup() {
-    const stamp = new Date().toISOString().slice(0, 10);
-    const blob = new Blob([JSON.stringify(appState, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `avanguard_backup_${stamp}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-}
-
-export function importJsonBackup(event) {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = async (e) => {
-        try {
-            const parsed = JSON.parse(e.target.result);
-            if (!parsed || !Array.isArray(parsed.users)) {
-                alert('File JSON non valido.');
-                return;
-            }
-            if (!confirm('Ripristinare i dati da questo backup? I dati correnti verranno sostituiti.')) return;
-            const currentKey = appState.syncKey;
-            mergeStateSafely(parsed);
-            if (!appState.syncKey && currentKey) appState.syncKey = currentKey;
-            hooks.applyAppearance();
-            await saveData({ immediate: true });
-            hooks.renderApp();
-            alert('Backup ripristinato correttamente!');
-        } catch (_) {
-            alert('Impossibile leggere il file JSON.');
-        }
-    };
-    reader.readAsText(file);
-    event.target.value = '';
 }

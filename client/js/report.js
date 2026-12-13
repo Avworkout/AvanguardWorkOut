@@ -3,7 +3,7 @@
    ==================================================================== */
 
 import { UI_SVG } from './config.js';
-import { appState, uiRuntime, getProgramWeekCount, getCurrentUser } from './state.js';
+import { appState, uiRuntime, hooks, getProgramWeekCount, getCurrentUser } from './state.js';
 import {
     parseTargetBlocks,
     parseTargetAndRests,
@@ -111,6 +111,7 @@ export function copyExport() {
         if (!btn) return;
         const original = btn.innerHTML;
         btn.innerHTML = `${UI_SVG.check} Copiato!`;
+        hooks.showToast('Report copiato negli appunti!', 'ok');
         setTimeout(() => { btn.innerHTML = original; }, 1500);
     });
 }

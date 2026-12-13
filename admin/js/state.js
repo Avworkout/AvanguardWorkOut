@@ -1,7 +1,6 @@
 /* ====================================================================
-   AVANGUARD PT v3.2 — STATO GLOBALE DASHBOARD, MUSCOLI & HELPER UI
+    AVANGUARD PT v3.2 — STATO GLOBALE DASHBOARD, MUSCOLI & HELPER UI
    ==================================================================== */
-
 export const MUSCLE_META = [
     { slug: 'chest',      label: 'Pettorali',   side: 'front' },
     { slug: 'shoulders',  label: 'Spalle',      side: 'both'  },
@@ -32,7 +31,9 @@ function createInitialState() {
     const todayIso = getLocalIsoDate();
     const curMonth = getCurrentMonthKey();
 
+
     return {
+        templates: [],
         trainer: null,
         activeView: 'dashboard',
         loading: {
@@ -92,6 +93,7 @@ function createInitialState() {
             start_date: todayIso,
             recontact_date: '',
             previewMode: 'app',
+            heatmapMuscle: null,
             activeEditorTab: 'day', // 'notes' | 'day'
             activeDayIdx: 0,
             days: [],

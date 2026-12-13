@@ -231,7 +231,7 @@ export async function exportPlanToPdf(clientName, plan, coachName = '', pdfLogoU
         const BORDER = [219, 226, 236];
         const ZEBRA = [248, 250, 252];
 
-        const totalWeeks = Math.max(6, Math.min(9, Number(plan?.total_weeks) || 6));
+        const totalWeeks = Math.max(1, Math.min(12, Number(plan?.total_weeks) || 6));
         const days = Array.isArray(plan?.days_json) ? plan.days_json : [];
         const hasWeek0 = days.some(d => (d.exercises || []).some(ex => !!ex.week0Target));
         const weekCols = hasWeek0
@@ -242,9 +242,9 @@ export async function exportPlanToPdf(clientName, plan, coachName = '', pdfLogoU
         const logoPng = await loadLogoBadgeDataUrl(effectivePdfLogo);
 
         // Calcolo larghezze colonne
-        const exColW = weekCols.length >= 8 ? 58 : 66;
+        const exColW = weekCols.length >= 11 ? 48 : (weekCols.length >= 8 ? 56 : 66);
         const weekColW = (contentW - exColW) / weekCols.length;
-        const cellFontSize = weekCols.length >= 8 ? 7.3 : 8.2;
+        const cellFontSize = weekCols.length >= 11 ? 6.4 : (weekCols.length >= 8 ? 7.2 : 8.2);8.2;
 
         // ---------- HEADER PRINCIPALE PAGINA 1 ----------
         doc.setFillColor(...DARK);

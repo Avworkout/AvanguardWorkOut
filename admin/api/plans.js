@@ -23,7 +23,12 @@ const VALID_NOTE_CATEGORIES = new Set(['stretching', 'mobility', 'warmup', 'appr
 function sanitizeTotalWeeks(val, fallback = 6) {
     const n = Number(val);
     if (!Number.isInteger(n)) return fallback;
-    return Math.max(6, Math.min(9, n));
+    return Math.max(1, Math.min(12, n));
+}
+
+function computeDefaultRecontactDate(startDate, totalWeeks) {
+    const offsetDays = totalWeeks <= 1 ? 5 : (totalWeeks * 7) - 7;
+    return addDaysIso(startDate, offsetDays);
 }
 
 function sanitizeDaysJson(daysJson) {
@@ -246,7 +251,7 @@ module.exports = async (req, res) => {
                 ? body.start_date.trim()
                 : todayIsoDate();
 
-            const defaultRecontact = addDaysIso(startDate, (totalWeeks * 7) - 7);
+            const defaultRecontact = computeDefaultRecontactDate(startDate, totalWeeks)
             const recontactDate = (typeof body.recontact_date === 'string' && isValidIsoDate(body.recontact_date.trim()))
                 ? body.recontact_date.trim()
                 : defaultRecontact;
@@ -345,7 +350,7 @@ module.exports = async (req, res) => {
             } else if (body.start_date !== undefined || body.total_weeks !== undefined) {
                 const effStart = patchPayload.start_date || existing.start_date;
                 const effWeeks = patchPayload.total_weeks || existing.total_weeks;
-                patchPayload.recontact_date = addDaysIso(effStart, (effWeeks * 7) - 7);
+                patchPayload.recontact_date = computeDefaultRecontactDate(effStart, effWeeks);
             }
 
             if (body.channel !== undefined || body.price !== undefined) {

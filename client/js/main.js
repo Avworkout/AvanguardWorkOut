@@ -6,13 +6,11 @@ import { CLOUD_ENABLED, STORAGE_KEY } from './config.js';
 import { appState, registerHooks, mergeStateSafely } from './state.js';
 import {
     syncWithCloud,
+    startSessionWatch,
     saveCloudKey,
-    openNewAccountModal,
-    generateRandomSyncKey,
-    confirmNewAccount,
+    manualSyncNow,
+    disconnectAccount,
     updateCloudStatusUi,
-    downloadJsonBackup,
-    importJsonBackup,
 } from './sync.js';
 import {
     toggleRestTimerPause,
@@ -72,6 +70,9 @@ import {
     closeModal,
     closeAllPopovers,
     setupDelegatedEvents,
+    showToast,
+    showConfirm,
+    initPullToRefresh,
 } from './ui.js';
 
 // Collega i callback condivisi tra i moduli (zero import circolari)
@@ -84,6 +85,8 @@ registerHooks({
     closeAllPopovers,
     stopRestTimer,
     flushPendingInputs: flushPendingWorkoutInputs,
+    showToast,
+    showConfirm,
 });
 
 // Espone gli handler richiamati dagli attributi inline di index.html
@@ -126,11 +129,8 @@ Object.assign(window, {
     setTheme,
     setMode,
     saveCloudKey,
-    downloadJsonBackup,
-    importJsonBackup,
-    openNewAccountModal,
-    generateRandomSyncKey,
-    confirmNewAccount,
+    manualSyncNow,
+    disconnectAccount,
     adjustRestTimer,
     toggleRestTimerPause,
     stopRestTimer,
@@ -159,6 +159,8 @@ async function init() {
     renderThemeSwatches();
     applyAppearance();
     setupDelegatedEvents();
+    initPullToRefresh();
+    startSessionWatch();
     renderApp();
 
     if (CLOUD_ENABLED && appState.syncKey) {

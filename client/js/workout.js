@@ -3,6 +3,7 @@
    ==================================================================== */
 
 import {
+    MIN_PROGRAM_WEEKS,
     DEFAULT_PROGRAM_WEEKS,
     MAX_PROGRAM_WEEKS,
     WEIGHT_INPUT_DEBOUNCE_MS,
@@ -234,10 +235,10 @@ export function renderProgramWeeksSetting() {
         addBtn.setAttribute('aria-label', atLimit ? 'Hai già raggiunto 9 settimane' : `Estendi il ciclo a ${count + 1} settimane`);
     }
     if (removeBtn) {
-        const atMinimum = count <= DEFAULT_PROGRAM_WEEKS;
+        const atMinimum = count <= MIN_PROGRAM_WEEKS;
         removeBtn.disabled = atMinimum;
         removeBtn.textContent = atMinimum ? 'Minimo raggiunto' : 'Rimuovi 1 settimana';
-        removeBtn.setAttribute('aria-label', atMinimum ? 'Il ciclo non può scendere sotto 6 settimane' : `Riduci il ciclo a ${count - 1} settimane`);
+        removeBtn.setAttribute('aria-label', atMinimum ? 'Il ciclo non può scendere sotto 1 settimana' : `Riduci il ciclo a ${count - 1} settimane`);
     }
     if (noteEl) {
         const limitMessage = count >= MAX_PROGRAM_WEEKS
@@ -273,7 +274,7 @@ export function addProgramWeek() {
 
 export function removeProgramWeek() {
     const current = getProgramWeekCount();
-    if (current <= DEFAULT_PROGRAM_WEEKS) return;
+    if (current <= MIN_PROGRAM_WEEKS) return;
     const nextCount = current - 1;
     appState.totalWeeks = nextCount;
     const curUser = getCurrentUser();
@@ -435,7 +436,7 @@ export function renderWorkoutView(currentUser) {
            </div>`
         : '';
 
-    container.innerHTML = `
+        container.innerHTML = `
         ${week0BannerHtml}
 
         <div class="day-hero">
@@ -449,9 +450,6 @@ export function renderWorkoutView(currentUser) {
                         </div>
                     </div>
                 </div>
-                <button type="button" data-action="open-edit-day" data-day-id="${escapeHtml(day.id)}" class="icon-btn" title="Modifica giorno e icona">
-                    ${UI_SVG.edit}
-                </button>
             </div>
             <div class="progress-track">
                 <div class="progress-fill" style="width: ${pct}%;"></div>
@@ -460,7 +458,6 @@ export function renderWorkoutView(currentUser) {
 
         <div>${cardsHtml}</div>
     `;
-
     if (carriedAny) saveData();
 }
 
@@ -856,10 +853,9 @@ function renderEmptyState() {
                 <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10v4"/><path d="M21 10v4"/><rect x="5" y="7" width="3" height="10" rx="1"/><rect x="16" y="7" width="3" height="10" rx="1"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
             </div>
             <h2 class="text-lg font-black mb-1">Nessuna scheda attiva</h2>
-            <p class="text-muted mb-5 max-w-xs mx-auto text-xs leading-relaxed">Incolla tutta la tua scheda in una volta sola, crea il primo giorno oppure sincronizza dal cloud.</p>
+            <p class="text-muted mb-5 max-w-xs mx-auto text-xs leading-relaxed">Nessuna scheda attiva al momento. Quando il tuo Personal Trainer pubblicherà la scheda, tocca la nuvoletta in alto per aggiornarla.</p>
             <div class="flex flex-col gap-2 max-w-xs mx-auto">
-                <button type="button" data-action="open-import-plan" class="btn btn-primary">Incolla Scheda Intera</button>
-                <button type="button" data-action="open-cloud-settings" class="btn btn-ghost">Connetti Cloud Sync</button>
+                <button type="button" onclick="manualSyncNow()" class="btn btn-primary">Aggiorna scheda</button>
             </div>
         </div>
     `;
@@ -967,7 +963,7 @@ export function switchUser(userId) {
     appState.currentUserId = userId;
     const nextUser = getCurrentUser();
     if (nextUser && Number.isInteger(Number(nextUser.totalWeeks))) {
-        appState.totalWeeks = Math.max(DEFAULT_PROGRAM_WEEKS, Math.min(MAX_PROGRAM_WEEKS, Number(nextUser.totalWeeks)));
+        appState.totalWeeks = Math.max(MIN_PROGRAM_WEEKS, Math.min(MAX_PROGRAM_WEEKS, Number(nextUser.totalWeeks)));
         if (appState.week > appState.totalWeeks) appState.week = appState.totalWeeks;
     }
     uiRuntime.activeDayId = null;
@@ -1989,7 +1985,7 @@ export function saveDislikeFeedback() {
     const reasonEl = document.getElementById('dislike-ex-reason');
     const reason = String(reasonEl?.value || '').trim().slice(0, 400);
     if (!reason) {
-        alert('Scrivi brevemente perché questo esercizio non ti piace.');
+        hooks.showToast('Scrivi brevemente il motivo per il tuo Coach.', 'err');
         reasonEl?.focus();
         return;
     }
@@ -2009,6 +2005,7 @@ export function saveDislikeFeedback() {
     };
 
     saveData({ immediate: true });
+    hooks.showToast('Segnalazione inviata al Coach!', 'ok');
     hooks.closeModal('dislike-ex-modal');
     tempDislikeTarget = null;
     hooks.renderApp();

@@ -119,7 +119,7 @@ function validateStateSchema(state) {
     if (state.week !== undefined && (typeof state.week !== 'number' || !Number.isFinite(state.week) || state.week < 0 || state.week > 12)) {
         return 'Campo week non valido';
     }
-    if (state.totalWeeks !== undefined && (typeof state.totalWeeks !== 'number' || !Number.isInteger(state.totalWeeks) || state.totalWeeks < 6 || state.totalWeeks > 9)) {
+    if (state.totalWeeks !== undefined && (typeof state.totalWeeks !== 'number' || !Number.isInteger(state.totalWeeks) || state.totalWeeks < 1 || state.totalWeeks > 12)) {
         return 'Campo totalWeeks non valido';
     }
     return null;
@@ -250,7 +250,7 @@ function buildClientStatePayload(client, allPlansRaw, progress, feedbackRows, co
             : `Scheda ${activePlans.length - idx} - ${client.name || 'Atleta'}`,
         days: Array.isArray(plan.days_json) ? plan.days_json : [],
         clientNotes: Array.isArray(plan.client_notes) ? plan.client_notes : [],
-        totalWeeks: clampInt(plan.total_weeks, 6, 9, 6),
+        totalWeeks: clampInt(plan.total_weeks, 1, 12, 6),
         isPtPlan: true,
     }));
 
@@ -298,7 +298,7 @@ function buildClientStatePayload(client, allPlansRaw, progress, feedbackRows, co
     }
 
     const activeUserObj = users.find(u => u.id === currentUserId) || users[0] || null;
-    const activeTotalWeeks = clampInt(activeUserObj?.totalWeeks ?? newestPlan?.total_weeks, 6, 9, 6);
+    const activeTotalWeeks = clampInt(activeUserObj?.totalWeeks ?? newestPlan?.total_weeks, 1, 12, 6);
 
     // Rimappa eventuali log/pesi salvati col vecchio formato (client.id) verso la scheda corrispondente
     const oldestActivePlanId = activePlans.length > 0 ? activePlans[activePlans.length - 1].id : null;
@@ -396,7 +396,7 @@ module.exports = async (req, res) => {
     const headers = buildSupabaseHeaders(SERVICE_KEY);
 
     try {
-        // ---------- GET: lettura di tutte le schede attive (ZERO campi segreti PT) ----------
+        // ---------- GET: lettura di tutte le schede attive (solo codici emessi da un PT) ----------
         if (req.method === 'GET') {
             const clientUrl = `${SUPABASE_URL}/rest/v1/clients?client_code_hash=eq.${encodeURIComponent(codeHash)}&select=id,name,trainer_id&limit=1`;
             const cRes = await fetch(clientUrl, { headers });
@@ -404,8 +404,18 @@ module.exports = async (req, res) => {
 
             const clients = await cRes.json();
             const client = clients[0];
-            if (!client) {
-                return res.status(200).json({ state: null });
+            if (!client || !client.trainer_id) {
+                return res.status(401).json({
+                    error: 'Codice non valido o revocato dal Personal Trainer.',
+                    code: 'INVALID_CODE',
+                });
+            }
+
+            // Ping leggero usato dal client ogni 30s per verificare che il codice sia ancora attivo
+            const isCheckOnly = String(req.query?.check || '') === '1'
+                || /[?&]check=1(?:&|$)/.test(String(req.url || ''));
+            if (isCheckOnly) {
+                return res.status(200).json({ ok: true });
             }
 
             const plansUrl = `${SUPABASE_URL}/rest/v1/workout_plans?client_id=eq.${encodeURIComponent(client.id)}&select=id,title,total_weeks,days_json,client_notes,is_active,created_at,updated_at&order=created_at.desc`;
@@ -418,17 +428,16 @@ module.exports = async (req, res) => {
                 fetch(fbUrl, { headers }),
                 resolveCoachInfo(SUPABASE_URL, SERVICE_KEY, headers, client.trainer_id),
             ]);
-            
+
             if (!pRes.ok || !prRes.ok) {
                 return res.status(502).json({ error: 'Errore lettura dati scheda/progressi' });
             }
-            
+
             const [plans, progresses] = await Promise.all([pRes.json(), prRes.json()]);
             const feedbacks = fbRes.ok ? await fbRes.json().catch(() => []) : [];
             const state = buildClientStatePayload(client, plans, progresses[0] || null, feedbacks, coachInfo);
             return res.status(200).json({ state });
-        }   
-
+        }
 
         // ---------- POST: scrittura relazionale multi-scheda offline-safe ----------
         if (req.method === 'POST') {
@@ -483,104 +492,62 @@ module.exports = async (req, res) => {
                 ? primaryUser.name.trim().slice(0, 120)
                 : 'Atleta';
 
-            // 1. Trova o crea il profilo in public.clients
-            const lookupUrl = `${SUPABASE_URL}/rest/v1/clients?client_code_hash=eq.${encodeURIComponent(codeHash)}&select=id,name,trainer_id&limit=1`;
-            const lookupRes = await fetch(lookupUrl, { headers });
-            if (!lookupRes.ok) return res.status(lookupRes.status).json({ error: 'Errore ricerca profilo DB' });
-
-            const existingRows = await lookupRes.json();
-            let client = existingRows[0] || null;
-
-            if (!client) {
-                const createClientUrl = `${SUPABASE_URL}/rest/v1/clients`;
-                const createRes = await fetch(createClientUrl, {
-                    method: 'POST',
-                    headers: buildSupabaseHeaders(SERVICE_KEY, { Prefer: 'return=representation' }),
-                    body: JSON.stringify({
-                        trainer_id: null,
-                        client_code_hash: codeHash,
-                        client_code_hint: makeCodeHint(syncKey),
-                        name: primaryName,
-                    }),
-                });
-                if (!createRes.ok) {
-                    return res.status(createRes.status).json({ error: 'Errore creazione profilo DB' });
+                // 1. Verifica che il codice appartenga a un cliente attivo creato da un PT
+                const lookupUrl = `${SUPABASE_URL}/rest/v1/clients?client_code_hash=eq.${encodeURIComponent(codeHash)}&select=id,name,trainer_id&limit=1`;
+                const lookupRes = await fetch(lookupUrl, { headers });
+                if (!lookupRes.ok) return res.status(lookupRes.status).json({ error: 'Errore ricerca profilo DB' });
+    
+                const existingRows = await lookupRes.json();
+                const client = existingRows[0] || null;
+    
+                if (!client || !client.trainer_id) {
+                    return res.status(401).json({
+                        error: 'Codice non valido o revocato dal Personal Trainer.',
+                        code: 'INVALID_CODE',
+                    });
                 }
-                const created = await createRes.json();
-                client = created[0];
-            } else if (!client.trainer_id && primaryUser && !primaryUser.isPtPlan && primaryName && primaryName !== client.name) {
-                // Aggiorna clients.name solo per profili autonomi (mai per clienti gestiti da un PT)
-                const patchClientUrl = `${SUPABASE_URL}/rest/v1/clients?id=eq.${encodeURIComponent(client.id)}`;
-                await fetch(patchClientUrl, {
-                    method: 'PATCH',
-                    headers: buildSupabaseHeaders(SERVICE_KEY, { Prefer: 'return=minimal' }),
-                    body: JSON.stringify({ name: primaryName }),
-                });
-            }
-
-            // 2. Legge tutte le schede del cliente in DB per aggiornare solo la scheda modificata
-            const existingPlansUrl = `${SUPABASE_URL}/rest/v1/workout_plans?client_id=eq.${encodeURIComponent(client.id)}&select=id,is_active,total_weeks,days_json,client_notes`;
-            const existingPlansRes = await fetch(existingPlansUrl, { headers });
-            if (!existingPlansRes.ok) {
-                return res.status(existingPlansRes.status).json({ error: 'Errore controllo schede' });
-            }
-            const existingPlans = await existingPlansRes.json();
-            const dbPlanMap = new Map((Array.isArray(existingPlans) ? existingPlans : []).map(p => [p.id, p]));
-
-            const extraUsers = state.users.filter(u =>
-                isPlainObject(u) &&
-                !u.isPtPlan &&
-                !u.isPlaceholder &&
-                !dbPlanMap.has(u.id)
-            );
-
-            let planSavePromise = Promise.resolve({ ok: true });
-
-            if (dbPlanMap.size === 0 && primaryUser && !primaryUser.isPlaceholder && Array.isArray(primaryUser.days) && primaryUser.days.length > 0) {
-                const totalWeeks = clampInt(primaryUser.totalWeeks ?? state.totalWeeks, 6, 9, 6);
-                const insertPlanUrl = `${SUPABASE_URL}/rest/v1/workout_plans`;
-                planSavePromise = fetch(insertPlanUrl, {
-                    method: 'POST',
-                    headers: buildSupabaseHeaders(SERVICE_KEY, { Prefer: 'return=minimal' }),
-                    body: JSON.stringify({
-                        client_id: client.id,
-                        trainer_id: client.trainer_id || null,
-                        title: `Scheda 1 - ${client.name || primaryName}`.slice(0, 120),
-                        total_weeks: totalWeeks,
-                        days_json: primaryUser.days,
-                        client_notes: Array.isArray(primaryUser.clientNotes) ? primaryUser.clientNotes : [],
-                        is_active: true,
-                    }),
-                });
-            } else if (dbPlanMap.size > 0) {
-                const selectedPlanUser = state.users.find(u => u.id === state.currentUserId && dbPlanMap.has(u.id));
-                if (selectedPlanUser) {
-                    const dbPlan = dbPlanMap.get(selectedPlanUser.id);
-                    const nextDays = Array.isArray(selectedPlanUser.days) ? selectedPlanUser.days : [];
-                    const nextWeeks = clampInt(selectedPlanUser.totalWeeks ?? state.totalWeeks, 6, 9, 6);
-                    const daysChanged = JSON.stringify(nextDays) !== JSON.stringify(dbPlan.days_json || []);
-                    const weeksChanged = nextWeeks !== clampInt(dbPlan.total_weeks, 6, 9, 6);
-
-                    const patchBody = {};
-                    if (daysChanged) patchBody.days_json = nextDays;
-                    if (weeksChanged) patchBody.total_weeks = nextWeeks;
-
-                    // Solo utenti autonomi (senza PT) possono aggiornare client_notes dal client
-                    if (!client.trainer_id && Array.isArray(selectedPlanUser.clientNotes)) {
-                        const notesChanged = JSON.stringify(selectedPlanUser.clientNotes) !== JSON.stringify(dbPlan.client_notes || []);
-                        if (notesChanged) patchBody.client_notes = selectedPlanUser.clientNotes;
-                    }
-
-                    if (Object.keys(patchBody).length > 0) {
-                        const patchPlanUrl = `${SUPABASE_URL}/rest/v1/workout_plans?id=eq.${encodeURIComponent(selectedPlanUser.id)}`;
-                        planSavePromise = fetch(patchPlanUrl, {
-                            method: 'PATCH',
-                            headers: buildSupabaseHeaders(SERVICE_KEY, { Prefer: 'return=minimal' }),
-                            body: JSON.stringify(patchBody),
-                        });
+    
+                // 2. Legge le schede del cliente in DB (aggiorna solo schede esistenti, mai INSERT dal client)
+                const existingPlansUrl = `${SUPABASE_URL}/rest/v1/workout_plans?client_id=eq.${encodeURIComponent(client.id)}&select=id,is_active,total_weeks,days_json,client_notes`;
+                const existingPlansRes = await fetch(existingPlansUrl, { headers });
+                if (!existingPlansRes.ok) {
+                    return res.status(existingPlansRes.status).json({ error: 'Errore controllo schede' });
+                }
+                const existingPlans = await existingPlansRes.json();
+                const dbPlanMap = new Map((Array.isArray(existingPlans) ? existingPlans : []).map(p => [p.id, p]));
+    
+                const extraUsers = state.users.filter(u =>
+                    isPlainObject(u) &&
+                    !u.isPtPlan &&
+                    !u.isPlaceholder &&
+                    !dbPlanMap.has(u.id)
+                );
+    
+                let planSavePromise = Promise.resolve({ ok: true });
+    
+                if (dbPlanMap.size > 0) {
+                    const selectedPlanUser = state.users.find(u => u.id === state.currentUserId && dbPlanMap.has(u.id));
+                    if (selectedPlanUser) {
+                        const dbPlan = dbPlanMap.get(selectedPlanUser.id);
+                        const nextDays = Array.isArray(selectedPlanUser.days) ? selectedPlanUser.days : [];
+                        const nextWeeks = clampInt(selectedPlanUser.totalWeeks ?? state.totalWeeks, 1, 12, 6);
+                        const daysChanged = JSON.stringify(nextDays) !== JSON.stringify(dbPlan.days_json || []);
+                        const weeksChanged = nextWeeks !== clampInt(dbPlan.total_weeks, 1, 12, 6);
+    
+                        const patchBody = {};
+                        if (daysChanged) patchBody.days_json = nextDays;
+                        if (weeksChanged) patchBody.total_weeks = nextWeeks;
+    
+                        if (Object.keys(patchBody).length > 0) {
+                            const patchPlanUrl = `${SUPABASE_URL}/rest/v1/workout_plans?id=eq.${encodeURIComponent(selectedPlanUser.id)}`;
+                            planSavePromise = fetch(patchPlanUrl, {
+                                method: 'PATCH',
+                                headers: buildSupabaseHeaders(SERVICE_KEY, { Prefer: 'return=minimal' }),
+                                body: JSON.stringify(patchBody),
+                            });
+                        }
                     }
                 }
-            }
 
             // 3. Upsert stato allenamento in public.client_progress
             const primaryUserId = (typeof primaryUser?.id === 'string' && primaryUser.id.trim())

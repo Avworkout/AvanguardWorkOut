@@ -1,4 +1,4 @@
-const CACHE_NAME = 'avanguard-admin-v30';
+const CACHE_NAME = 'avanguard-admin-v32';
 
 const CORE_ASSETS = [
     './',
@@ -6,6 +6,7 @@ const CORE_ASSETS = [
     './manifest.json',
     './assets/logo.svg',
     './css/tokens.css',
+    './js/muscle-heatmap.js',
     './css/layout.css',
     './css/components.css',
     './css/body-map.css',

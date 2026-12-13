@@ -66,7 +66,7 @@ export function renderWeightView() {
 
     const grid = document.getElementById('weight-weeks-grid');
     if (grid) {
-        grid.style.setProperty('--week-cols', String(totalWeeks));
+        grid.style.setProperty('--week-cols', String(Math.min(6, totalWeeks)));
         let gridHtml = '';
 
         const w0Val = weights['w0'];

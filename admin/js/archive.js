@@ -53,7 +53,7 @@ function getPrimaryActivePlan(client) {
 
 function getPlanEndDateIso(plan) {
     if (!plan) return '';
-    const weeks = Math.max(6, Math.min(9, Number(plan.total_weeks) || 6));
+    const weeks = Math.max(1, Math.min(12, Number(plan.total_weeks) || 6));
     const startStr = typeof plan.start_date === 'string' ? plan.start_date.slice(0, 10) : '';
     if (/^\d{4}-\d{2}-\d{2}$/.test(startStr)) {
         return addDaysIsoUtc(startStr, weeks * 7);
@@ -322,6 +322,7 @@ function renderClientDetail(client) {
 
     const hasNewPlanDraft = hasPlanDraft(client.id, null);
 
+    const canRenew = history.length > 0;
     panel.innerHTML = `
         <div class="archive-detail-topbar">
             <button type="button" class="btn btn-ghost btn-sm" data-arch-back-grid="1">← Torna all'Archivio</button>
@@ -351,6 +352,7 @@ function renderClientDetail(client) {
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
                 ${waLink}
                 <button type="button" class="btn btn-ghost btn-sm" data-arch-edit-client="${escapeHtml(client.id)}">Modifica</button>
+                ${canRenew ? `<button type="button" class="btn btn-ghost btn-sm" data-arch-renew-plan="${escapeHtml(client.id)}" title="Crea una nuova scheda partendo dall'ultima">↻ Rinnova</button>` : ''}
                 <button type="button" class="btn btn-amber btn-sm" data-arch-new-plan="${escapeHtml(client.id)}">${hasNewPlanDraft ? '● Riprendi bozza' : '+ Nuova scheda'}</button>
             </div>
         </div>
@@ -578,6 +580,12 @@ export function initArchiveEvents() {
 
         if (e.target.closest('[data-arch-new-plan]')) {
             adminHooks.openPlanEditorForClient(client, null);
+            return;
+        }
+
+        if (e.target.closest('[data-arch-renew-plan]')) {
+            const sourcePlan = getPrimaryActivePlan(client) || (client.plans_history || [])[0] || null;
+            adminHooks.openPlanEditorForClient(client, sourcePlan, { isRenewal: true });
             return;
         }
 

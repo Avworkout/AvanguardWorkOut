@@ -5,6 +5,7 @@
 import {
     STORAGE_KEY,
     DIRTY_KEY,
+    MIN_PROGRAM_WEEKS,
     DEFAULT_PROGRAM_WEEKS,
     MAX_PROGRAM_WEEKS,
     BACKGROUNDS,
@@ -50,6 +51,8 @@ export const hooks = {
     closeAllPopovers: () => {},
     stopRestTimer: () => {},
     flushPendingInputs: () => false,
+    showToast: () => {},
+    showConfirm: async () => true,
 };
 
 export function registerHooks(partial) {
@@ -64,7 +67,7 @@ export function getProgramWeekCount() {
     const cur = getCurrentUser();
     const value = Number(cur?.totalWeeks ?? appState.totalWeeks);
     if (!Number.isInteger(value)) return DEFAULT_PROGRAM_WEEKS;
-    return Math.max(DEFAULT_PROGRAM_WEEKS, Math.min(MAX_PROGRAM_WEEKS, value));
+    return Math.max(MIN_PROGRAM_WEEKS, Math.min(MAX_PROGRAM_WEEKS, value));
 }
 
 export function createBlankAppState({ keepAppearance = true } = {}) {
@@ -95,7 +98,7 @@ export function mergeStateSafely(incoming) {
         : (typeof appState.updatedAt === 'number' ? appState.updatedAt : 0);
 
     const rawWeeks = incoming.totalWeeks;
-    const incomingTotalWeeks = (typeof rawWeeks === 'number' && Number.isInteger(rawWeeks) && rawWeeks >= DEFAULT_PROGRAM_WEEKS && rawWeeks <= MAX_PROGRAM_WEEKS)
+    const incomingTotalWeeks = (typeof rawWeeks === 'number' && Number.isInteger(rawWeeks) && rawWeeks >= MIN_PROGRAM_WEEKS && rawWeeks <= MAX_PROGRAM_WEEKS)
         ? rawWeeks
         : getProgramWeekCount();
 

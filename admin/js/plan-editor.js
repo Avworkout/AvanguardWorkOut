@@ -18,6 +18,8 @@ import {
 } from './state.js';
 import { exportPlanToPdf } from './plan-pdf.js';
 
+import { renderPlanMuscleHeatmap } from './muscle-heatmap.js';
+
 let _detailDraft = null;
 let _speechRec = null;
 let _isListening = false;
@@ -210,6 +212,24 @@ function addDaysIso(isoDate, deltaDays) {
     return dt.toISOString().slice(0, 10);
 }
 
+function computeDefaultRecontact(startDate, totalWeeks) {
+    const offset = totalWeeks <= 1 ? 5 : (totalWeeks * 7) - 7;
+    return addDaysIso(startDate, offset);
+}
+
+function cloneDaysWithFreshIds(days, prefix = 'ren') {
+    const ts = Date.now();
+    return (Array.isArray(days) ? days : []).map((d, dIdx) => ({
+        ...JSON.parse(JSON.stringify(d)),
+        id: `d_${prefix}_${ts}_${dIdx}`,
+        isOpen: dIdx === 0,
+        exercises: (Array.isArray(d.exercises) ? d.exercises : []).map((ex, eIdx) => ({
+            ...JSON.parse(JSON.stringify(ex)),
+            id: `e_${prefix}_${ts}_${dIdx}_${eIdx}`,
+        })),
+    }));
+}
+
 function normalizeRestLabel(str) {
     return String(str || '')
         .trim()
@@ -353,7 +373,7 @@ function ensureExerciseProgression(ex, totalWeeks) {
 }
 
 function syncPlanDuration(days, newTotalWeeks) {
-    const total = Math.max(6, Math.min(9, Number(newTotalWeeks) || 6));
+    const total = Math.max(1, Math.min(12, Number(newTotalWeeks) || 6));
     for (const d of days || []) {
         for (const ex of d.exercises || []) {
             const oldLen = Array.isArray(ex.progression) ? ex.progression.length : 0;
@@ -698,7 +718,7 @@ function setTextAiStatus(msg, isErr = false) {
 }
 
 /* ---------- APERTURA EDITOR ---------- */
-export function openPlanEditorForClient(client, existingPlan = null) {
+export function openPlanEditorForClient(client, existingPlan = null, { isRenewal = false } = {}) {
     if (_draftSaveTimer) {
         clearTimeout(_draftSaveTimer);
         _draftSaveTimer = null;
@@ -706,8 +726,9 @@ export function openPlanEditorForClient(client, existingPlan = null) {
 
     const ed = adminState.editor;
     const today = getLocalIsoDate();
+    const draftPlanKey = (!isRenewal && existingPlan) ? existingPlan.id : null;
 
-    const existingDraft = loadPlanDraft(client.id, existingPlan?.id || null);
+    const existingDraft = isRenewal ? null : loadPlanDraft(client.id, draftPlanKey);
     let restoredDraft = null;
     if (existingDraft) {
         const dt = new Date(existingDraft.savedAt);
@@ -715,13 +736,10 @@ export function openPlanEditorForClient(client, existingPlan = null) {
         const whenLabel = isToday
             ? `oggi alle ${dt.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}`
             : `${dt.toLocaleDateString('it-IT')} alle ${dt.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}`;
-        const wantRestore = confirm(
-            `Trovata una bozza locale non salvata (${whenLabel}).\n\nVuoi ripristinarla?\n(Premi Annulla per eliminarla e aprire la scheda pulita)`
-        );
-        if (wantRestore) {
+        if (confirm(`Trovata una bozza locale non salvata (${whenLabel}).\n\nVuoi ripristinarla?\n(Premi Annulla per eliminarla e aprire la scheda pulita)`)) {
             restoredDraft = existingDraft;
         } else {
-            clearPlanDraft(client.id, existingPlan?.id || null);
+            clearPlanDraft(client.id, draftPlanKey);
         }
     }
 
@@ -730,21 +748,42 @@ export function openPlanEditorForClient(client, existingPlan = null) {
     ed.activeEditorTab = 'day';
     ed.activeDayIdx = 0;
     ed.previewWeek = 1;
+    ed.heatmapMuscle = null;
     ed.editorMode = 'visual';
     ed.isDirty = false;
 
-    if (restoredDraft) {
+    if (isRenewal && existingPlan) {
+        const nextNum = (client.plans_history?.length || 0) + 1;
+        const weeks = Math.max(1, Math.min(12, Number(existingPlan.total_weeks) || 6));
+        ed.mode = 'create';
+        ed.planId = null;
+        ed.title = `Scheda ${nextNum} - ${client.name}`;
+        ed.notes = '';
+        ed.clientNotes = sanitizeClientNotesList(existingPlan.client_notes ?? existingPlan.clientNotes)
+            .map((n, i) => ({ ...n, id: `cn_ren_${Date.now()}_${i}` }));
+        ed.total_weeks = weeks;
+        ed.channel = existingPlan.channel || 'privato';
+        ed.price = existingPlan.channel === 'studio' ? '' : (existingPlan.price != null ? String(existingPlan.price) : '');
+        ed.is_paid = false;
+        ed.start_date = today;
+        ed.recontact_date = computeDefaultRecontact(today, weeks);
+        ed.days = Array.isArray(existingPlan.days_json) && existingPlan.days_json.length > 0
+            ? cloneDaysWithFreshIds(existingPlan.days_json, 'ren')
+            : [makeDefaultDay(0)];
+        syncPlanDuration(ed.days, ed.total_weeks);
+        ed.isDirty = true;
+    } else if (restoredDraft) {
         ed.mode = existingPlan ? 'edit' : 'create';
         ed.planId = existingPlan ? existingPlan.id : null;
         ed.title = restoredDraft.title || (existingPlan?.title || `Scheda ${(client.plans_history?.length || 0) + 1} - ${client.name}`);
         ed.notes = restoredDraft.notes || '';
         ed.clientNotes = sanitizeClientNotesList(restoredDraft.clientNotes);
-        ed.total_weeks = Math.max(6, Math.min(9, Number(restoredDraft.total_weeks) || 6));
+        ed.total_weeks = Math.max(1, Math.min(12, Number(restoredDraft.total_weeks) || 6));
         ed.channel = restoredDraft.channel || 'privato';
         ed.price = restoredDraft.price != null ? String(restoredDraft.price) : '';
         ed.is_paid = !!restoredDraft.is_paid;
         ed.start_date = (restoredDraft.start_date || today).slice(0, 10);
-        ed.recontact_date = (restoredDraft.recontact_date || addDaysIso(ed.start_date, ed.total_weeks * 7 - 7)).slice(0, 10);
+        ed.recontact_date = (restoredDraft.recontact_date || computeDefaultRecontact(ed.start_date, ed.total_weeks)).slice(0, 10);
         ed.days = Array.isArray(restoredDraft.days) && restoredDraft.days.length > 0
             ? JSON.parse(JSON.stringify(restoredDraft.days))
             : [makeDefaultDay(0)];
@@ -760,12 +799,12 @@ export function openPlanEditorForClient(client, existingPlan = null) {
         ed.title = existingPlan.title || 'Scheda';
         ed.notes = existingPlan.notes || '';
         ed.clientNotes = sanitizeClientNotesList(existingPlan.client_notes ?? existingPlan.clientNotes);
-        ed.total_weeks = Math.max(6, Math.min(9, Number(existingPlan.total_weeks) || 6));
+        ed.total_weeks = Math.max(1, Math.min(12, Number(existingPlan.total_weeks) || 6));
         ed.channel = existingPlan.channel || 'privato';
         ed.price = existingPlan.price != null ? String(existingPlan.price) : '';
         ed.is_paid = !!existingPlan.is_paid;
         ed.start_date = (existingPlan.start_date || today).slice(0, 10);
-        ed.recontact_date = (existingPlan.recontact_date || addDaysIso(ed.start_date, ed.total_weeks * 7 - 7)).slice(0, 10);
+        ed.recontact_date = (existingPlan.recontact_date || computeDefaultRecontact(ed.start_date, ed.total_weeks)).slice(0, 10);
         ed.days = Array.isArray(existingPlan.days_json) && existingPlan.days_json.length > 0
             ? JSON.parse(JSON.stringify(existingPlan.days_json))
             : [makeDefaultDay(0)];
@@ -782,7 +821,7 @@ export function openPlanEditorForClient(client, existingPlan = null) {
         ed.price = '';
         ed.is_paid = false;
         ed.start_date = today;
-        ed.recontact_date = addDaysIso(today, 6 * 7 - 7);
+        ed.recontact_date = computeDefaultRecontact(today, 6);
         ed.days = [makeDefaultDay(0)];
     }
 
@@ -800,7 +839,9 @@ export function openPlanEditorForClient(client, existingPlan = null) {
     renderPlanEditorBody();
     renderPlanLivePreview();
 
-    if (restoredDraft) {
+    if (isRenewal) {
+        showToast('Rinnovo pronto: modifica ciò che ti serve e salva!');
+    } else if (restoredDraft) {
         updateDraftStatusHint(restoredDraft.savedAt);
         showToast('Bozza locale ripristinata.');
     }
@@ -987,7 +1028,7 @@ export function renderPlanEditorBody() {
         return;
     }
 
-    const totalWeeks = Math.max(6, Math.min(9, Number(ed.total_weeks) || 6));
+    const totalWeeks = Math.max(1, Math.min(12, Number(ed.total_weeks) || 6));
     const curWeek = ed.previewWeek || 1;
     const activeDay = ed.days[ed.activeDayIdx];
     if (!activeDay) return;
@@ -1165,6 +1206,17 @@ export function renderPlanLivePreview() {
         }
         const notesSuffix = validClientNotes.length > 0 ? ` · ${validClientNotes.length} note` : '';
         volBadge.textContent = `${ed.days.length} giorn${ed.days.length === 1 ? 'o' : 'i'} · ${exCount} es. · ~${setsCount} serie${notesSuffix}`;
+    }
+
+    if (ed.previewMode === 'muscles') {
+        renderPlanMuscleHeatmap(host, {
+            days: ed.days,
+            weekNum: Math.max(1, curWeek),
+            totalWeeks: ed.total_weeks,
+            allExercises: getAllExercises(),
+            activeMuscle: ed.heatmapMuscle,
+        });
+        return;
     }
 
     if (ed.previewMode === 'pdf') {
@@ -1841,10 +1893,10 @@ export function initPlanEditorEvents() {
         });
     });
 
-    // Switch Anteprima App / PDF
     document.querySelectorAll('[data-preview-mode]').forEach((btn) => {
         btn.addEventListener('click', () => {
-            adminState.editor.previewMode = btn.dataset.previewMode === 'pdf' ? 'pdf' : 'app';
+            const m = btn.dataset.previewMode;
+            adminState.editor.previewMode = (m === 'pdf' || m === 'muscles') ? m : 'app';
             document.querySelectorAll('[data-preview-mode]').forEach(b => b.classList.toggle('active', b === btn));
             renderPlanLivePreview();
         });
@@ -1852,6 +1904,15 @@ export function initPlanEditorEvents() {
 
     // Interazioni dentro l'Anteprima Live (Note, settimane, giorni, click esercizio -> modale)
     document.getElementById('plan-live-preview')?.addEventListener('click', (e) => {
+        const hmEl = e.target.closest('[data-hm-muscle], [data-hm-pick]');
+        if (hmEl) {
+            const slug = hmEl.dataset.hmMuscle || hmEl.dataset.hmPick;
+            if (slug) {
+                adminState.editor.heatmapMuscle = slug;
+                renderPlanLivePreview();
+            }
+            return;
+        }
         if (e.target.closest('[data-preview-notes]')) {
             adminState.editor.activeEditorTab = 'notes';
             renderPlanEditorBody();
@@ -1890,11 +1951,11 @@ export function initPlanEditorEvents() {
     });
 
     document.getElementById('plan-weeks-select')?.addEventListener('change', (e) => {
-        const w = Math.max(6, Math.min(9, Number(e.target.value) || 6));
+        const w = Math.max(1, Math.min(12, Number(e.target.value) || 6));
         adminState.editor.total_weeks = w;
         syncPlanDuration(adminState.editor.days, w);
         if ((adminState.editor.previewWeek || 1) > w) adminState.editor.previewWeek = w;
-        adminState.editor.recontact_date = addDaysIso(adminState.editor.start_date, w * 7 - 7);
+        adminState.editor.recontact_date = computeDefaultRecontact(adminState.editor.start_date, w);
         document.getElementById('plan-recontact-date').value = adminState.editor.recontact_date;
         adminState.editor.isDirty = true;
         renderPlanEditorBody();
@@ -1925,7 +1986,7 @@ export function initPlanEditorEvents() {
 
     document.getElementById('plan-start-date')?.addEventListener('change', (e) => {
         adminState.editor.start_date = e.target.value;
-        adminState.editor.recontact_date = addDaysIso(e.target.value, adminState.editor.total_weeks * 7 - 7);
+        adminState.editor.recontact_date = computeDefaultRecontact(e.target.value, adminState.editor.total_weeks);
         document.getElementById('plan-recontact-date').value = adminState.editor.recontact_date;
         adminState.editor.isDirty = true;
     });
@@ -2054,7 +2115,7 @@ export function initPlanEditorEvents() {
             adminState.editor.activeDayIdx = 0;
             adminState.editor.previewWeek = 1;
             if (res.meta?.detectedWeeks) {
-                adminState.editor.total_weeks = Math.max(6, Math.min(9, res.meta.detectedWeeks));
+                adminState.editor.total_weeks = Math.max(1, Math.min(12, res.meta.detectedWeeks));
             }
             syncPlanDuration(adminState.editor.days, adminState.editor.total_weeks);
             adminState.editor.isDirty = true;
@@ -2513,7 +2574,7 @@ export function initPlanEditorEvents() {
                 adminState.editor.activeDayIdx = 0;
                 adminState.editor.previewWeek = 1;
                 if (res.meta?.detectedWeeks) {
-                    adminState.editor.total_weeks = Math.max(6, Math.min(9, res.meta.detectedWeeks));
+                    adminState.editor.total_weeks = Math.max(1, Math.min(12, res.meta.detectedWeeks));
                 }
                 syncPlanDuration(adminState.editor.days, adminState.editor.total_weeks);
                 adminState.editor.isDirty = true;
@@ -2542,7 +2603,7 @@ export function initPlanEditorEvents() {
             return;
         }
 
-        const totalWeeks = Math.max(6, Math.min(9, Number(ed.total_weeks) || 6));
+        const totalWeeks = Math.max(1, Math.min(12, Number(ed.total_weeks) || 6));
 
         const cleanDays = ed.days.map((d, idx) => ({
             ...d,
@@ -2640,6 +2701,157 @@ export function initPlanEditorEvents() {
             if (saveBtn) {
                 saveBtn.disabled = false;
                 updatePlanActivationBadge();
+            }
+        }
+    });
+
+    // ---------- TEMPLATE SCHEDE (DB) ----------
+    async function renderTemplatesModalList() {
+        const listEl = document.getElementById('plan-templates-list');
+        const q = (document.getElementById('plan-tpl-search')?.value || '').trim().toLowerCase();
+        if (!listEl) return;
+
+        const filtered = (adminState.templates || []).filter(t => {
+            if (!q) return true;
+            return `${t.name} ${t.tag || ''}`.toLowerCase().includes(q);
+        });
+
+        if (filtered.length === 0) {
+            listEl.innerHTML = '<div class="empty-state-box">Nessun template salvato. Salva la scheda attuale usando il box qui sopra.</div>';
+            return;
+        }
+
+        listEl.innerHTML = filtered.map(tpl => {
+            const daysArr = Array.isArray(tpl.days_json) ? tpl.days_json : [];
+            const exCnt = daysArr.reduce((s, d) => s + (Array.isArray(d.exercises) ? d.exercises.length : 0), 0);
+            const wkLbl = tpl.total_weeks === 1 ? '1 sett. (Scarico)' : `${tpl.total_weeks} sett.`;
+            return `
+                <div class="tpl-card">
+                    <div class="tpl-card-main">
+                        <div class="tpl-card-head">
+                            <strong>${escapeHtml(tpl.name)}</strong>
+                            ${tpl.tag ? `<span class="badge badge-privato">${escapeHtml(tpl.tag)}</span>` : ''}
+                        </div>
+                        <div class="tpl-card-meta">
+                            ${daysArr.length} giorn${daysArr.length === 1 ? 'o' : 'i'} · ${exCnt} esercizi · ${wkLbl}
+                        </div>
+                    </div>
+                    <div class="tpl-card-actions">
+                        <button type="button" class="btn btn-amber btn-sm" data-tpl-apply="${escapeHtml(tpl.id)}">Applica</button>
+                        <button type="button" class="btn btn-danger btn-sm" data-tpl-del="${escapeHtml(tpl.id)}" title="Elimina template">×</button>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    document.getElementById('plan-templates-btn')?.addEventListener('click', async () => {
+        const nameInp = document.getElementById('plan-tpl-save-name');
+        const tagInp = document.getElementById('plan-tpl-save-tag');
+        if (nameInp) nameInp.value = '';
+        if (tagInp) tagInp.value = '';
+        openModal('plan-templates-modal');
+
+        const listEl = document.getElementById('plan-templates-list');
+        if (listEl && adminState.templates.length === 0) {
+            listEl.innerHTML = '<div class="empty-state-box">Caricamento template...</div>';
+        }
+        try {
+            const res = await api.getTemplates();
+            adminState.templates = Array.isArray(res?.templates) ? res.templates : [];
+        } catch (err) {
+            showToast(err.message || 'Errore caricamento template.', 'err');
+        }
+        renderTemplatesModalList();
+    });
+
+    document.getElementById('plan-tpl-search')?.addEventListener('input', renderTemplatesModalList);
+
+    document.getElementById('plan-tpl-save-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const nameInp = document.getElementById('plan-tpl-save-name');
+        const tagInp = document.getElementById('plan-tpl-save-tag');
+        const btn = document.getElementById('plan-tpl-save-btn');
+        const name = (nameInp?.value || '').trim();
+        const tag = (tagInp?.value || '').trim();
+        if (!name) return;
+
+        const ed = adminState.editor;
+        if (countEditorExercises() === 0) {
+            showToast('Aggiungi almeno un esercizio prima di salvare un template.', 'err');
+            return;
+        }
+
+        if (btn) { btn.disabled = true; btn.textContent = 'Salvataggio...'; }
+        try {
+            const res = await api.createTemplate({
+                name,
+                tag,
+                total_weeks: ed.total_weeks,
+                days_json: ed.days,
+                client_notes: getNonEmptyClientNotes(ed.clientNotes),
+            });
+            if (res?.template) {
+                adminState.templates.unshift(res.template);
+                if (nameInp) nameInp.value = '';
+                if (tagInp) tagInp.value = '';
+                renderTemplatesModalList();
+                showToast(`Template "${name}" salvato!`);
+            }
+        } catch (err) {
+            showToast(err.message || 'Errore salvataggio template.', 'err');
+        } finally {
+            if (btn) { btn.disabled = false; btn.textContent = 'Salva template'; }
+        }
+    });
+
+    document.getElementById('plan-templates-list')?.addEventListener('click', async (e) => {
+        const applyBtn = e.target.closest('[data-tpl-apply]');
+        if (applyBtn) {
+            const tpl = (adminState.templates || []).find(t => t.id === applyBtn.dataset.tplApply);
+            if (!tpl) return;
+            if (countEditorExercises() > 0 && !confirm(`Applicare "${tpl.name}"? Sostituirà i giorni e gli esercizi attualmente nell'editor.`)) {
+                return;
+            }
+            const ed = adminState.editor;
+            const w = Math.max(1, Math.min(12, Number(tpl.total_weeks) || 6));
+            ed.total_weeks = w;
+            ed.days = Array.isArray(tpl.days_json) && tpl.days_json.length > 0
+                ? cloneDaysWithFreshIds(tpl.days_json, 'tpl')
+                : [makeDefaultDay(0)];
+            if (Array.isArray(tpl.client_notes) && tpl.client_notes.length > 0) {
+                ed.clientNotes = sanitizeClientNotesList(tpl.client_notes)
+                    .map((n, i) => ({ ...n, id: `cn_tpl_${Date.now()}_${i}` }));
+            }
+            syncPlanDuration(ed.days, w);
+            ed.activeEditorTab = 'day';
+            ed.activeDayIdx = 0;
+            ed.previewWeek = 1;
+            ed.recontact_date = computeDefaultRecontact(ed.start_date, w);
+            ed.isDirty = true;
+            schedulePlanDraftSave();
+            syncMetaInputsFromState();
+            renderPlanEditorBody();
+            renderPlanLivePreview();
+            closeModal('plan-templates-modal');
+            showToast(`Template "${tpl.name}" applicato!`);
+            return;
+        }
+
+        const delBtn = e.target.closest('[data-tpl-del]');
+        if (delBtn) {
+            const id = delBtn.dataset.tplDel;
+            if (!confirm('Eliminare definitivamente questo template?')) return;
+            delBtn.disabled = true;
+            try {
+                await api.deleteTemplate(id);
+                adminState.templates = (adminState.templates || []).filter(t => t.id !== id);
+                renderTemplatesModalList();
+                showToast('Template eliminato.');
+            } catch (err) {
+                showToast(err.message || 'Errore eliminazione template.', 'err');
+            } finally {
+                delBtn.disabled = false;
             }
         }
     });

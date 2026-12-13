@@ -431,6 +431,7 @@
                         </div>
                     </div>
                     <div class="page-head-actions">
+                        <button type="button" class="btn btn-ghost btn-sm" id="plan-templates-btn">Template</button>
                         <button type="button" class="btn btn-ghost btn-sm" id="plan-ai-import-btn">✦ Importa PDF / Foto</button>
                         <button type="button" class="btn btn-ghost btn-sm" id="plan-download-pdf-btn">Scarica PDF</button>
                         <button type="button" class="btn btn-amber btn-sm" id="plan-save-btn">Salva scheda</button>
@@ -456,10 +457,18 @@
                                 <div>
                                     <label class="field-label" for="plan-weeks-select">Durata</label>
                                     <select id="plan-weeks-select" class="input-field">
-                                        <option value="6">6 settimane</option>
+                                        <option value="1">1 settimana (Scarico)</option>
+                                        <option value="2">2 settimane</option>
+                                        <option value="3">3 settimane</option>
+                                        <option value="4">4 settimane</option>
+                                        <option value="5">5 settimane</option>
+                                        <option value="6" selected>6 settimane</option>
                                         <option value="7">7 settimane</option>
                                         <option value="8">8 settimane</option>
                                         <option value="9">9 settimane</option>
+                                        <option value="10">10 settimane</option>
+                                        <option value="11">11 settimane</option>
+                                        <option value="12">12 settimane</option>
                                     </select>
                                 </div>
                             </div>
@@ -573,6 +582,7 @@
                                 <div class="segmented-control">
                                     <button type="button" class="seg-btn active" data-preview-mode="app">App</button>
                                     <button type="button" class="seg-btn" data-preview-mode="pdf">PDF</button>
+                                    <button type="button" class="seg-btn" data-preview-mode="muscles">Muscoli</button>
                                 </div>
                             </div>
                             <div id="plan-live-preview" class="plan-live-preview-host"></div>
@@ -984,6 +994,34 @@
                     <button type="submit" class="btn btn-amber">Applica rotazione</button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <!-- MODALE: LIBRERIA TEMPLATE SCHEDE (DB) -->
+    <div id="plan-templates-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+        <div class="modal-box modal-box-lg glass-panel">
+            <div class="modal-head">
+                <div>
+                    <h3>Template Schede</h3>
+                    <p style="margin:2px 0 0;font-size:11.5px;color:var(--text-muted);">Salva la scheda attuale come modello riutilizzabile oppure caricane uno esistente</p>
+                </div>
+                <button type="button" class="modal-close" data-close-modal="plan-templates-modal" aria-label="Chiudi">×</button>
+            </div>
+
+            <form id="plan-tpl-save-form" class="tpl-modal-save-box">
+                <div class="field-label" style="margin-top:0;">Salva scheda corrente come nuovo template</div>
+                <div class="tpl-save-row">
+                    <input type="text" id="plan-tpl-save-name" class="input-field" placeholder="es. Upper/Lower Ipertrofia 4gg" maxlength="120" required>
+                    <input type="text" id="plan-tpl-save-tag" class="input-field" placeholder="Tag (es. Scarico, Massa)" maxlength="40" style="max-width:170px;">
+                    <button type="submit" id="plan-tpl-save-btn" class="btn btn-amber btn-sm">Salva template</button>
+                </div>
+            </form>
+
+            <div style="margin:12px 0 10px;">
+                <input type="search" id="plan-tpl-search" class="input-field" placeholder="Cerca tra i tuoi template salvati...">
+            </div>
+
+            <div id="plan-templates-list" class="tpl-cards-list"></div>
         </div>
     </div>
 

@@ -21,11 +21,15 @@ import {
     uiRuntime,
     getCurrentUser,
     getUserWeights,
+    isLocalDirty,
 } from './state.js';
 
 import {
     saveData,
+    connectWithCode,
+    manualSyncNow,
     syncWithCloud,
+    verifySessionAlive,
     updateCloudStatusUi,
     flushPendingCloudOnHide,
 } from './sync.js';
@@ -74,6 +78,135 @@ import { openImportPlanModal, removeAiSelectedFile } from './import-ai.js';
 let _symbioteMorphTimer = null;
 let _delegatedEventsBound = false;
 
+export function showToast(message, type = 'ok', durationMs = 2800) {
+    const host = document.getElementById('client-toast-container');
+    if (!host || !message) return;
+    const el = document.createElement('div');
+    el.className = `client-toast ${type === 'err' ? 'is-err' : 'is-ok'}`;
+    el.textContent = message;
+    host.appendChild(el);
+    setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 180ms ease';
+        setTimeout(() => el.remove(), 200);
+    }, durationMs);
+}
+
+export function showConfirm({ title = 'Conferma', message = '', confirmText = 'Conferma', danger = false } = {}) {
+    return new Promise((resolve) => {
+        const modal = document.getElementById('client-confirm-modal');
+        const titleEl = document.getElementById('client-confirm-title');
+        const msgEl = document.getElementById('client-confirm-msg');
+        const okBtn = document.getElementById('client-confirm-ok');
+        const cancelBtn = document.getElementById('client-confirm-cancel');
+        if (!modal || !okBtn || !cancelBtn) {
+            resolve(true);
+            return;
+        }
+
+        if (titleEl) titleEl.textContent = title;
+        if (msgEl) msgEl.textContent = message;
+        okBtn.textContent = confirmText;
+        okBtn.className = `btn ${danger ? 'btn-danger' : 'btn-primary'} flex-1`;
+
+        const cleanup = (val) => {
+            okBtn.removeEventListener('click', onOk);
+            cancelBtn.removeEventListener('click', onCancel);
+            modal.removeEventListener('click', onBackdrop);
+            closeModal('client-confirm-modal');
+            resolve(val);
+        };
+        const onOk = () => cleanup(true);
+        const onCancel = () => cleanup(false);
+        const onBackdrop = (e) => {
+            if (e.target === modal) cleanup(false);
+        };
+
+        okBtn.addEventListener('click', onOk);
+        cancelBtn.addEventListener('click', onCancel);
+        modal.addEventListener('click', onBackdrop);
+        openModal('client-confirm-modal');
+    });
+}
+
+export function updateAccessGate() {
+    const hasKey = !!(appState.syncKey && appState.syncKey.trim());
+    document.getElementById('client-access-gate')?.classList.toggle('hidden', hasKey);
+    document.getElementById('app-header')?.classList.toggle('hidden', !hasKey);
+    document.getElementById('app-main')?.classList.toggle('hidden', !hasKey);
+    document.getElementById('app-bottom-nav')?.classList.toggle('hidden', !hasKey);
+}
+
+export function initPullToRefresh() {
+    const indicator = document.getElementById('ptr-indicator');
+    const labelEl = document.getElementById('ptr-label');
+    if (!indicator) return;
+
+    let startY = 0;
+    let pulling = false;
+    let ready = false;
+    let refreshing = false;
+
+    const reset = () => {
+        pulling = false;
+        ready = false;
+        if (!refreshing) {
+            indicator.classList.remove('is-visible');
+            indicator.style.transform = '';
+        }
+    };
+
+    document.addEventListener('touchstart', (e) => {
+        if (refreshing || !appState.syncKey || uiRuntime.activeTab !== 'workout') return;
+        if (window.scrollY > 2) return;
+        if (document.querySelector('.modal-overlay:not(.hidden)')) return;
+        if (e.target.closest('input, textarea, select, .day-tabs-strip, .plan-tabs-strip')) return;
+        startY = e.touches[0].clientY;
+        pulling = true;
+        ready = false;
+    }, { passive: true });
+
+    document.addEventListener('touchmove', (e) => {
+        if (!pulling || refreshing) return;
+        const dy = e.touches[0].clientY - startY;
+        if (dy <= 10 || window.scrollY > 2) {
+            reset();
+            return;
+        }
+        const pull = Math.min(dy * 0.45, 76);
+        ready = pull >= 54;
+        indicator.classList.add('is-visible');
+        indicator.style.transform = `translate3d(-50%, ${Math.round(pull - 24)}px, 0) scale(1)`;
+        if (labelEl) labelEl.textContent = ready ? 'Rilascia per aggiornare' : 'Trascina per aggiornare';
+    }, { passive: true });
+
+    document.addEventListener('touchend', async () => {
+        if (!pulling) return;
+        const shouldRefresh = ready && !refreshing;
+        pulling = false;
+        ready = false;
+
+        if (!shouldRefresh) {
+            reset();
+            return;
+        }
+
+        refreshing = true;
+        indicator.style.transform = '';
+        indicator.classList.add('is-refreshing');
+        if (labelEl) labelEl.textContent = 'Aggiornamento...';
+        try {
+            await manualSyncNow();
+        } finally {
+            setTimeout(() => {
+                refreshing = false;
+                indicator.classList.remove('is-refreshing', 'is-visible');
+                if (labelEl) labelEl.textContent = 'Trascina per aggiornare';
+            }, 350);
+        }
+    }, { passive: true });
+}
+
 export function initSplashScreen() {
     const splash = document.getElementById('avanguard-splash');
     if (!splash) return;
@@ -92,6 +225,7 @@ export function initSplashScreen() {
 }
 
 export function renderApp() {
+    updateAccessGate();
     renderProgramWeeksSetting();
 
     const weekDisplay = document.getElementById('week-display');
@@ -331,6 +465,25 @@ export function setupDelegatedEvents() {
     if (_delegatedEventsBound) return;
     _delegatedEventsBound = true;
 
+    document.getElementById('access-gate-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const inp = document.getElementById('access-gate-input');
+        const btn = document.getElementById('access-gate-submit');
+        const errBox = document.getElementById('access-gate-error');
+        if (errBox) { errBox.textContent = ''; errBox.classList.add('hidden'); }
+        if (btn) { btn.disabled = true; btn.textContent = 'Verifica in corso...'; }
+        try {
+            const res = await connectWithCode(inp?.value || '');
+            if (!res.ok && errBox) {
+                errBox.textContent = res.error;
+                errBox.classList.remove('hidden');
+                inp?.focus();
+            }
+        } finally {
+            if (btn) { btn.disabled = false; btn.textContent = 'Connetti scheda'; }
+        }
+    });
+
     document.addEventListener('click', (e) => {
         if (e.target.classList?.contains('modal-overlay')) {
             e.target.classList.add('hidden');
@@ -512,17 +665,29 @@ export function setupDelegatedEvents() {
         }
     });
 
-    document.addEventListener('visibilitychange', () => {
+    document.addEventListener('visibilitychange', async () => {
         if (document.visibilityState === 'hidden') {
             if (flushPendingWorkoutInputs()) saveData();
             flushPendingCloudOnHide();
         } else if (document.visibilityState === 'visible') {
             syncRestTimerFromClock();
+            if (CLOUD_ENABLED && appState.syncKey && navigator.onLine) {
+                const isTyping = !!document.activeElement?.matches?.('input, textarea');
+                if (!isLocalDirty() && !isTyping) {
+                    const syncRes = await syncWithCloud();
+                    if (syncRes.action === 'pulled') renderApp();
+                } else {
+                    verifySessionAlive({ force: true });
+                }
+            }
         }
     });
 
     window.addEventListener('focus', () => {
         syncRestTimerFromClock();
+        if (CLOUD_ENABLED && appState.syncKey && navigator.onLine) {
+            verifySessionAlive();
+        }
     });
 
     window.addEventListener('online', async () => {

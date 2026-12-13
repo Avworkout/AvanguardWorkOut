@@ -28,8 +28,9 @@ const MAX_TEXT_CHARS = 25000;
 const TOTAL_TIMEOUT_MS = 52000;
 const PER_MODEL_TIMEOUT_MS = 22000;
 const DISCOVERY_TTL_MS = 10 * 60 * 1000;
-const MIN_WEEKS = 6;
-const MAX_WEEKS = 9;
+const MIN_WEEKS = 1;
+const DEFAULT_WEEKS = 6;
+const MAX_WEEKS = 12;
 
 let cachedDiscoveredModels = null;
 let discoveredAt = 0;
@@ -298,7 +299,7 @@ Regole:
 1. Ordina i giorni come compaiono; unisci giorni divisi su più pagine. "icon" solo tra: chest, legs, back, shoulders, arms, push, pull, core, fullbody, cardio, dumbbell.
 2. Mantieni varianti tecniche nel nome esercizio (es. presa, inclinazione, unilaterale).
 3. ${INTENSITY_RULES}
-4. "totalWeeks" tra 6 e 9 (default 6). In "weeks" inserisci week 1 e poi SOLO le settimane in cui target o recupero cambiano rispetto alla precedente (le identiche si estendono in automatico). Aggiungi "week0": {"target":"...","rests":[...]} solo se esplicita.
+4. "totalWeeks" tra 1 e 12 (default 6). In "weeks" inserisci week 1 e poi SOLO le settimane in cui target o recupero cambiano rispetto alla precedente (le identiche si estendono in automatico). Aggiungi "week0": {"target":"...","rests":[...]} solo se esplicita.
 5. "target" usa "x" minuscola e " + " tra blocchi con carichi separati (es. "2x8 + 2x10"), senza recuperi tra serie dentro "target". Tecniche a singolo carico (Drop-Set, Rest-Pause, Myo-Reps, unilaterale): es. "3x10+10", "3x6+2+2", "1xMAX+15s+MAX".
 6. "rests" è un array allineato ai blocchi di "target" e contiene SOLO il recupero tra serie (es. ["2'30s"]). Ometti se non indicato.
 7. ${CLIENT_NOTES_RULES}
@@ -312,7 +313,7 @@ Regole:
 2. Blocchi multipli con carichi diversi ("2x8 poi 2x10") -> "target": "2x8 + 2x10".
 3. ${INTENSITY_RULES}
 4. Recuperi tra serie in "rests" allineati ai blocchi (ometti se non indicati).
-5. "totalWeeks" tra 6 e 9. In "weeks" metti week 1 e poi SOLO le settimane in cui target o recupero cambiano. "week0" solo se esplicita.
+5. "totalWeeks" tra 1 e 12 (default 6). In "weeks" metti week 1 e poi SOLO le settimane in cui target o recupero cambiano. "week0" solo se esplicita.
 6. ${CLIENT_NOTES_RULES}
 7. Non inventare esercizi assenti.`;
 
@@ -378,10 +379,11 @@ function normalizeAiClientNotes(rawClientNotes) {
     return out;
 }
 
-function normalizeAiDays(rawDays, preferredWeeks = MIN_WEEKS) {
-    if (!Array.isArray(rawDays)) return { days: [], detectedWeeks: MIN_WEEKS };
+// Firma di normalizeAiDays
+function normalizeAiDays(rawDays, preferredWeeks = DEFAULT_WEEKS) {
+    if (!Array.isArray(rawDays)) return { days: [], detectedWeeks: DEFAULT_WEEKS };
 
-    let maxDetectedWeek = Math.max(MIN_WEEKS, Math.min(MAX_WEEKS, Number(preferredWeeks) || MIN_WEEKS));
+    let maxDetectedWeek = Math.max(MIN_WEEKS, Math.min(MAX_WEEKS, Number(preferredWeeks) || DEFAULT_WEEKS));
     for (const rawDay of rawDays) {
         if (!isPlainObject(rawDay) || !Array.isArray(rawDay.exercises)) continue;
         for (const rawEx of rawDay.exercises) {
@@ -558,7 +560,7 @@ module.exports = async (req, res) => {
 
     const rawText = typeof body.text === 'string' ? body.text.trim() : '';
     const rawFiles = Array.isArray(body.files) ? body.files : [];
-    const preferredWeeks = Number(body.total_weeks) || MIN_WEEKS;
+    const preferredWeeks = Number(body.total_weeks) || DEFAULT_WEEKS;
 
     let systemPrompt = SYSTEM_PROMPT_FILES;
     let userParts = [];

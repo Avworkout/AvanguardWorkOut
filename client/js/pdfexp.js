@@ -6,6 +6,7 @@
 import { getResolvedTheme } from './config.js';
 import {
     appState,
+    hooks,
     getProgramWeekCount,
     getCurrentUser,
     getUserWeights,
@@ -95,7 +96,7 @@ function buildCellSpecLabel(ex, weekNum, specInfo) {
 
 export function downloadPDF() {
     if (!window.jspdf || !window.jspdf.jsPDF) {
-        alert('Libreria PDF non caricata. Ricarica la pagina con connessione attiva.');
+        hooks.showToast('Libreria PDF non caricata. Ricarica con connessione attiva.', 'err');
         return;
     }
 
