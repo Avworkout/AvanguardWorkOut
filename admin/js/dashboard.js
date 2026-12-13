@@ -13,6 +13,7 @@ import {
     formatDateIt,
     getInitials,
     showToast,
+    getLocalIsoDate,
     saveSwrCache,
 } from './state.js';
 import { renderBodyMap } from './body-map.js';
@@ -28,6 +29,13 @@ let _livePollTimer = null;
 let _liveSyncInFlight = false;
 let _lastLiveCheckAt = 0;
 let _liveListenersBound = false;
+
+function addDaysIsoUtc(isoDate, deltaDays) {
+    if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return '';
+    const [y, m, d] = isoDate.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d + Number(deltaDays || 0)));
+    return dt.toISOString().slice(0, 10);
+}
 
 function buildWaHref(phone) {
     let digits = String(phone || '').replace(/[^\d+]/g, '').replace(/^\+/, '');
@@ -58,6 +66,7 @@ function buildUnifiedNotifications() {
             client_id: p.client_id,
             client_name: p.client_name,
             client_phone: p.client_phone || '',
+            recontact_date: p.recontact_date || '',
             subtitle: `${p.plan_title || 'Scheda'} · Scad. ${formatDateIt(p.recontact_date)}`,
             plan_id: p.plan_id,
             sortOrder: p.is_overdue ? 0 : 1,
@@ -148,7 +157,13 @@ function renderNotificationsOverlay() {
     listEl.innerHTML = filtered.map((item) => {
         const waUrl = buildWaHref(item.client_phone);
         let actionHtml = '';
-        if (item.kind === 'unpaid') {
+        if (item.kind === 'expiring') {
+            actionHtml = `
+                <button type="button" class="postpone-btn" data-notif-postpone="${escapeHtml(item.plan_id)}" data-recontact="${escapeHtml(item.recontact_date || '')}" data-postpone-days="7" title="Posticipa di 1 settimana">+1s</button>
+                <button type="button" class="postpone-btn" data-notif-postpone="${escapeHtml(item.plan_id)}" data-recontact="${escapeHtml(item.recontact_date || '')}" data-postpone-days="14" title="Posticipa di 2 settimane">+2s</button>
+                ${waUrl ? `<a href="${waUrl}" target="_blank" rel="noopener noreferrer" class="wa-mini-btn" data-stop-open="1">WA ↗</a>` : ''}
+            `;
+        } else if (item.kind === 'unpaid') {
             actionHtml = `<button type="button" class="paid-toggle-btn" data-notif-paid="${escapeHtml(item.plan_id)}">Segna saldata</button>`;
         } else if (item.kind === 'dislike') {
             actionHtml = `
@@ -870,6 +885,29 @@ export function initDashboardEvents() {
     document.getElementById('dash-notif-list')?.addEventListener('click', async (e) => {
         if (e.target.closest('[data-stop-open]')) return;
 
+        const postponeBtn = e.target.closest('[data-notif-postpone]');
+        if (postponeBtn) {
+            e.stopPropagation();
+            const planId = postponeBtn.dataset.notifPostpone;
+            const curRec = postponeBtn.dataset.recontact || '';
+            const deltaDays = Number(postponeBtn.dataset.postponeDays) || 7;
+            const todayIso = getLocalIsoDate();
+            const baseIso = (/^\d{4}-\d{2}-\d{2}$/.test(curRec) && curRec > todayIso) ? curRec : todayIso;
+            const nextRecontact = addDaysIsoUtc(baseIso, deltaDays);
+
+            postponeBtn.disabled = true;
+            try {
+                await api.updatePlan({ id: planId, recontact_date: nextRecontact });
+                await Promise.all([refreshDashboard(), adminHooks.refreshArchive()]);
+                showToast(`Scadenza posticipata al ${formatDateIt(nextRecontact)}.`);
+            } catch (err) {
+                showToast(err.message || 'Errore posticipo scadenza.', 'err');
+            } finally {
+                postponeBtn.disabled = false;
+            }
+            return;
+        }
+
         const paidBtn = e.target.closest('[data-notif-paid]');
         const resolveBtn = e.target.closest('[data-notif-resolve]');
         if (resolveBtn) {
@@ -912,7 +950,7 @@ export function initDashboardEvents() {
             adminHooks.navigateTo('archive');
         }
     });
-
+    
     // Eventi lista In Scadenza
     document.getElementById('dash-expiring-list')?.addEventListener('click', async (e) => {
         const paidBtn = e.target.closest('[data-quick-paid]');

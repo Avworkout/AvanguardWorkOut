@@ -1,16 +1,15 @@
 /* ====================================================================
-   AVANGUARD WORKOUT v3.1 - SECURE RELATIONAL SYNC API (MULTI-SCHEDA PT)
-   Zero deps, HMAC-SHA256 hashing, isolamento dati segreti PT, 512 KB cap
+   AVANGUARD WORKOUT v3.3 - SECURE RELATIONAL SYNC API (OWNERSHIP SPLIT)
+   PT = owner di workout_plans (read-only qui)
+   Client = owner di client_progress & exercise_feedback
    ==================================================================== */
 
 const crypto = require('crypto');
 
-
 const RATE_MAX_REQ_PER_IP = 600;
 const RATE_MAX_REQ_PER_KEY = 60;
-const MAX_BODY_BYTES = 512 * 1024; // 512 KB
-const RATE_WINDOW_MS = 60 * 1000;  // 1 minuto
-const RATE_MAX_REQ = 60;           // max 60 req/min per IP
+const MAX_BODY_BYTES = 512 * 1024;
+const RATE_WINDOW_MS = 60 * 1000;
 const RATE_MAX_BUCKETS = 3000;
 
 const rateBuckets = new Map();
@@ -67,39 +66,12 @@ function hashSyncCode(rawCode, pepper) {
     return crypto.createHmac('sha256', pepper).update(normalized).digest('hex');
 }
 
-function makeCodeHint(rawCode) {
-    const s = String(rawCode || '').trim();
-    if (s.length <= 4) return '••••';
-    if (s.length <= 7) return `••••${s.slice(-2)}`;
-    return `${s.slice(0, 3)}••••${s.slice(-3)}`;
-}
-
 function validateStateSchema(state) {
-
     if (!isPlainObject(state)) {
         return 'Oggetto state non valido';
     }
-
     if (state.dislikes !== undefined && !isPlainObject(state.dislikes)) {
         return 'Campo dislikes non valido';
-    }
-    
-    if (!Array.isArray(state.users)) {
-        return 'Schema state non valido: users deve essere un array';
-    }
-    if (state.users.length > 50) {
-        return 'Troppi profili utente nello stato';
-    }
-    for (const user of state.users) {
-        if (!isPlainObject(user) || typeof user.id !== 'string' || !user.id.trim()) {
-            return 'Profilo utente non valido';
-        }
-        if (user.clientNotes !== undefined && !Array.isArray(user.clientNotes)) {
-            return 'Campo clientNotes utente non valido';
-        }
-        if (user.days !== undefined && !Array.isArray(user.days)) {
-            return 'Campo days utente non valido';
-        }
     }
     if (state.logs !== undefined && !isPlainObject(state.logs)) {
         return 'Campo logs non valido';
@@ -116,11 +88,11 @@ function validateStateSchema(state) {
     if (state.updatedAt !== undefined && (typeof state.updatedAt !== 'number' || !Number.isFinite(state.updatedAt) || state.updatedAt < 0)) {
         return 'Campo updatedAt non valido';
     }
+    if (state.progressUpdatedAt !== undefined && (typeof state.progressUpdatedAt !== 'number' || !Number.isFinite(state.progressUpdatedAt) || state.progressUpdatedAt < 0)) {
+        return 'Campo progressUpdatedAt non valido';
+    }
     if (state.week !== undefined && (typeof state.week !== 'number' || !Number.isFinite(state.week) || state.week < 0 || state.week > 12)) {
         return 'Campo week non valido';
-    }
-    if (state.totalWeeks !== undefined && (typeof state.totalWeeks !== 'number' || !Number.isInteger(state.totalWeeks) || state.totalWeeks < 1 || state.totalWeeks > 12)) {
-        return 'Campo totalWeeks non valido';
     }
     return null;
 }
@@ -178,7 +150,6 @@ async function resolveCoachInfo(supabaseUrl, serviceKey, headers, trainerId) {
         } catch (_) {}
     }
 
-    // Fallback: user_metadata di Supabase Auth (non espone mai l'email)
     try {
         const authRes = await fetch(`${supabaseUrl}/auth/v1/admin/users/${encodedId}`, {
             headers: {
@@ -242,7 +213,6 @@ function buildClientStatePayload(client, allPlansRaw, progress, feedbackRows, co
     const allPlanIds = new Set(allPlans.map(p => p.id));
     const activePlans = allPlans.filter(p => p.is_active);
 
-    // Ogni scheda attiva del PT diventa una voce selezionabile col suo titolo esatto
     const ptPlanUsers = activePlans.map((plan, idx) => ({
         id: plan.id,
         name: (typeof plan.title === 'string' && plan.title.trim())
@@ -278,12 +248,12 @@ function buildClientStatePayload(client, allPlansRaw, progress, feedbackRows, co
     const progressTs = Number(progress?.updated_at) || 0;
     let maxPlanTs = 0;
     for (const p of allPlans) {
-        const ts = p?.updated_at ? (Date.parse(p.updated_at) || 0) : 0;
+        const uTs = p?.updated_at ? (Date.parse(p.updated_at) || 0) : 0;
+        const cTs = p?.created_at ? (Date.parse(p.created_at) || 0) : 0;
+        const ts = Math.max(uTs, cTs);
         if (ts > maxPlanTs) maxPlanTs = ts;
     }
-    const effectiveUpdatedAt = Math.max(progressTs, maxPlanTs);
 
-    // Se il PT ha pubblicato una nuova scheda dopo l'ultimo salvataggio del client, selezionala in automatico
     const newestPlan = activePlans[0] || null;
     const newestCreatedTs = newestPlan?.created_at ? (Date.parse(newestPlan.created_at) || 0) : 0;
     const storedCurrentUserId = typeof progress?.current_user_id === 'string' ? progress.current_user_id : null;
@@ -300,7 +270,6 @@ function buildClientStatePayload(client, allPlansRaw, progress, feedbackRows, co
     const activeUserObj = users.find(u => u.id === currentUserId) || users[0] || null;
     const activeTotalWeeks = clampInt(activeUserObj?.totalWeeks ?? newestPlan?.total_weeks, 1, 12, 6);
 
-    // Rimappa eventuali log/pesi salvati col vecchio formato (client.id) verso la scheda corrispondente
     const oldestActivePlanId = activePlans.length > 0 ? activePlans[activePlans.length - 1].id : null;
     const shouldRemapLegacy = ptPlanUsers.length > 0 && legacyPrimaryId && !allPlanIds.has(legacyPrimaryId);
 
@@ -340,7 +309,13 @@ function buildClientStatePayload(client, allPlansRaw, progress, feedbackRows, co
     }
 
     return {
+        // Campi di proprietà del PT
         users,
+        coachName: typeof coachInfo?.name === 'string' ? coachInfo.name.trim() : '',
+        coachLogoUrl: typeof coachInfo?.pdfLogoUrl === 'string' ? coachInfo.pdfLogoUrl.trim() : '',
+        plansUpdatedAt: maxPlanTs,
+
+        // Campi di proprietà del Client
         currentUserId,
         week: clampInt(progress?.current_week, 0, activeTotalWeeks, 1),
         totalWeeks: activeTotalWeeks,
@@ -351,10 +326,10 @@ function buildClientStatePayload(client, allPlansRaw, progress, feedbackRows, co
         theme: typeof uiPrefs.theme === 'string' && uiPrefs.theme ? uiPrefs.theme : 'yellow',
         mode: uiPrefs.mode === 'light' ? 'light' : 'dark',
         bgStyle: clampInt(uiPrefs.bgStyle, 1, 18, 1),
-        coachName: typeof coachInfo?.name === 'string' ? coachInfo.name.trim() : '',
-        coachLogoUrl: typeof coachInfo?.pdfLogoUrl === 'string' ? coachInfo.pdfLogoUrl.trim() : '',
-        updatedAt: effectiveUpdatedAt,
+        focusMode: !!uiPrefs.focusMode,
         dislikes,
+        progressUpdatedAt: progressTs,
+        updatedAt: progressTs,
     };
 }
 
@@ -396,7 +371,7 @@ module.exports = async (req, res) => {
     const headers = buildSupabaseHeaders(SERVICE_KEY);
 
     try {
-        // ---------- GET: lettura di tutte le schede attive (solo codici emessi da un PT) ----------
+        // ---------- GET: lettura schede PT + progressi atleta ----------
         if (req.method === 'GET') {
             const clientUrl = `${SUPABASE_URL}/rest/v1/clients?client_code_hash=eq.${encodeURIComponent(codeHash)}&select=id,name,trainer_id&limit=1`;
             const cRes = await fetch(clientUrl, { headers });
@@ -411,7 +386,6 @@ module.exports = async (req, res) => {
                 });
             }
 
-            // Ping leggero usato dal client ogni 30s per verificare che il codice sia ancora attivo
             const isCheckOnly = String(req.query?.check || '') === '1'
                 || /[?&]check=1(?:&|$)/.test(String(req.url || ''));
             if (isCheckOnly) {
@@ -439,7 +413,7 @@ module.exports = async (req, res) => {
             return res.status(200).json({ state });
         }
 
-        // ---------- POST: scrittura relazionale multi-scheda offline-safe ----------
+        // ---------- POST: scrive SOLO client_progress & exercise_feedback (workout_plans READ-ONLY) ----------
         if (req.method === 'POST') {
             const contentLength = Number(req.headers['content-length']);
             if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) {
@@ -487,78 +461,33 @@ module.exports = async (req, res) => {
                 return res.status(400).json({ error: schemaErr });
             }
 
-            const primaryUser = state.users[0] || null;
-            const primaryName = (typeof primaryUser?.name === 'string' && primaryUser.name.trim())
-                ? primaryUser.name.trim().slice(0, 120)
-                : 'Atleta';
+            // 1. Verifica che il codice appartenga a un cliente attivo creato da un PT
+            const lookupUrl = `${SUPABASE_URL}/rest/v1/clients?client_code_hash=eq.${encodeURIComponent(codeHash)}&select=id,name,trainer_id&limit=1`;
+            const lookupRes = await fetch(lookupUrl, { headers });
+            if (!lookupRes.ok) return res.status(lookupRes.status).json({ error: 'Errore ricerca profilo DB' });
 
-                // 1. Verifica che il codice appartenga a un cliente attivo creato da un PT
-                const lookupUrl = `${SUPABASE_URL}/rest/v1/clients?client_code_hash=eq.${encodeURIComponent(codeHash)}&select=id,name,trainer_id&limit=1`;
-                const lookupRes = await fetch(lookupUrl, { headers });
-                if (!lookupRes.ok) return res.status(lookupRes.status).json({ error: 'Errore ricerca profilo DB' });
-    
-                const existingRows = await lookupRes.json();
-                const client = existingRows[0] || null;
-    
-                if (!client || !client.trainer_id) {
-                    return res.status(401).json({
-                        error: 'Codice non valido o revocato dal Personal Trainer.',
-                        code: 'INVALID_CODE',
-                    });
-                }
-    
-                // 2. Legge le schede del cliente in DB (aggiorna solo schede esistenti, mai INSERT dal client)
-                const existingPlansUrl = `${SUPABASE_URL}/rest/v1/workout_plans?client_id=eq.${encodeURIComponent(client.id)}&select=id,is_active,total_weeks,days_json,client_notes`;
-                const existingPlansRes = await fetch(existingPlansUrl, { headers });
-                if (!existingPlansRes.ok) {
-                    return res.status(existingPlansRes.status).json({ error: 'Errore controllo schede' });
-                }
-                const existingPlans = await existingPlansRes.json();
-                const dbPlanMap = new Map((Array.isArray(existingPlans) ? existingPlans : []).map(p => [p.id, p]));
-    
-                const extraUsers = state.users.filter(u =>
-                    isPlainObject(u) &&
-                    !u.isPtPlan &&
-                    !u.isPlaceholder &&
-                    !dbPlanMap.has(u.id)
-                );
-    
-                let planSavePromise = Promise.resolve({ ok: true });
-    
-                if (dbPlanMap.size > 0) {
-                    const selectedPlanUser = state.users.find(u => u.id === state.currentUserId && dbPlanMap.has(u.id));
-                    if (selectedPlanUser) {
-                        const dbPlan = dbPlanMap.get(selectedPlanUser.id);
-                        const nextDays = Array.isArray(selectedPlanUser.days) ? selectedPlanUser.days : [];
-                        const nextWeeks = clampInt(selectedPlanUser.totalWeeks ?? state.totalWeeks, 1, 12, 6);
-                        const daysChanged = JSON.stringify(nextDays) !== JSON.stringify(dbPlan.days_json || []);
-                        const weeksChanged = nextWeeks !== clampInt(dbPlan.total_weeks, 1, 12, 6);
-    
-                        const patchBody = {};
-                        if (daysChanged) patchBody.days_json = nextDays;
-                        if (weeksChanged) patchBody.total_weeks = nextWeeks;
-    
-                        if (Object.keys(patchBody).length > 0) {
-                            const patchPlanUrl = `${SUPABASE_URL}/rest/v1/workout_plans?id=eq.${encodeURIComponent(selectedPlanUser.id)}`;
-                            planSavePromise = fetch(patchPlanUrl, {
-                                method: 'PATCH',
-                                headers: buildSupabaseHeaders(SERVICE_KEY, { Prefer: 'return=minimal' }),
-                                body: JSON.stringify(patchBody),
-                            });
-                        }
-                    }
-                }
+            const existingRows = await lookupRes.json();
+            const client = existingRows[0] || null;
 
-            // 3. Upsert stato allenamento in public.client_progress
-            const primaryUserId = (typeof primaryUser?.id === 'string' && primaryUser.id.trim())
-                ? primaryUser.id.trim()
-                : client.id;
+            if (!client || !client.trainer_id) {
+                return res.status(401).json({
+                    error: 'Codice non valido o revocato dal Personal Trainer.',
+                    code: 'INVALID_CODE',
+                });
+            }
+
+            // 2. Upsert stato allenamento in public.client_progress (workout_plans non viene mai toccata)
             const currentUserId = (typeof state.currentUserId === 'string' && state.currentUserId.trim())
-                ? state.currentUserId.trim()
-                : primaryUserId;
+                ? state.currentUserId.trim().slice(0, 80)
+                : client.id;
+
+            const rawTs = state.progressUpdatedAt ?? state.updatedAt;
+            const progressUpdatedAt = (typeof rawTs === 'number' && Number.isFinite(rawTs) && rawTs >= 0)
+                ? Math.floor(rawTs)
+                : Date.now();
 
             const progressUrl = `${SUPABASE_URL}/rest/v1/client_progress?on_conflict=client_id`;
-            const progressSavePromise = fetch(progressUrl, {
+            const progressSaveRes = await fetch(progressUrl, {
                 method: 'POST',
                 headers: buildSupabaseHeaders(SERVICE_KEY, {
                     Prefer: 'resolution=merge-duplicates,return=minimal',
@@ -566,7 +495,6 @@ module.exports = async (req, res) => {
                 body: JSON.stringify({
                     client_id: client.id,
                     current_user_id: currentUserId,
-                    extra_users_json: extraUsers,
                     current_week: clampInt(state.week, 0, 12, 1),
                     logs: isPlainObject(state.logs) ? state.logs : {},
                     carried: isPlainObject(state.carried) ? state.carried : {},
@@ -576,20 +504,18 @@ module.exports = async (req, res) => {
                         theme: typeof state.theme === 'string' && state.theme ? state.theme : 'yellow',
                         mode: state.mode === 'light' ? 'light' : 'dark',
                         bgStyle: clampInt(state.bgStyle, 1, 18, 1),
-                        primaryUserId,
+                        focusMode: !!state.focusMode,
+                        primaryUserId: client.id,
                     },
-                    updated_at: (typeof state.updatedAt === 'number' && Number.isFinite(state.updatedAt) && state.updatedAt >= 0)
-                        ? Math.floor(state.updatedAt)
-                        : Date.now(),
+                    updated_at: progressUpdatedAt,
                 }),
             });
 
-            const [planSaveRes, progressSaveRes] = await Promise.all([planSavePromise, progressSavePromise]);
-            if (!planSaveRes.ok || !progressSaveRes.ok) {
-                return res.status(502).json({ error: 'Errore salvataggio DB relazionale' });
+            if (!progressSaveRes.ok) {
+                return res.status(502).json({ error: 'Errore salvataggio progressi sul DB' });
             }
 
-            // 4. Sincronizza eventuali segnalazioni "esercizio non gradito"
+            // 3. Sincronizza eventuali segnalazioni "esercizio non gradito"
             if (isPlainObject(state.dislikes)) {
                 try {
                     const exFbRes = await fetch(
@@ -597,8 +523,8 @@ module.exports = async (req, res) => {
                         { headers }
                     );
                     if (exFbRes.ok) {
-                        const existingRows = await exFbRes.json().catch(() => []);
-                        const existingByKey = new Map((Array.isArray(existingRows) ? existingRows : []).map(r => [r.feedback_key, r]));
+                        const existingRowsFb = await exFbRes.json().catch(() => []);
+                        const existingByKey = new Map((Array.isArray(existingRowsFb) ? existingRowsFb : []).map(r => [r.feedback_key, r]));
                         const incomingEntries = Object.entries(state.dislikes).slice(0, 100);
                         const incomingKeys = new Set();
                         const rowsToUpsert = [];
@@ -644,7 +570,7 @@ module.exports = async (req, res) => {
                             ));
                         }
 
-                        const idsToDelete = (Array.isArray(existingRows) ? existingRows : [])
+                        const idsToDelete = (Array.isArray(existingRowsFb) ? existingRowsFb : [])
                             .filter(r => !incomingKeys.has(r.feedback_key))
                             .map(r => r.id);
                         if (idsToDelete.length > 0) {

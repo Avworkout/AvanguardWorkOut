@@ -3986,3 +3986,88 @@ html[data-card-bg="7"] #body-stage .stage-backdrop-content::before {
     gap: 6px;
     flex-shrink: 0;
 }
+
+/* ====================================================================
+   TAB "SCHEDA PRECEDENTE" (PLAN EDITOR) & POSTICIPO RAPIDO SCADENZA
+   ==================================================================== */
+
+.prev-plan-bar {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.prev-plan-select {
+    padding: 6px 10px;
+    font-size: 12.5px;
+    font-weight: 700;
+}
+
+.prev-plan-notes-box {
+    margin-bottom: 10px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.04);
+    border-left: 2.5px solid var(--amber);
+    font-size: 11px;
+    color: var(--text-muted);
+    line-height: 1.45;
+    white-space: pre-wrap;
+}
+
+.preview-ex-card.is-readonly {
+    cursor: default;
+}
+
+.prev-ex-prog-line {
+    margin-top: 5px;
+    padding: 4px 7px;
+    border-radius: 7px;
+    background: rgba(var(--amber-rgb, 226, 184, 59), 0.10);
+    border: 1px solid var(--amber-border);
+    color: var(--amber);
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1.4;
+}
+
+.prev-copy-btn {
+    border: 1px solid var(--amber-border);
+    background: var(--amber-soft);
+    color: var(--amber);
+    border-radius: 8px;
+    padding: 3px 8px;
+    font-size: 10.5px;
+    font-weight: 800;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: all 0.14s ease;
+}
+.prev-copy-btn:hover {
+    background: var(--amber);
+    color: var(--amber-contrast, #111318);
+}
+
+.postpone-btn {
+    border: 1px solid rgba(250, 204, 21, 0.34);
+    background: rgba(250, 204, 21, 0.10);
+    color: #fde047;
+    border-radius: 8px;
+    padding: 4px 8px;
+    font-size: 10.5px;
+    font-weight: 700;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: all 0.14s ease;
+}
+.postpone-btn:hover:not(:disabled) {
+    background: rgba(250, 204, 21, 0.24);
+    border-color: rgba(250, 204, 21, 0.65);
+    color: #ffffff;
+}
+.postpone-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}

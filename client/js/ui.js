@@ -1,5 +1,5 @@
 /* ====================================================================
-   AVANGUARD WORKOUT v3.1 — SPLASH, SYMBIOTE NAV, TEMI, MODALI & EVENTS
+   AVANGUARD WORKOUT v3.3 — SPLASH, SYMBIOTE NAV, TEMI, MODALI & EVENTS
    ==================================================================== */
 
 import {
@@ -10,11 +10,6 @@ import {
     getResolvedTheme,
     escapeHtml,
 } from './config.js';
-
-import {
-    switchUser,
-    openDislikeModal,
-} from './workout.js';
 
 import {
     appState,
@@ -37,23 +32,12 @@ import {
 import { startRestTimer, syncRestTimerFromClock } from './timer.js';
 
 import {
-    renderProgramWeeksSetting,
-    addProgramWeek,
-    removeProgramWeek,
+    switchUser,
+    openDislikeModal,
     renderWorkoutView,
     selectDay,
-    openAddDayModal,
-    selectNewDayIcon,
-    openEditDayModal,
-    selectEditDayIcon,
-    prepareSingleAdd,
-    prepareBulkAdd,
-    deleteEx,
-    openEditEx,
-    syncTopInputsToProgDraft,
-    copyProgFromWeekForward,
-    handleProgTargetRowInput,
-    handleProgRestRowInput,
+    toggleFocusMode,
+    toggleFocusExpandCard,
     toggleDone,
     toggleBlockDone,
     toggleBlockSets,
@@ -73,7 +57,6 @@ import {
 
 import { renderWeightView, renderWeightChart } from './weight.js';
 import { renderReportView } from './report.js';
-import { openImportPlanModal, removeAiSelectedFile } from './import-ai.js';
 
 let _symbioteMorphTimer = null;
 let _delegatedEventsBound = false;
@@ -226,7 +209,6 @@ export function initSplashScreen() {
 
 export function renderApp() {
     updateAccessGate();
-    renderProgramWeeksSetting();
 
     const weekDisplay = document.getElementById('week-display');
     if (weekDisplay) {
@@ -309,7 +291,6 @@ function updateSymbioteNav(tab, animate = true) {
 export function switchTab(tab, scrollToId = null) {
     const prevTab = uiRuntime.activeTab;
     uiRuntime.activeTab = tab;
-    closeAllPopovers();
 
     document.querySelectorAll('.app-view').forEach(sec => sec.classList.add('hidden'));
     const target = document.getElementById(`view-${tab}`);
@@ -439,28 +420,6 @@ export function closeModal(id) {
     el.classList.remove('flex');
 }
 
-export function toggleExMenu(event, popId) {
-    event.stopPropagation();
-    const el = document.getElementById(popId);
-    if (!el) return;
-    const wasHidden = el.classList.contains('hidden');
-    closeAllPopovers();
-    if (wasHidden) {
-        el.classList.remove('hidden');
-        el.closest('.ex-card')?.classList.add('popover-open');
-        uiRuntime.openPopoverId = popId;
-    }
-}
-
-export function closeAllPopovers() {
-    if (uiRuntime.openPopoverId) {
-        const el = document.getElementById(uiRuntime.openPopoverId);
-        el?.classList.add('hidden');
-        el?.closest('.ex-card')?.classList.remove('popover-open');
-        uiRuntime.openPopoverId = null;
-    }
-}
-
 export function setupDelegatedEvents() {
     if (_delegatedEventsBound) return;
     _delegatedEventsBound = true;
@@ -498,22 +457,21 @@ export function setupDelegatedEvents() {
                 case 'select-day':
                     selectDay(actionEl.dataset.dayId);
                     return;
-
+                case 'toggle-focus-mode':
+                    toggleFocusMode();
+                    return;
+                case 'toggle-focus-expand':
+                    if (e.target.closest('[data-focus-stop="1"], input, label')) return;
+                    toggleFocusExpandCard(actionEl.dataset.logKey);
+                    return;
                 case 'open-dislike':
                     openDislikeModal(actionEl.dataset.dayId, actionEl.dataset.exId);
-                    return;
-                case 'open-add-day':
-                    openAddDayModal();
-                    return;
-                case 'open-edit-day':
-                    openEditDayModal(actionEl.dataset.dayId);
                     return;
                 case 'switch-plan':
                     if (actionEl.dataset.userId && actionEl.dataset.userId !== appState.currentUserId) {
                         switchUser(actionEl.dataset.userId);
                     }
                     return;
-
                 case 'toggle-block-sets': {
                     const bIdx = parseInt(actionEl.dataset.blockIndex, 10);
                     const sCnt = parseInt(actionEl.dataset.setCount, 10) || 2;
@@ -526,12 +484,6 @@ export function setupDelegatedEvents() {
                     if (!isNaN(bIdx)) resetBlockSetWeights(actionEl.dataset.logKey, bIdx, sCnt);
                     return;
                 }
-                case 'prepare-single-add':
-                    prepareSingleAdd(actionEl.dataset.dayId);
-                    return;
-                case 'prepare-bulk-add':
-                    prepareBulkAdd(actionEl.dataset.dayId);
-                    return;
                 case 'start-rest':
                     startRestTimer(
                         actionEl.dataset.exName || 'Recupero',
@@ -548,23 +500,6 @@ export function setupDelegatedEvents() {
                 case 'toggle-up':
                     toggleUpFlag(actionEl.dataset.logKey);
                     return;
-                case 'toggle-ex-menu':
-                    toggleExMenu(e, actionEl.dataset.popoverId);
-                    return;
-                case 'edit-ex':
-                    closeAllPopovers();
-                    openEditEx(actionEl.dataset.dayId, actionEl.dataset.exId);
-                    return;
-                case 'delete-ex':
-                    closeAllPopovers();
-                    deleteEx(actionEl.dataset.dayId, actionEl.dataset.exId);
-                    return;
-                case 'select-new-day-icon':
-                    selectNewDayIcon(actionEl.dataset.iconKey);
-                    return;
-                case 'select-edit-day-icon':
-                    selectEditDayIcon(actionEl.dataset.iconKey);
-                    return;
                 case 'set-theme':
                     setTheme(actionEl.dataset.themeKey);
                     return;
@@ -573,36 +508,11 @@ export function setupDelegatedEvents() {
                     if (!isNaN(delta)) cycleBackground(delta);
                     return;
                 }
-                case 'add-program-week':
-                    addProgramWeek();
-                    return;
-                case 'remove-program-week':
-                    removeProgramWeek();
-                    return;
                 case 'jump-week': {
                     const w = parseInt(actionEl.dataset.week, 10);
                     if (!isNaN(w)) jumpToWeek(w);
                     return;
                 }
-                case 'open-import-plan':
-                    openImportPlanModal();
-                    return;
-                case 'open-cloud-settings':
-                    switchTab('settings', 'cloud-section');
-                    return;
-                case 'prog-fill-forward': {
-                    const pw = parseInt(actionEl.dataset.progWeek, 10);
-                    if (!isNaN(pw)) copyProgFromWeekForward(actionEl.dataset.progPrefix, pw);
-                    return;
-                }
-                case 'remove-ai-file': {
-                    const idx = parseInt(actionEl.dataset.fileIndex, 10);
-                    if (!isNaN(idx)) removeAiSelectedFile(idx);
-                    return;
-                }
-                case 'add-more-photos':
-                    document.getElementById('import-photo-file')?.click();
-                    return;
                 case 'toggle-block': {
                     if (e.target.closest('.weight-pill, .rest-pill, input, button, a, label')) return;
                     const bIdx = parseInt(actionEl.dataset.blockIndex, 10);
@@ -613,10 +523,6 @@ export function setupDelegatedEvents() {
                 default:
                     break;
             }
-        }
-
-        if (uiRuntime.openPopoverId && !e.target.closest('.ex-popover')) {
-            closeAllPopovers();
         }
     });
 
@@ -629,12 +535,6 @@ export function setupDelegatedEvents() {
             handleSetWeightInputDebounced(target);
         } else if (target.matches('textarea[data-note-input="1"]')) {
             handleNoteInputDebounced(target);
-        } else if (target.matches('input[data-rest-prefix][data-rest-idx]')) {
-            syncTopInputsToProgDraft(target.dataset.restPrefix);
-        } else if (target.matches('input[data-prog-target="1"]')) {
-            handleProgTargetRowInput(target);
-        } else if (target.matches('input[data-prog-rest-idx]')) {
-            handleProgRestRowInput(target);
         }
     });
 
@@ -673,9 +573,11 @@ export function setupDelegatedEvents() {
             syncRestTimerFromClock();
             if (CLOUD_ENABLED && appState.syncKey && navigator.onLine) {
                 const isTyping = !!document.activeElement?.matches?.('input, textarea');
-                if (!isLocalDirty() && !isTyping) {
+                if (!isTyping) {
                     const syncRes = await syncWithCloud();
-                    if (syncRes.action === 'pulled') renderApp();
+                    if (syncRes.action === 'pulled' || syncRes.action === 'merged') {
+                        renderApp();
+                    }
                 } else {
                     verifySessionAlive({ force: true });
                 }
@@ -693,7 +595,7 @@ export function setupDelegatedEvents() {
     window.addEventListener('online', async () => {
         if (CLOUD_ENABLED && appState.syncKey) {
             const syncRes = await syncWithCloud();
-            if (syncRes.action === 'pulled') {
+            if (syncRes.action === 'pulled' || syncRes.action === 'merged') {
                 renderApp();
             }
         }

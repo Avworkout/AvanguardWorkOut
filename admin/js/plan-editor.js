@@ -749,6 +749,10 @@ export function openPlanEditorForClient(client, existingPlan = null, { isRenewal
     ed.activeDayIdx = 0;
     ed.previewWeek = 1;
     ed.heatmapMuscle = null;
+    ed.prevPlanId = null;
+    ed.prevPlanWeek = 1;
+    ed.prevPlanDayIdx = 0;
+    ed.prevPlanTab = 'day';
     ed.editorMode = 'visual';
     ed.isDirty = false;
 
@@ -1182,6 +1186,168 @@ export function renderPlanEditorBody() {
     `;
 }
 
+function getPreviousPlansForEditorClient() {
+    const ed = adminState.editor;
+    if (!ed.clientId) return [];
+    const client = (adminState.clients || []).find(c => c.id === ed.clientId);
+    const history = Array.isArray(client?.plans_history) ? client.plans_history : [];
+    return history.filter(p => p && p.id !== ed.planId);
+}
+
+function summarizeExProgressionShort(ex, totalWeeks) {
+    const segs = [];
+    let start = 1;
+    while (start <= totalWeeks) {
+        const sig = getExerciseTargetForWeek(ex, start);
+        let end = start;
+        while (end + 1 <= totalWeeks && getExerciseTargetForWeek(ex, end + 1) === sig) {
+            end += 1;
+        }
+        segs.push(`${start === end ? `S${start}` : `S${start}-${end}`}: ${sig}`);
+        start = end + 1;
+    }
+    return segs.join(' · ');
+}
+
+function renderPreviousPlanPreview(host) {
+    const ed = adminState.editor;
+    const prevPlans = getPreviousPlansForEditorClient();
+
+    if (prevPlans.length === 0) {
+        host.innerHTML = `
+            <div class="preview-app-shell">
+                <div class="empty-state-box">
+                    Nessuna scheda precedente in archivio per <strong>${escapeHtml(ed.clientName || 'questo cliente')}</strong>.
+                </div>
+            </div>
+        `;
+        return;
+    }
+
+    let selectedPlan = prevPlans.find(p => p.id === ed.prevPlanId) || prevPlans[0];
+    ed.prevPlanId = selectedPlan.id;
+
+    const totalWeeks = Math.max(1, Math.min(12, Number(selectedPlan.total_weeks) || 6));
+    const days = Array.isArray(selectedPlan.days_json) ? selectedPlan.days_json : [];
+    const prevNotes = getNonEmptyClientNotes(selectedPlan.client_notes ?? selectedPlan.clientNotes);
+    const hasW0 = planHasWeek0(days);
+
+    let curWeek = Number(ed.prevPlanWeek ?? 1);
+    if (curWeek === 0 && !hasW0) curWeek = 1;
+    if (curWeek > totalWeeks) curWeek = totalWeeks;
+    ed.prevPlanWeek = curWeek;
+
+    if (ed.prevPlanDayIdx >= days.length) ed.prevPlanDayIdx = Math.max(0, days.length - 1);
+    const isNotesTab = ed.prevPlanTab === 'notes' && prevNotes.length > 0;
+    if (!isNotesTab && ed.prevPlanTab === 'notes') ed.prevPlanTab = 'day';
+
+    const selectorHtml = prevPlans.length > 1
+        ? `
+            <select class="input-field prev-plan-select" data-prev-plan-select="1" aria-label="Scegli scheda precedente">
+                ${prevPlans.map(p => `
+                    <option value="${escapeHtml(p.id)}" ${p.id === selectedPlan.id ? 'selected' : ''}>
+                        ${escapeHtml(p.title || 'Scheda')} (${p.total_weeks || 6} sett.)
+                    </option>
+                `).join('')}
+            </select>
+        `
+        : `<div style="font-size:13.5px;font-weight:800;color:#f8fafc;">${escapeHtml(selectedPlan.title || 'Scheda precedente')}</div>`;
+
+    const weekNums = hasW0
+        ? [0, ...Array.from({ length: totalWeeks }, (_, i) => i + 1)]
+        : Array.from({ length: totalWeeks }, (_, i) => i + 1);
+
+    const weekPillsHtml = weekNums.map(w => `
+        <button type="button" class="preview-week-pill ${curWeek === w ? 'active' : ''}" data-prev-week="${w}">S${w}</button>
+    `).join('');
+
+    const notesPillHtml = prevNotes.length > 0
+        ? `<button type="button" class="preview-day-pill is-notes-pill ${isNotesTab ? 'active' : ''}" data-prev-notes="1">Note (${prevNotes.length})</button>`
+        : '';
+
+    const dayPillsHtml = notesPillHtml + days.map((d, i) => `
+        <button type="button" class="preview-day-pill ${!isNotesTab && i === ed.prevPlanDayIdx ? 'active' : ''}" data-prev-day="${i}">
+            ${escapeHtml(d.name || `G${i + 1}`)}
+        </button>
+    `).join('');
+
+    let bodyHtml = '';
+    if (isNotesTab) {
+        bodyHtml = prevNotes.map((n, nIdx) => `
+            <div class="preview-note-card">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                    <div class="preview-note-cat">${escapeHtml(CLIENT_NOTE_CAT_LABEL[n.category] || 'Indicazioni')}</div>
+                    <button type="button" class="prev-copy-btn" data-prev-copy-note="${nIdx}" title="Copia questa sezione nelle Note della nuova scheda">+ Copia</button>
+                </div>
+                <div class="preview-note-title">${escapeHtml(n.title || 'Nota')}</div>
+                ${n.content ? `<div class="preview-note-body">${escapeHtml(n.content)}</div>` : ''}
+            </div>
+        `).join('');
+    } else {
+        const activeDay = days[ed.prevPlanDayIdx] || null;
+        const exList = activeDay && Array.isArray(activeDay.exercises) ? activeDay.exercises : [];
+
+        bodyHtml = exList.length === 0
+            ? '<div class="empty-state-box">Nessun esercizio in questo giorno.</div>'
+            : exList.map((ex, eIdx) => {
+                const targetStr = getExerciseTargetForWeek(ex, curWeek);
+                const blocks = parseTargetBlocks(targetStr);
+                const restsArr = getExerciseRestsForWeek(ex, curWeek);
+                const isVar = computeHasWeeklyProg(ex, totalWeeks);
+                const progLine = isVar ? summarizeExProgressionShort(ex, totalWeeks) : '';
+
+                const blocksHtml = blocks.map((blk, bIdx) => {
+                    const rLabel = normalizeRestLabel(restsArr[bIdx] || (blocks.length === 1 ? restsArr[0] : '') || '');
+                    return `
+                        <div class="preview-block-row">
+                            <div class="preview-block-left">
+                                <span class="preview-block-target">${escapeHtml(blk.replace(/x/gi, '×'))}</span>
+                                ${rLabel ? `<span class="preview-block-rest">⏱ ${escapeHtml(rLabel)}</span>` : ''}
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+
+                return `
+                    <div class="preview-ex-card is-readonly">
+                        <div class="preview-ex-head">
+                            <div class="preview-ex-name">${escapeHtml(ex.name || 'Senza nome')}</div>
+                            <button type="button" class="prev-copy-btn" data-prev-copy-ex="${eIdx}" title="Copia esercizio nel giorno corrente dell'editor">+ Copia</button>
+                        </div>
+                        ${ex.coachNote ? `<div class="preview-ex-note">${escapeHtml(ex.coachNote)}</div>` : ''}
+                        ${progLine ? `<div class="prev-ex-prog-line mono">${escapeHtml(progLine)}</div>` : ''}
+                        <div class="preview-blocks-stack">${blocksHtml}</div>
+                    </div>
+                `;
+            }).join('');
+    }
+
+    const ptNotesHtml = selectedPlan.notes
+        ? `<div class="prev-plan-notes-box"><strong>Appunti PT vecchia scheda:</strong> ${escapeHtml(selectedPlan.notes)}</div>`
+        : '';
+
+    host.innerHTML = `
+        <div class="preview-app-shell">
+            <div class="prev-plan-bar">
+                <div style="min-width:0;flex:1;">
+                    <div style="font-size:10px;font-weight:800;letter-spacing:0.08em;color:var(--amber);margin-bottom:4px;">SCHEDA PRECEDENTE (SOLA LETTURA)</div>
+                    ${selectorHtml}
+                </div>
+                <span class="badge badge-studio" style="flex-shrink:0;">${totalWeeks} sett.</span>
+            </div>
+
+            ${ptNotesHtml}
+
+            <div class="preview-weeks-strip">${weekPillsHtml}</div>
+            <div class="preview-days-strip">${dayPillsHtml}</div>
+
+            <div style="display:flex;flex-direction:column;gap:8px;">
+                ${bodyHtml}
+            </div>
+        </div>
+    `;
+}
+
 /* ---------- RENDER ANTEPRIMA LIVE 35% (APP + PDF CON SEZIONE NOTE) ---------- */
 export function renderPlanLivePreview() {
     updatePlanActivationBadge();
@@ -1206,6 +1372,11 @@ export function renderPlanLivePreview() {
         }
         const notesSuffix = validClientNotes.length > 0 ? ` · ${validClientNotes.length} note` : '';
         volBadge.textContent = `${ed.days.length} giorn${ed.days.length === 1 ? 'o' : 'i'} · ${exCount} es. · ~${setsCount} serie${notesSuffix}`;
+    }
+
+    if (ed.previewMode === 'previous') {
+        renderPreviousPlanPreview(host);
+        return;
     }
 
     if (ed.previewMode === 'muscles') {
@@ -1896,13 +2067,13 @@ export function initPlanEditorEvents() {
     document.querySelectorAll('[data-preview-mode]').forEach((btn) => {
         btn.addEventListener('click', () => {
             const m = btn.dataset.previewMode;
-            adminState.editor.previewMode = (m === 'pdf' || m === 'muscles') ? m : 'app';
+            adminState.editor.previewMode = ['app', 'pdf', 'muscles', 'previous'].includes(m) ? m : 'app';
             document.querySelectorAll('[data-preview-mode]').forEach(b => b.classList.toggle('active', b === btn));
             renderPlanLivePreview();
         });
     });
 
-    // Interazioni dentro l'Anteprima Live (Note, settimane, giorni, click esercizio -> modale)
+    // Interazioni dentro l'Anteprima Live (Note, settimane, giorni, click esercizio -> modale, scheda precedente)
     document.getElementById('plan-live-preview')?.addEventListener('click', (e) => {
         const hmEl = e.target.closest('[data-hm-muscle], [data-hm-pick]');
         if (hmEl) {
@@ -1940,6 +2111,81 @@ export function initPlanEditorEvents() {
         const exCard = e.target.closest('[data-preview-open-detail]');
         if (exCard) {
             openExerciseDetailModal(Number(exCard.dataset.previewOpenDetail));
+            return;
+        }
+
+        // --- DA INCOLLARE QUI ---
+        const prevWkBtn = e.target.closest('[data-prev-week]');
+        if (prevWkBtn) {
+            adminState.editor.prevPlanWeek = Number(prevWkBtn.dataset.prevWeek);
+            renderPlanLivePreview();
+            return;
+        }
+        if (e.target.closest('[data-prev-notes]')) {
+            adminState.editor.prevPlanTab = 'notes';
+            renderPlanLivePreview();
+            return;
+        }
+        const prevDayBtn = e.target.closest('[data-prev-day]');
+        if (prevDayBtn) {
+            adminState.editor.prevPlanTab = 'day';
+            adminState.editor.prevPlanDayIdx = Number(prevDayBtn.dataset.prevDay) || 0;
+            renderPlanLivePreview();
+            return;
+        }
+        const copyExBtn = e.target.closest('[data-prev-copy-ex]');
+        if (copyExBtn) {
+            const prevPlans = getPreviousPlansForEditorClient();
+            const srcPlan = prevPlans.find(p => p.id === adminState.editor.prevPlanId) || prevPlans[0];
+            const srcDay = srcPlan?.days_json?.[adminState.editor.prevPlanDayIdx];
+            const srcEx = srcDay?.exercises?.[Number(copyExBtn.dataset.prevCopyEx)];
+            if (srcEx) {
+                const ed = adminState.editor;
+                if (ed.days.length === 0) ed.days.push(makeDefaultDay(0));
+                ed.activeEditorTab = 'day';
+                const targetDay = ed.days[ed.activeDayIdx] || ed.days[0];
+                const clone = JSON.parse(JSON.stringify(srcEx));
+                clone.id = `e_cp_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+                targetDay.exercises.push(clone);
+                syncPlanDuration(ed.days, ed.total_weeks);
+                ed.isDirty = true;
+                schedulePlanDraftSave();
+                renderPlanEditorBody();
+                showToast(`"${clone.name}" copiato in ${targetDay.name}.`);
+            }
+            return;
+        }
+        const copyNoteBtn = e.target.closest('[data-prev-copy-note]');
+        if (copyNoteBtn) {
+            const prevPlans = getPreviousPlansForEditorClient();
+            const srcPlan = prevPlans.find(p => p.id === adminState.editor.prevPlanId) || prevPlans[0];
+            const srcNotes = getNonEmptyClientNotes(srcPlan?.client_notes ?? srcPlan?.clientNotes);
+            const srcNote = srcNotes[Number(copyNoteBtn.dataset.prevCopyNote)];
+            if (srcNote) {
+                const ed = adminState.editor;
+                if (!Array.isArray(ed.clientNotes)) ed.clientNotes = [];
+                ed.clientNotes.push({
+                    id: `cn_cp_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+                    title: srcNote.title || '',
+                    category: srcNote.category || 'info',
+                    content: srcNote.content || '',
+                });
+                ed.isDirty = true;
+                schedulePlanDraftSave();
+                renderPlanEditorBody();
+                showToast(`Nota "${srcNote.title || 'sezione'}" copiata.`);
+            }
+            return;
+        }
+    });
+
+    document.getElementById('plan-live-preview')?.addEventListener('change', (e) => {
+        if (e.target.dataset?.prevPlanSelect) {
+            adminState.editor.prevPlanId = e.target.value;
+            adminState.editor.prevPlanWeek = 1;
+            adminState.editor.prevPlanDayIdx = 0;
+            adminState.editor.prevPlanTab = 'day';
+            renderPlanLivePreview();
         }
     });
 

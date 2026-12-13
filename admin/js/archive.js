@@ -54,13 +54,13 @@ function getPrimaryActivePlan(client) {
 function getPlanEndDateIso(plan) {
     if (!plan) return '';
     const weeks = Math.max(1, Math.min(12, Number(plan.total_weeks) || 6));
+    const recStr = typeof plan.recontact_date === 'string' ? plan.recontact_date.slice(0, 10) : '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(recStr)) {
+        return addDaysIsoUtc(recStr, weeks <= 1 ? 2 : 7);
+    }
     const startStr = typeof plan.start_date === 'string' ? plan.start_date.slice(0, 10) : '';
     if (/^\d{4}-\d{2}-\d{2}$/.test(startStr)) {
         return addDaysIsoUtc(startStr, weeks * 7);
-    }
-    const recStr = typeof plan.recontact_date === 'string' ? plan.recontact_date.slice(0, 10) : '';
-    if (/^\d{4}-\d{2}-\d{2}$/.test(recStr)) {
-        return addDaysIsoUtc(recStr, 7);
     }
     return '';
 }
@@ -294,6 +294,14 @@ function renderClientDetail(client) {
             ? `<div class="plan-history-notes">📝 ${escapeHtml(plan.notes)}</div>`
             : '';
 
+        const isTerminatedPlan = /\(terminata\)\s*$/i.test(String(plan.title || ''));
+        const postponeBtns = (plan.is_active && !isTerminatedPlan)
+            ? `
+                <button type="button" class="postpone-btn" data-arch-postpone-plan="${escapeHtml(plan.id)}" data-postpone-days="7" title="Posticipa ricontatto di 1 settimana">+1 sett.</button>
+                <button type="button" class="postpone-btn" data-arch-postpone-plan="${escapeHtml(plan.id)}" data-postpone-days="14" title="Posticipa ricontatto di 2 settimane">+2 sett.</button>
+            `
+            : '';
+
         return `
             <div class="plan-history-card ${plan.is_active ? 'is-active' : ''}">
                 <div style="min-width:0;flex:1;">
@@ -310,6 +318,7 @@ function renderClientDetail(client) {
                     </div>
                 </div>
                 <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                    ${postponeBtns}
                     ${paidBtn}
                     ${toggleActiveBtn}
                     <button type="button" class="btn btn-ghost btn-sm" data-arch-pdf-plan="${escapeHtml(plan.id)}">PDF</button>
@@ -620,6 +629,31 @@ export function initArchiveEvents() {
                 showToast(err.message || 'Errore eliminazione cliente.', 'err');
             } finally {
                 delClientBtn.disabled = false;
+            }
+            return;
+        }
+
+        const postponeBtn = e.target.closest('[data-arch-postpone-plan]');
+        if (postponeBtn) {
+            const planId = postponeBtn.dataset.archPostponePlan;
+            const deltaDays = Number(postponeBtn.dataset.postponeDays) || 7;
+            const plan = (client.plans_history || []).find(p => p.id === planId);
+            if (!plan) return;
+
+            const todayIso = getLocalIsoDate();
+            const curRec = typeof plan.recontact_date === 'string' ? plan.recontact_date.slice(0, 10) : '';
+            const baseIso = (/^\d{4}-\d{2}-\d{2}$/.test(curRec) && curRec > todayIso) ? curRec : todayIso;
+            const nextRecontact = addDaysIsoUtc(baseIso, deltaDays);
+
+            postponeBtn.disabled = true;
+            try {
+                await api.updatePlan({ id: planId, recontact_date: nextRecontact });
+                await Promise.all([refreshArchive(), adminHooks.refreshDashboard()]);
+                showToast(`Scadenza posticipata al ${formatDateIt(nextRecontact)}.`);
+            } catch (err) {
+                showToast(err.message || 'Errore posticipo scadenza.', 'err');
+            } finally {
+                postponeBtn.disabled = false;
             }
             return;
         }

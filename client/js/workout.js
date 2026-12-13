@@ -1,15 +1,12 @@
 /* ====================================================================
-   AVANGUARD WORKOUT v3.1 — SCHEDA, TAB GIORNI, CARD, NOTE & MODALI CRUD
+   AVANGUARD WORKOUT v3.3 — SCHEDA PT-ONLY, MODALITÀ FOCUS, SERIE & NOTE
    ==================================================================== */
 
 import {
     MIN_PROGRAM_WEEKS,
-    DEFAULT_PROGRAM_WEEKS,
     MAX_PROGRAM_WEEKS,
     WEIGHT_INPUT_DEBOUNCE_MS,
     UI_SVG,
-    DAY_ICONS,
-    detectDayIcon,
     getDayIconSvg,
     escapeHtml,
 } from './config.js';
@@ -20,24 +17,14 @@ import {
     hooks,
     getProgramWeekCount,
     getCurrentUser,
-    ensureCurrentUser,
-    cleanupExerciseLogs,
-    cleanupDayLogs,
-    cleanupUserLogs,
 } from './state.js';
 
 import {
     parseTargetBlocks,
     getBlockSetCount,
     parseTargetAndRests,
-    normalizeRestLabel,
     getRawTargetForWeek,
     getRestsForWeek,
-    normalizeRestsForTarget,
-    hasWeeklyVariation,
-    applyProgressionAndRestsToExercise,
-    parseExerciseLine,
-    buildExerciseObjectFromParsed,
 } from './parser.js';
 
 import { saveData } from './sync.js';
@@ -76,6 +63,43 @@ const CLIENT_NOTE_CAT_META = {
         svg: UI_SVG.note,
     },
 };
+
+let _justCompletedLogKey = null;
+let _justCompletedClearTimer = null;
+let _justLitBlockKey = null;
+let _justLitBlockClearTimer = null;
+
+let tempDislikeTarget = null;
+
+let _weightInputDebounceTimer = null;
+let _hasPendingWeightInput = false;
+let _noteInputDebounceTimer = null;
+let _hasPendingNoteInput = false;
+let _setWeightInputDebounceTimer = null;
+let _hasPendingSetWeightInput = false;
+
+export function flushPendingWorkoutInputs() {
+    let flushed = false;
+    if (_weightInputDebounceTimer) {
+        clearTimeout(_weightInputDebounceTimer);
+        _weightInputDebounceTimer = null;
+        _hasPendingWeightInput = false;
+        flushed = true;
+    }
+    if (_setWeightInputDebounceTimer) {
+        clearTimeout(_setWeightInputDebounceTimer);
+        _setWeightInputDebounceTimer = null;
+        _hasPendingSetWeightInput = false;
+        flushed = true;
+    }
+    if (_noteInputDebounceTimer) {
+        clearTimeout(_noteInputDebounceTimer);
+        _noteInputDebounceTimer = null;
+        _hasPendingNoteInput = false;
+        flushed = true;
+    }
+    return flushed;
+}
 
 function getValidClientNotes(user) {
     const raw = Array.isArray(user?.clientNotes) ? user.clientNotes : [];
@@ -172,121 +196,6 @@ function renderClientNotesView(currentUser, clientNotes) {
     `;
 }
 
-let _justCompletedLogKey = null;
-let _justCompletedClearTimer = null;
-let _justLitBlockKey = null;
-let _justLitBlockClearTimer = null;
-
-let tempTargetDayId = null;
-let tempEditDayId = null;
-let tempEditExId = null;
-let tempDislikeTarget = null;
-let tempEditScope = 'only';
-const _modalProgDraft = { single: null, edit: null };
-let tempSelectedNewDayIcon = 'dumbbell';
-let tempSelectedEditDayIcon = 'dumbbell';
-
-let _weightInputDebounceTimer = null;
-let _hasPendingWeightInput = false;
-let _noteInputDebounceTimer = null;
-let _hasPendingNoteInput = false;
-
-let _setWeightInputDebounceTimer = null;
-let _hasPendingSetWeightInput = false;
-
-export function flushPendingWorkoutInputs() {
-    let flushed = false;
-    if (_weightInputDebounceTimer) {
-        clearTimeout(_weightInputDebounceTimer);
-        _weightInputDebounceTimer = null;
-        _hasPendingWeightInput = false;
-        flushed = true;
-    }
-    if (_setWeightInputDebounceTimer) {
-        clearTimeout(_setWeightInputDebounceTimer);
-        _setWeightInputDebounceTimer = null;
-        _hasPendingSetWeightInput = false;
-        flushed = true;
-    }
-    if (_noteInputDebounceTimer) {
-        clearTimeout(_noteInputDebounceTimer);
-        _noteInputDebounceTimer = null;
-        _hasPendingNoteInput = false;
-        flushed = true;
-    }
-    return flushed;
-}
-
-// ============================================================
-//  DURATA CICLO (6-9 SETTIMANE)
-// ============================================================
-export function renderProgramWeeksSetting() {
-    const count = getProgramWeekCount();
-    const countEl = document.getElementById('program-weeks-count');
-    const addBtn = document.getElementById('add-program-week-btn');
-    const removeBtn = document.getElementById('remove-program-week-btn');
-    const noteEl = document.getElementById('program-weeks-note');
-
-    if (countEl) countEl.textContent = `${count} / ${MAX_PROGRAM_WEEKS}`;
-    if (addBtn) {
-        const atLimit = count >= MAX_PROGRAM_WEEKS;
-        addBtn.disabled = atLimit;
-        addBtn.textContent = atLimit ? 'Massimo raggiunto' : 'Aggiungi 1 settimana';
-        addBtn.setAttribute('aria-label', atLimit ? 'Hai già raggiunto 9 settimane' : `Estendi il ciclo a ${count + 1} settimane`);
-    }
-    if (removeBtn) {
-        const atMinimum = count <= MIN_PROGRAM_WEEKS;
-        removeBtn.disabled = atMinimum;
-        removeBtn.textContent = atMinimum ? 'Minimo raggiunto' : 'Rimuovi 1 settimana';
-        removeBtn.setAttribute('aria-label', atMinimum ? 'Il ciclo non può scendere sotto 1 settimana' : `Riduci il ciclo a ${count - 1} settimane`);
-    }
-    if (noteEl) {
-        const limitMessage = count >= MAX_PROGRAM_WEEKS
-            ? ' Hai raggiunto il limite massimo di 9 settimane.'
-            : ` Il ciclo attuale è di ${count} settimane.`;
-        noteEl.textContent = `Le settimane aggiunte riprendono inizialmente target e recuperi dell’ultima settimana; puoi personalizzarli nella progressione dell’esercizio.${limitMessage} Riducendo il ciclo, le settimane oltre il limite vengono solo nascoste: progressioni, carichi e pesi restano salvati e ricompaiono se estendi di nuovo il ciclo.`;
-    }
-
-    const rangeLabel = `S1–S${count}`;
-    ['single-prog-title', 'edit-prog-title'].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.textContent = `Progressione per settimana (${rangeLabel})`;
-    });
-    const allLabel = document.getElementById('edit-scope-all-label');
-    if (allLabel) allLabel.textContent = `Tutte (${rangeLabel})`;
-    const editHelp = document.getElementById('edit-prog-help');
-    if (editHelp) editHelp.textContent = `Modifica ogni settimana singolarmente (target e recuperi per blocco). Con questa sezione aperta vengono salvati direttamente i valori ${rangeLabel} qui sotto.`;
-    const week0FromLabel = document.getElementById('edit-scope-from-label');
-    if (week0FromLabel && appState.week === 0) week0FromLabel.textContent = `S0 + ${rangeLabel}`;
-    const weightTrendLabel = document.getElementById('weight-trend-week-count');
-    if (weightTrendLabel) weightTrendLabel.textContent = String(count);
-}
-
-export function addProgramWeek() {
-    const current = getProgramWeekCount();
-    if (current >= MAX_PROGRAM_WEEKS) return;
-    appState.totalWeeks = current + 1;
-    const curUser = getCurrentUser();
-    if (curUser) curUser.totalWeeks = appState.totalWeeks;
-    saveData();
-    hooks.renderApp();
-}
-
-export function removeProgramWeek() {
-    const current = getProgramWeekCount();
-    if (current <= MIN_PROGRAM_WEEKS) return;
-    const nextCount = current - 1;
-    appState.totalWeeks = nextCount;
-    const curUser = getCurrentUser();
-    if (curUser) curUser.totalWeeks = nextCount;
-    if (appState.week > nextCount) appState.week = nextCount;
-    saveData();
-    hooks.renderApp();
-}
-
-// ============================================================
-//  RENDER VISTA WORKOUT & CARD ESERCIZIO
-// ============================================================
 function renderCoachAttribution() {
     const el = document.getElementById('coach-attribution');
     if (!el) return;
@@ -307,6 +216,23 @@ function renderCoachAttribution() {
         </span>
     `;
     el.classList.remove('hidden');
+}
+
+export function toggleFocusMode() {
+    appState.focusMode = !appState.focusMode;
+    uiRuntime.focusExpandedKeys.clear();
+    saveData();
+    renderWorkoutView(getCurrentUser());
+}
+
+export function toggleFocusExpandCard(logKey) {
+    if (!logKey) return;
+    if (uiRuntime.focusExpandedKeys.has(logKey)) {
+        uiRuntime.focusExpandedKeys.delete(logKey);
+    } else {
+        uiRuntime.focusExpandedKeys.add(logKey);
+    }
+    renderWorkoutView(getCurrentUser());
 }
 
 export function renderWorkoutView(currentUser) {
@@ -350,7 +276,6 @@ export function renderWorkoutView(currentUser) {
         return;
     }
 
-    // Apertura di default SEMPRE su Giorno 1 (mai direttamente su Note)
     let isViewingNotes = hasClientNotes && uiRuntime.activeDayId === CLIENT_NOTES_TAB_ID;
     if (!hasDays && hasClientNotes) {
         uiRuntime.activeDayId = CLIENT_NOTES_TAB_ID;
@@ -419,9 +344,34 @@ export function renderWorkoutView(currentUser) {
                 <p class="text-xs text-muted">Nessun esercizio presente in questo giorno.</p>
             </div>
         `;
+    } else if (appState.focusMode) {
+        const pendingCards = [];
+        const completedCards = [];
+
+        day.exercises.forEach(ex => {
+            const lk = `w${appState.week}_${currentUser.id}_${day.id}_${ex.id}`;
+            const isDone = !!appState.logs[lk]?.done;
+            const collapse = isDone && !uiRuntime.focusExpandedKeys.has(lk);
+            const res = renderExerciseCard(currentUser, day, ex, { collapseInFocus: collapse });
+            if (res.carriedNow) carriedAny = true;
+            if (isDone) completedCards.push(res.html);
+            else pendingCards.push(res.html);
+        });
+
+        cardsHtml = pendingCards.join('');
+        if (completedCards.length > 0) {
+            if (pendingCards.length > 0) {
+                cardsHtml += `
+                    <div class="focus-done-divider" aria-label="Esercizi completati">
+                        <span>Completati · ${completedCards.length}</span>
+                    </div>
+                `;
+            }
+            cardsHtml += completedCards.join('');
+        }
     } else {
         day.exercises.forEach(ex => {
-            const res = renderExerciseCard(currentUser, day, ex);
+            const res = renderExerciseCard(currentUser, day, ex, { collapseInFocus: false });
             if (res.carriedNow) carriedAny = true;
             cardsHtml += res.html;
         });
@@ -436,7 +386,20 @@ export function renderWorkoutView(currentUser) {
            </div>`
         : '';
 
-        container.innerHTML = `
+    const focusToggleHtml = totalEx > 0
+        ? `
+            <button type="button"
+                data-action="toggle-focus-mode"
+                class="focus-toggle-btn ${appState.focusMode ? 'is-active' : ''}"
+                aria-pressed="${appState.focusMode ? 'true' : 'false'}"
+                title="Riduci automaticamente gli esercizi completati e porta in alto quelli da fare">
+                ${UI_SVG.focus}
+                <span>Focus</span>
+            </button>
+        `
+        : '';
+
+    container.innerHTML = `
         ${week0BannerHtml}
 
         <div class="day-hero">
@@ -450,6 +413,7 @@ export function renderWorkoutView(currentUser) {
                         </div>
                     </div>
                 </div>
+                ${focusToggleHtml}
             </div>
             <div class="progress-track">
                 <div class="progress-fill" style="width: ${pct}%;"></div>
@@ -463,8 +427,21 @@ export function renderWorkoutView(currentUser) {
 
 export function selectDay(dayId) {
     uiRuntime.activeDayId = dayId;
-    hooks.closeAllPopovers();
+    uiRuntime.focusExpandedKeys.clear();
     renderWorkoutView(getCurrentUser());
+}
+
+export function switchUser(userId) {
+    appState.currentUserId = userId;
+    const nextUser = getCurrentUser();
+    if (nextUser && Number.isInteger(Number(nextUser.totalWeeks))) {
+        appState.totalWeeks = Math.max(MIN_PROGRAM_WEEKS, Math.min(MAX_PROGRAM_WEEKS, Number(nextUser.totalWeeks)));
+        if (appState.week > appState.totalWeeks) appState.week = appState.totalWeeks;
+    }
+    uiRuntime.activeDayId = null;
+    uiRuntime.focusExpandedKeys.clear();
+    saveData();
+    hooks.renderApp();
 }
 
 function getNormalizedBlocksDone(log, blockCount) {
@@ -524,7 +501,34 @@ function formatSetDeltaBadge(setVal, parentVal) {
     return `${diff > 0 ? '+' : ''}${diff} kg`;
 }
 
-function renderExerciseCard(currentUser, day, ex) {
+function renderCollapsedFocusCard(ex, logKey, log, blocks) {
+    const weights = Array.isArray(log.weights) ? log.weights : [];
+    const loggedSummary = blocks
+        .map((_, idx) => String(weights[idx] ?? '').trim())
+        .filter(Boolean)
+        .join(' + ');
+
+    return `
+        <div class="ex-card done is-focus-collapsed"
+             data-ex-card-key="${escapeHtml(logKey)}"
+             data-action="toggle-focus-expand"
+             data-log-key="${escapeHtml(logKey)}"
+             title="Tocca per espandere o spunta per riaprire">
+            <label class="cursor-pointer flex-shrink-0" data-focus-stop="1">
+                <input type="checkbox" class="sr-only" checked
+                    data-action="toggle-done"
+                    data-log-key="${escapeHtml(logKey)}"
+                    data-block-count="${blocks.length}">
+                <span class="focus-green-check" aria-hidden="true">${UI_SVG.check}</span>
+            </label>
+            <span class="focus-collapsed-name">${escapeHtml(ex.name)}</span>
+            ${loggedSummary ? `<span class="focus-collapsed-weight tabular-nums">${escapeHtml(loggedSummary)} kg</span>` : ''}
+            <span class="focus-collapsed-chevron" aria-hidden="true">${UI_SVG.chevronDown}</span>
+        </div>
+    `;
+}
+
+function renderExerciseCard(currentUser, day, ex, { collapseInFocus = false } = {}) {
     const logKey = `w${appState.week}_${currentUser.id}_${day.id}_${ex.id}`;
     const log = appState.logs[logKey] || { done: false, weights: [], up: false };
     if (log.weight && (!log.weights || log.weights.length === 0)) log.weights = [log.weight];
@@ -616,6 +620,13 @@ function renderExerciseCard(currentUser, day, ex) {
             finalLog = appState.logs[logKey];
             carriedNow = true;
         }
+    }
+
+    if (collapseInFocus && finalLog.done) {
+        return {
+            carriedNow,
+            html: renderCollapsedFocusCard(ex, logKey, finalLog, blocks),
+        };
     }
 
     return {
@@ -772,6 +783,16 @@ function renderExerciseCardInternal(dayId, ex, logKey, log, blocks, restsArray, 
         ? `Nota ${weekShort} · promemoria in S${appState.week + 1}`
         : `Nota ${weekShort}`;
 
+    const collapseBtnHtml = (appState.focusMode && log.done)
+        ? `<button type="button"
+               data-action="toggle-focus-expand"
+               data-log-key="${escapeHtml(logKey)}"
+               class="mini-action-btn"
+               title="Comprimi esercizio">
+               <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
+           </button>`
+        : '';
+
     return `
         <div class="ex-card ${log.done ? 'done' : ''} ${isJustCompleted ? 'just-completed' : ''}" data-ex-card-key="${escapeHtml(logKey)}">
             <span class="ex-shine-layer" aria-hidden="true"></span>
@@ -791,6 +812,7 @@ function renderExerciseCardInternal(dayId, ex, logKey, log, blocks, restsArray, 
                     ${coachNoteHtml}
                 </div>
                 <div class="flex items-center gap-0.5 flex-shrink-0">
+                    ${collapseBtnHtml}
                     <button type="button"
                         data-action="open-dislike"
                         data-day-id="${escapeHtml(dayId)}"
@@ -811,7 +833,6 @@ function renderExerciseCardInternal(dayId, ex, logKey, log, blocks, restsArray, 
                     <button type="button" data-action="toggle-up" data-log-key="${escapeHtml(logKey)}" class="mini-action-btn ${log.up ? 'active' : ''}" title="Aumenta carico settimana prossima">
                         ${UI_SVG.trendUp}
                     </button>
-                    
                 </div>
             </div>
 
@@ -839,8 +860,6 @@ function renderExerciseCardInternal(dayId, ex, logKey, log, blocks, restsArray, 
                 </div>
             </div>
 
-            
-
             <div class="ex-blocks-list">${blocksHtml}</div>
         </div>
     `;
@@ -862,629 +881,6 @@ function renderEmptyState() {
 }
 
 // ============================================================
-//  GIORNI & UTENTI (MODALI CRUD)
-// ============================================================
-function renderIconPickerGrid(containerId, selectedKey, actionName) {
-    const container = document.getElementById(containerId);
-    if (!container) return;
-    container.innerHTML = Object.entries(DAY_ICONS).map(([key, item]) => `
-        <button type="button" data-action="${escapeHtml(actionName)}" data-icon-key="${escapeHtml(key)}" class="icon-pick-btn ${key === selectedKey ? 'active' : ''}">
-            ${item.svg}
-            <span>${escapeHtml(item.label)}</span>
-        </button>
-    `).join('');
-}
-
-export function openAddDayModal() {
-    const input = document.getElementById('new-day-name');
-    if (input) input.value = '';
-    tempSelectedNewDayIcon = 'dumbbell';
-    renderIconPickerGrid('new-day-icon-grid', tempSelectedNewDayIcon, 'select-new-day-icon');
-    hooks.openModal('add-day-modal');
-}
-
-export function selectNewDayIcon(key) {
-    tempSelectedNewDayIcon = key;
-    renderIconPickerGrid('new-day-icon-grid', tempSelectedNewDayIcon, 'select-new-day-icon');
-}
-
-export function autoSelectIconForNewDay(name) {
-    const detected = detectDayIcon(name);
-    if (detected !== tempSelectedNewDayIcon) {
-        tempSelectedNewDayIcon = detected;
-        renderIconPickerGrid('new-day-icon-grid', tempSelectedNewDayIcon, 'select-new-day-icon');
-    }
-}
-
-export function openEditDayModal(dayId) {
-    const currentUser = getCurrentUser();
-    const day = currentUser?.days.find(d => d.id === dayId);
-    if (!day) return;
-    tempEditDayId = dayId;
-    document.getElementById('edit-day-name').value = day.name;
-    tempSelectedEditDayIcon = (day.icon && DAY_ICONS[day.icon]) ? day.icon : detectDayIcon(day.name);
-    renderIconPickerGrid('edit-day-icon-grid', tempSelectedEditDayIcon, 'select-edit-day-icon');
-    hooks.openModal('edit-day-modal');
-}
-
-export function selectEditDayIcon(key) {
-    tempSelectedEditDayIcon = key;
-    renderIconPickerGrid('edit-day-icon-grid', tempSelectedEditDayIcon, 'select-edit-day-icon');
-}
-
-export function saveEditDay() {
-    const newName = document.getElementById('edit-day-name').value.trim();
-    if (!newName) return;
-    const currentUser = getCurrentUser();
-    const day = currentUser?.days.find(d => d.id === tempEditDayId);
-    if (!day) return;
-    day.name = newName;
-    day.icon = tempSelectedEditDayIcon;
-    saveData();
-    hooks.closeModal('edit-day-modal');
-    hooks.renderApp();
-}
-
-export function deleteCurrentEditDay() {
-    if (!tempEditDayId) return;
-    if (!confirm('Eliminare questo giorno e tutti i suoi esercizi?')) return;
-    const currentUser = getCurrentUser();
-    if (!currentUser) return;
-    const dayToDelete = currentUser.days.find(d => d.id === tempEditDayId);
-    currentUser.days = currentUser.days.filter(d => d.id !== tempEditDayId);
-    cleanupDayLogs(currentUser.id, tempEditDayId, dayToDelete);
-    if (uiRuntime.activeDayId === tempEditDayId) uiRuntime.activeDayId = currentUser.days[0]?.id || null;
-    saveData();
-    hooks.closeModal('edit-day-modal');
-    hooks.renderApp();
-}
-
-export function saveDay() {
-    const name = document.getElementById('new-day-name').value.trim();
-    if (!name) return;
-    const currentUser = ensureCurrentUser();
-    const newDayId = 'd_' + Date.now();
-    currentUser.days.push({
-        id: newDayId,
-        name,
-        icon: tempSelectedNewDayIcon,
-        isOpen: true,
-        exercises: [],
-    });
-    uiRuntime.activeDayId = newDayId;
-    document.getElementById('new-day-name').value = '';
-    saveData();
-    hooks.closeModal('add-day-modal');
-    hooks.switchTab('workout');
-    hooks.renderApp();
-}
-
-export function switchUser(userId) {
-    appState.currentUserId = userId;
-    const nextUser = getCurrentUser();
-    if (nextUser && Number.isInteger(Number(nextUser.totalWeeks))) {
-        appState.totalWeeks = Math.max(MIN_PROGRAM_WEEKS, Math.min(MAX_PROGRAM_WEEKS, Number(nextUser.totalWeeks)));
-        if (appState.week > appState.totalWeeks) appState.week = appState.totalWeeks;
-    }
-    uiRuntime.activeDayId = null;
-    saveData();
-    hooks.renderApp();
-}
-
-export function saveUser() {
-    const name = document.getElementById('new-user-name').value.trim();
-    if (!name) return;
-    const newId = 'u_' + Date.now();
-    appState.users.push({ id: newId, name, days: [] });
-    appState.currentUserId = newId;
-    uiRuntime.activeDayId = null;
-    document.getElementById('new-user-name').value = '';
-    saveData();
-    hooks.closeModal('add-user-modal');
-    hooks.renderApp();
-}
-
-export function openEditUserModal() {
-    const currentUser = getCurrentUser();
-    if (!currentUser) return;
-    document.getElementById('edit-user-name').value = currentUser.name;
-    hooks.openModal('edit-user-modal');
-}
-
-export function updateUser() {
-    const newName = document.getElementById('edit-user-name').value.trim();
-    if (!newName) return;
-    const currentUser = getCurrentUser();
-    if (!currentUser) return;
-    if (currentUser.isPtPlan) {
-        alert('Il titolo delle schede assegnate dal Personal Trainer è gestito direttamente dal tuo PT.');
-        hooks.closeModal('edit-user-modal');
-        return;
-    }
-    currentUser.name = newName;
-    saveData();
-    hooks.closeModal('edit-user-modal');
-    hooks.renderApp();
-}
-
-export function deleteUser() {
-    const currentUser = getCurrentUser();
-    if (currentUser?.isPtPlan) {
-        alert('Questa scheda è gestita dal tuo Personal Trainer e può essere disattivata solo dal PT.');
-        return;
-    }
-    if (appState.users.length <= 1) {
-        alert("Non puoi eliminare l'unico profilo rimasto!");
-        return;
-    }
-    if (!confirm('Vuoi eliminare questo profilo e tutti i suoi dati?')) return;
-    const deletedUserId = appState.currentUserId;
-    appState.users = appState.users.filter(u => u.id !== deletedUserId);
-    cleanupUserLogs(deletedUserId);
-    appState.currentUserId = appState.users[0].id;
-    uiRuntime.activeDayId = null;
-    saveData();
-    hooks.closeModal('edit-user-modal');
-    hooks.renderApp();
-}
-
-// ============================================================
-//  ESERCIZI: ADD / BULK / EDIT / DELETE + ACCORDION PROGRESSIONI
-// ============================================================
-export function renderRestInputs(prefix, existingRests = null) {
-    const targetInput = document.getElementById(`${prefix}-ex-target`);
-    const container = document.getElementById(`${prefix}-ex-rests-container`);
-    if (!targetInput || !container) return;
-
-    const typedValues = Array.from(container.querySelectorAll('input[data-rest-idx]')).map(inp => inp.value);
-    const parsed = parseTargetAndRests(targetInput.value.trim() || '3x10');
-    const blocks = parseTargetBlocks(parsed.cleanTarget);
-
-    let html = '<label class="micro-label">Recuperi per blocco (opzionale)</label><div class="space-y-2">';
-    blocks.forEach((blk, idx) => {
-        const val = existingRests !== null
-            ? (existingRests[idx] || parsed.rests[idx] || '')
-            : (parsed.rests[idx] || typedValues[idx] || '');
-        html += `
-            <div class="flex items-center gap-2">
-                <span class="text-xs font-bold brand-text min-w-[78px] truncate">${escapeHtml(blk)}</span>
-                <input type="text" data-rest-prefix="${escapeHtml(prefix)}" data-rest-idx="${idx}" value="${escapeHtml(val)}" class="field !py-2 !text-xs flex-1" placeholder="es. 3'  o  1'30&quot;  o  90s">
-            </div>
-        `;
-    });
-    html += '</div>';
-    container.innerHTML = html;
-}
-
-function collectRestInputs(prefix) {
-    const container = document.getElementById(`${prefix}-ex-rests-container`);
-    if (!container) return [];
-    const values = Array.from(container.querySelectorAll('input[data-rest-idx]')).map(inp => normalizeRestLabel(inp.value));
-    return values.some(v => v !== '') ? values : [];
-}
-
-function updateProgBadge(prefix) {
-    const draft = _modalProgDraft[prefix];
-    const badge = document.getElementById(`${prefix}-prog-badge`);
-    if (!draft || !badge) return;
-    const isCustom = hasWeeklyVariation(draft.targets, draft.rests);
-    badge.textContent = isCustom ? 'Personalizzata' : 'Uniforme';
-    badge.classList.toggle('is-custom', isCustom);
-}
-
-function renderProgWeekRestsHtml(prefix, weekNum, targetStr, restsArr) {
-    const parsed = parseTargetAndRests(targetStr || '3x10');
-    const blocks = parseTargetBlocks(parsed.cleanTarget);
-    const rests = Array.isArray(restsArr) ? restsArr : [];
-
-    return blocks.map((blk, idx) => {
-        const val = rests[idx] || parsed.rests[idx] || '';
-        return `
-            <label class="prog-rest-item">
-                <span class="prog-rest-block">${escapeHtml(blk)}</span>
-                <input type="text" class="prog-rest-input"
-                    data-prog-prefix="${escapeHtml(prefix)}"
-                    data-prog-week="${weekNum}"
-                    data-prog-rest-idx="${idx}"
-                    value="${escapeHtml(val)}"
-                    placeholder="rec.">
-            </label>
-        `;
-    }).join('');
-}
-
-function renderProgAccordionRows(prefix) {
-    const draft = _modalProgDraft[prefix];
-    const listEl = document.getElementById(`${prefix}-prog-weeks-list`);
-    if (!draft || !listEl) return;
-
-    let html = '';
-    for (let w = 1; w <= draft.targets.length; w++) {
-        const idx = w - 1;
-        const targetVal = draft.targets[idx] || '3x10';
-        const restsVal = draft.rests[idx] || [];
-        const isCurrent = (prefix === 'edit' && appState.week === w);
-        const fillBtn = w < draft.targets.length
-            ? `<button type="button" data-action="prog-fill-forward" data-prog-prefix="${escapeHtml(prefix)}" data-prog-week="${w}" class="prog-fill-btn" title="Copia S${w} fino a S${draft.targets.length}">Da S${w} in poi</button>`
-            : '';
-
-        html += `
-            <div class="prog-week-row ${isCurrent ? 'is-current' : ''}">
-                <div class="prog-week-top">
-                    <span class="prog-week-label">S${w}</span>
-                    <input type="text"
-                        class="field !py-1.5 !px-2.5 !text-xs flex-1"
-                        data-prog-prefix="${escapeHtml(prefix)}"
-                        data-prog-week="${w}"
-                        data-prog-target="1"
-                        value="${escapeHtml(targetVal)}"
-                        placeholder="es. 4x6 o 2x4 + 2x6">
-                    ${fillBtn}
-                </div>
-                <div class="prog-week-rests" data-prog-rests-wrap="${escapeHtml(prefix)}-${w}">
-                    ${renderProgWeekRestsHtml(prefix, w, targetVal, restsVal)}
-                </div>
-            </div>
-        `;
-    }
-    listEl.innerHTML = html;
-    updateProgBadge(prefix);
-}
-
-function setProgAccordionOpen(prefix, isOpen) {
-    const draft = _modalProgDraft[prefix];
-    if (!draft) return;
-    draft.open = isOpen;
-
-    const toggle = document.getElementById(`${prefix}-prog-toggle`);
-    const body = document.getElementById(`${prefix}-prog-body`);
-    if (toggle) toggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
-    if (body) body.classList.toggle('hidden', !isOpen);
-
-    if (isOpen) {
-        if (!draft.touched) syncTopInputsToProgDraft(prefix);
-        renderProgAccordionRows(prefix);
-    }
-}
-
-export function toggleProgAccordion(prefix) {
-    const draft = _modalProgDraft[prefix];
-    if (!draft) return;
-    setProgAccordionOpen(prefix, !draft.open);
-}
-
-export function syncTopInputsToProgDraft(prefix) {
-    const draft = _modalProgDraft[prefix];
-    if (!draft) return;
-    const rawTarget = document.getElementById(`${prefix}-ex-target`)?.value.trim() || '3x10';
-    const parsed = parseTargetAndRests(rawTarget);
-    const manualRests = collectRestInputs(prefix);
-    const finalRests = manualRests.length > 0 ? manualRests : parsed.rests;
-
-    if (prefix === 'single') {
-        if (!draft.touched) {
-            draft.targets = Array(getProgramWeekCount()).fill(parsed.cleanTarget);
-            draft.rests = Array.from({ length: getProgramWeekCount() }, () => [...finalRests]);
-        }
-    } else if (prefix === 'edit') {
-        if (!draft.touched) {
-            draft.targets = [...draft.baseTargets];
-            draft.rests = draft.baseRests.map(r => [...r]);
-
-            if (tempEditScope === 'all') {
-                draft.targets = Array(draft.baseTargets.length).fill(parsed.cleanTarget);
-                draft.rests = Array.from({ length: draft.baseTargets.length }, () => [...finalRests]);
-            } else if (tempEditScope === 'from') {
-                const startIdx = appState.week === 0 ? 0 : Math.max(0, appState.week - 1);
-                for (let i = startIdx; i < draft.targets.length; i++) {
-                    draft.targets[i] = parsed.cleanTarget;
-                    draft.rests[i] = [...finalRests];
-                }
-            } else if (appState.week >= 1) {
-                const idx = appState.week - 1;
-                draft.targets[idx] = parsed.cleanTarget;
-                draft.rests[idx] = [...finalRests];
-            }
-        } else if (appState.week >= 1) {
-            const idx = appState.week - 1;
-            draft.targets[idx] = parsed.cleanTarget;
-            draft.rests[idx] = [...finalRests];
-        }
-    }
-
-    if (draft.open) renderProgAccordionRows(prefix);
-    else updateProgBadge(prefix);
-}
-
-export function handleExerciseTargetInput(prefix) {
-    renderRestInputs(prefix);
-    syncTopInputsToProgDraft(prefix);
-}
-
-export function setEditScope(scope) {
-    tempEditScope = scope;
-    document.querySelectorAll('#edit-ex-scope-group [data-edit-scope]').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.editScope === scope);
-    });
-    const draft = _modalProgDraft.edit;
-    if (draft) {
-        draft.touched = false;
-        syncTopInputsToProgDraft('edit');
-    }
-}
-
-export function copyProgFromWeekForward(prefix, fromWeek) {
-    const draft = _modalProgDraft[prefix];
-    if (!draft || fromWeek < 1 || fromWeek > draft.targets.length) return;
-    draft.touched = true;
-    const srcIdx = fromWeek - 1;
-    const parsed = parseTargetAndRests(draft.targets[srcIdx] || '3x10');
-    const cleanT = parsed.cleanTarget;
-    const srcRests = normalizeRestsForTarget(cleanT, draft.rests[srcIdx]);
-
-    for (let i = srcIdx; i < draft.targets.length; i++) {
-        draft.targets[i] = cleanT;
-        draft.rests[i] = [...srcRests];
-    }
-    renderProgAccordionRows(prefix);
-
-    if (prefix === 'edit' && appState.week >= fromWeek) {
-        document.getElementById('edit-ex-target').value = cleanT;
-        renderRestInputs('edit', srcRests);
-    }
-}
-
-export function handleProgTargetRowInput(inputEl) {
-    const prefix = inputEl.dataset.progPrefix;
-    const w = parseInt(inputEl.dataset.progWeek, 10);
-    const draft = _modalProgDraft[prefix];
-    if (!draft || isNaN(w) || w < 1 || w > draft.targets.length) return;
-
-    draft.touched = true;
-    const parsed = parseTargetAndRests(inputEl.value.trim() || '3x10');
-    const idx = w - 1;
-    draft.targets[idx] = parsed.cleanTarget;
-
-    const existing = draft.rests[idx] || [];
-    const blockCount = Math.max(1, parseTargetBlocks(parsed.cleanTarget).length);
-    const mergedRests = Array.from({ length: blockCount }, (_, b) =>
-        normalizeRestLabel(parsed.rests[b] || existing[b] || '')
-    );
-    draft.rests[idx] = mergedRests.some(v => v !== '') ? mergedRests : [];
-
-    const restsWrap = document.querySelector(`[data-prog-rests-wrap="${CSS.escape(prefix)}-${w}"]`);
-    if (restsWrap) {
-        restsWrap.innerHTML = renderProgWeekRestsHtml(prefix, w, draft.targets[idx], draft.rests[idx]);
-    }
-
-    if (prefix === 'edit' && appState.week === w) {
-        document.getElementById('edit-ex-target').value = draft.targets[idx];
-        renderRestInputs('edit', draft.rests[idx]);
-    }
-    updateProgBadge(prefix);
-}
-
-export function handleProgRestRowInput(inputEl) {
-    const prefix = inputEl.dataset.progPrefix;
-    const w = parseInt(inputEl.dataset.progWeek, 10);
-    const restIdx = parseInt(inputEl.dataset.progRestIdx, 10);
-    const draft = _modalProgDraft[prefix];
-    if (!draft || isNaN(w) || isNaN(restIdx) || w < 1 || w > draft.targets.length) return;
-
-    draft.touched = true;
-    const idx = w - 1;
-    if (!Array.isArray(draft.rests[idx])) draft.rests[idx] = [];
-    draft.rests[idx][restIdx] = normalizeRestLabel(inputEl.value);
-
-    if (prefix === 'edit' && appState.week === w) {
-        const topRestInp = document.querySelector(`input[data-rest-prefix="edit"][data-rest-idx="${restIdx}"]`);
-        if (topRestInp) topRestInp.value = inputEl.value;
-    }
-    updateProgBadge(prefix);
-}
-
-export function prepareSingleAdd(dayId) {
-    tempTargetDayId = dayId;
-    document.getElementById('single-ex-name').value = '';
-    document.getElementById('single-ex-coach-note').value = '';
-    document.getElementById('single-ex-target').value = '';
-
-    _modalProgDraft.single = {
-        open: false,
-        touched: false,
-        targets: Array(getProgramWeekCount()).fill('3x10'),
-        rests: Array.from({ length: getProgramWeekCount() }, () => []),
-    };
-
-    renderRestInputs('single', []);
-    setProgAccordionOpen('single', false);
-    updateProgBadge('single');
-    hooks.openModal('single-add-modal');
-}
-
-export function prepareBulkAdd(dayId) {
-    tempTargetDayId = dayId;
-    hooks.openModal('bulk-add-modal');
-}
-
-export function saveSingleExercise() {
-    const name = document.getElementById('single-ex-name').value.trim();
-    const coachNote = (document.getElementById('single-ex-coach-note')?.value || '').trim().slice(0, 320);
-    const rawTarget = document.getElementById('single-ex-target').value.trim() || '3x10';
-    if (!name) return;
-
-    const currentUser = getCurrentUser();
-    const day = currentUser?.days.find(d => d.id === tempTargetDayId);
-    if (!day) return;
-
-    const draft = _modalProgDraft.single;
-    const newEx = { id: 'e_' + Date.now(), name, progression: [] };
-    if (coachNote) newEx.coachNote = coachNote;
-
-    if (draft && (draft.open || draft.touched)) {
-        applyProgressionAndRestsToExercise(newEx, draft.targets, draft.rests);
-    } else {
-        const parsed = parseTargetAndRests(rawTarget);
-        const manualRests = collectRestInputs('single');
-        const finalRests = manualRests.length > 0 ? manualRests : parsed.rests;
-        applyProgressionAndRestsToExercise(
-            newEx,
-            Array(getProgramWeekCount()).fill(parsed.cleanTarget),
-            Array.from({ length: getProgramWeekCount() }, () => [...finalRests])
-        );
-    }
-
-    day.exercises.push(newEx);
-    saveData();
-    hooks.closeModal('single-add-modal');
-    hooks.renderApp();
-}
-
-export function saveBulkExercises() {
-    const text = document.getElementById('bulk-text').value;
-    const lines = text.split('\n').map(l => l.trim()).filter(l => l !== '');
-    if (lines.length === 0) return;
-
-    const currentUser = getCurrentUser();
-    const day = currentUser?.days.find(d => d.id === tempTargetDayId);
-    if (!day) return;
-    const baseTs = Date.now();
-
-    lines.forEach((line, index) => {
-        const parsed = parseExerciseLine(line);
-        day.exercises.push(buildExerciseObjectFromParsed(`e_bulk_${baseTs}_${index}`, parsed));
-    });
-
-    document.getElementById('bulk-text').value = '';
-    saveData();
-    hooks.closeModal('bulk-add-modal');
-    hooks.renderApp();
-}
-
-export function deleteEx(dayId, exId) {
-    if (!confirm('Togliere questo esercizio?')) return;
-    const currentUser = getCurrentUser();
-    const day = currentUser?.days.find(d => d.id === dayId);
-    if (!day) return;
-    day.exercises = day.exercises.filter(e => e.id !== exId);
-    cleanupExerciseLogs(currentUser.id, dayId, exId);
-    saveData();
-    hooks.renderApp();
-}
-
-export function openEditEx(dayId, exId) {
-    const currentUser = getCurrentUser();
-    const day = currentUser?.days.find(d => d.id === dayId);
-    const ex = day?.exercises.find(e => e.id === exId);
-    if (!ex) return;
-
-    tempEditDayId = dayId;
-    tempEditExId = exId;
-    tempEditScope = 'only';
-
-    const rawTarget = getRawTargetForWeek(ex, appState.week);
-    const parsed = parseTargetAndRests(rawTarget);
-    const initialRests = getRestsForWeek(ex, appState.week);
-
-    document.getElementById('edit-ex-name').value = ex.name;
-    document.getElementById('edit-ex-coach-note').value = ex.coachNote || '';
-    document.getElementById('edit-ex-target').value = parsed.cleanTarget;
-    document.getElementById('edit-ex-week-label').textContent = appState.week === 0 ? '0 - Prova' : appState.week;
-
-    document.getElementById('edit-scope-only-label').textContent = appState.week === 0 ? 'Solo S0' : `Solo S${appState.week}`;
-    document.getElementById('edit-scope-from-label').textContent = appState.week === 0 ? `S0 + S1–S${getProgramWeekCount()}` : `Da S${appState.week} in poi`;
-    document.querySelectorAll('#edit-ex-scope-group [data-edit-scope]').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.editScope === 'only');
-    });
-
-    const baseTargets = [];
-    const baseRests = [];
-    for (let w = 1; w <= getProgramWeekCount(); w++) {
-        baseTargets.push(parseTargetAndRests(getRawTargetForWeek(ex, w)).cleanTarget);
-        baseRests.push(getRestsForWeek(ex, w));
-    }
-
-    _modalProgDraft.edit = {
-        open: false,
-        touched: false,
-        baseTargets,
-        baseRests,
-        targets: [...baseTargets],
-        rests: baseRests.map(r => [...r]),
-    };
-
-    renderRestInputs('edit', initialRests);
-    setProgAccordionOpen('edit', false);
-    updateProgBadge('edit');
-    hooks.openModal('edit-ex-modal');
-}
-
-export function saveEditEx() {
-    const newName = document.getElementById('edit-ex-name').value.trim();
-    const rawTarget = document.getElementById('edit-ex-target').value.trim() || '3x10';
-    if (!newName) return;
-
-    const currentUser = getCurrentUser();
-    const day = currentUser?.days.find(d => d.id === tempEditDayId);
-    const ex = day?.exercises.find(e => e.id === tempEditExId);
-    if (!ex) return;
-
-    ex.name = newName;
-    const coachNote = (document.getElementById('edit-ex-coach-note')?.value || '').trim().slice(0, 320);
-    if (coachNote) ex.coachNote = coachNote;
-    else delete ex.coachNote;
-
-    const parsed = parseTargetAndRests(rawTarget);
-    const manualRests = collectRestInputs('edit');
-    const finalRests = manualRests.length > 0 ? manualRests : parsed.rests;
-    const draft = _modalProgDraft.edit;
-
-    if (draft && (draft.open || draft.touched)) {
-        const opts = {};
-        if (appState.week === 0) {
-            opts.week0Target = parsed.cleanTarget;
-            opts.week0Rests = finalRests;
-        }
-        applyProgressionAndRestsToExercise(ex, draft.targets, draft.rests, opts);
-    } else {
-        const weekCount = draft ? draft.baseTargets.length : getProgramWeekCount();
-        const targets = draft ? [...draft.baseTargets] : Array(weekCount).fill(parsed.cleanTarget);
-        const rests = draft ? draft.baseRests.map(r => [...r]) : Array.from({ length: weekCount }, () => []);
-        const opts = {};
-
-        if (tempEditScope === 'all') {
-            for (let i = 0; i < weekCount; i++) {
-                targets[i] = parsed.cleanTarget;
-                rests[i] = [...finalRests];
-            }
-            opts.clearWeek0 = true;
-        } else if (tempEditScope === 'from') {
-            const startIdx = appState.week === 0 ? 0 : Math.max(0, appState.week - 1);
-            for (let i = startIdx; i < weekCount; i++) {
-                targets[i] = parsed.cleanTarget;
-                rests[i] = [...finalRests];
-            }
-            if (appState.week === 0) opts.clearWeek0 = true;
-        } else {
-            if (appState.week === 0) {
-                opts.week0Target = parsed.cleanTarget;
-                opts.week0Rests = finalRests;
-            } else {
-                const idx = Math.max(0, appState.week - 1);
-                targets[idx] = parsed.cleanTarget;
-                rests[idx] = [...finalRests];
-            }
-        }
-
-        applyProgressionAndRestsToExercise(ex, targets, rests, opts);
-    }
-
-    saveData();
-    hooks.closeModal('edit-ex-modal');
-    hooks.renderApp();
-}
-
-// ============================================================
 //  LOGS, PER-BLOCK TOGGLE, PESI, NOTE & SETTIMANE
 // ============================================================
 export function toggleDone(logKey, isChecked, blockCount = 1) {
@@ -1493,6 +889,7 @@ export function toggleDone(logKey, isChecked, blockCount = 1) {
 
     appState.logs[logKey].done = !!isChecked;
     appState.logs[logKey].blocksDone = Array(count).fill(!!isChecked);
+    uiRuntime.focusExpandedKeys.delete(logKey);
     _justLitBlockKey = null;
 
     if (isChecked) {
@@ -1506,7 +903,7 @@ export function toggleDone(logKey, isChecked, blockCount = 1) {
     hooks.renderApp();
     _justCompletedLogKey = null;
 
-    if (isChecked) {
+    if (isChecked && !appState.focusMode) {
         if (_justCompletedClearTimer) clearTimeout(_justCompletedClearTimer);
         _justCompletedClearTimer = setTimeout(() => {
             const card = document.querySelector(`[data-ex-card-key="${CSS.escape(logKey)}"]`);
@@ -1529,6 +926,7 @@ export function toggleBlockDone(logKey, blockIndex, blockCount = 1) {
 
     appState.logs[logKey].blocksDone = nextBlocks;
     appState.logs[logKey].done = allDone;
+    if (allDone) uiRuntime.focusExpandedKeys.delete(logKey);
 
     const litKey = `${logKey}:${blockIndex}`;
     if (allDone) {
@@ -1550,7 +948,7 @@ export function toggleBlockDone(logKey, blockIndex, blockCount = 1) {
     _justCompletedLogKey = null;
     _justLitBlockKey = null;
 
-    if (allDone) {
+    if (allDone && !appState.focusMode) {
         if (_justCompletedClearTimer) clearTimeout(_justCompletedClearTimer);
         _justCompletedClearTimer = setTimeout(() => {
             const card = document.querySelector(`[data-ex-card-key="${CSS.escape(logKey)}"]`);
@@ -1621,7 +1019,6 @@ function applyWeightValueInMemory(logKey, value, index, setCount = 1) {
         if (badge) badge.remove();
     }
 
-    // Se l'utente modifica il carico padre, riallinea tutte le sub-serie a questo valore
     if (changed && setCount >= 2) {
         if (appState.logs[logKey].setWeights) {
             delete appState.logs[logKey].setWeights[String(index)];
@@ -1704,7 +1101,6 @@ function applySetWeightValueInMemory(logKey, blockIndex, setIndex, setCount, raw
 
     currentSets[setIndex] = nextVal;
 
-    // Se il carico padre era vuoto e viene inserito un carico nella prima serie compilata, imposta quello come padre (mai media)
     if (String(parentVal).trim() === '' && nextVal.trim() !== '') {
         parentVal = nextVal;
         log.weights[blockIndex] = parentVal;
@@ -1714,7 +1110,6 @@ function applySetWeightValueInMemory(logKey, blockIndex, setIndex, setCount, raw
         if (parentInput) parentInput.value = parentVal;
     }
 
-    // Se tutte le serie hanno lo stesso identico carico non vuoto, riallinea il padre e toglie il glow
     const firstNonEmpty = currentSets[0];
     const allIdentical = firstNonEmpty.trim() !== '' && currentSets.every(v => areWeightsEqual(v, firstNonEmpty));
 
@@ -1931,6 +1326,7 @@ export function changeWeek(delta) {
     if (newWeek >= 0 && newWeek <= getProgramWeekCount()) {
         uiRuntime.openNoteKeys.clear();
         uiRuntime.openSetKeys.clear();
+        uiRuntime.focusExpandedKeys.clear();
         appState.week = newWeek;
         saveData();
         hooks.renderApp();
@@ -1941,6 +1337,7 @@ export function jumpToWeek(weekNum) {
     if (weekNum >= 0 && weekNum <= getProgramWeekCount()) {
         uiRuntime.openNoteKeys.clear();
         uiRuntime.openSetKeys.clear();
+        uiRuntime.focusExpandedKeys.clear();
         appState.week = weekNum;
         saveData();
         hooks.renderApp();

@@ -1,5 +1,5 @@
 /* ====================================================================
-   AVANGUARD WORKOUT v3.2 — CLOUD SYNC STRICT PT-ONLY & REVOCA ISTANTANEA
+   AVANGUARD WORKOUT v3.3 — CLOUD SYNC PER OWNERSHIP & REVOCA ISTANTANEA
    ==================================================================== */
 
 import {
@@ -15,10 +15,11 @@ import {
     hooks,
     replaceAppState,
     createBlankAppState,
-    mergeStateSafely,
+    applyPtOwnedState,
+    applyClientOwnedState,
     isLocalDirty,
     setLocalDirty,
-    hasMeaningfulLocalData,
+    hasMeaningfulProgressData,
     persistLocalOnly,
 } from './state.js';
 
@@ -33,6 +34,27 @@ let _sessionCheckInFlight = false;
 let _lastSessionCheckAt = 0;
 let _isRevoking = false;
 
+function buildClientPushPayload() {
+    const ts = Number(appState.progressUpdatedAt || appState.updatedAt) || Date.now();
+    return {
+        state: {
+            currentUserId: appState.currentUserId,
+            week: appState.week,
+            logs: appState.logs || {},
+            carried: appState.carried || {},
+            bodyWeight: appState.bodyWeight || {},
+            bodyWeightGoal: appState.bodyWeightGoal || {},
+            dislikes: appState.dislikes || {},
+            theme: appState.theme || 'yellow',
+            mode: appState.mode === 'light' ? 'light' : 'dark',
+            bgStyle: appState.bgStyle || 1,
+            focusMode: !!appState.focusMode,
+            progressUpdatedAt: ts,
+            updatedAt: ts,
+        },
+    };
+}
+
 export function revokeLocalSession({ notify = true, message = '' } = {}) {
     if (_isRevoking) return;
     _isRevoking = true;
@@ -45,11 +67,11 @@ export function revokeLocalSession({ notify = true, message = '' } = {}) {
         _cloudSyncQueued = false;
         hooks.flushPendingInputs?.();
         hooks.stopRestTimer?.(true);
-        hooks.closeAllPopovers?.();
         hooks.closeModal?.('dislike-ex-modal');
 
         uiRuntime.openNoteKeys.clear();
         uiRuntime.openSetKeys.clear();
+        uiRuntime.focusExpandedKeys.clear();
         uiRuntime.activeDayId = null;
 
         replaceAppState(createBlankAppState({ keepAppearance: true }));
@@ -79,7 +101,9 @@ export function revokeLocalSession({ notify = true, message = '' } = {}) {
 
 export function saveData({ immediate = false, touch = true } = {}) {
     if (touch) {
-        appState.updatedAt = Date.now();
+        const now = Date.now();
+        appState.progressUpdatedAt = now;
+        appState.updatedAt = now;
         setLocalDirty(true);
     }
     persistLocalOnly();
@@ -142,8 +166,8 @@ export async function flushCloudSync({ keepalive = false } = {}) {
             updateCloudStatusUi('syncing');
 
             const sentKey = appState.syncKey;
-            const sentUpdatedAt = Number(appState.updatedAt) || 0;
-            const payloadStr = JSON.stringify({ state: appState });
+            const sentUpdatedAt = Number(appState.progressUpdatedAt || appState.updatedAt) || 0;
+            const payloadStr = JSON.stringify(buildClientPushPayload());
             const fetchOpts = {
                 method: 'POST',
                 headers: {
@@ -174,7 +198,8 @@ export async function flushCloudSync({ keepalive = false } = {}) {
                 break;
             }
 
-            if ((Number(appState.updatedAt) || 0) <= sentUpdatedAt && !_cloudSyncQueued) {
+            const curTs = Number(appState.progressUpdatedAt || appState.updatedAt) || 0;
+            if (curTs <= sentUpdatedAt && !_cloudSyncQueued) {
                 setLocalDirty(false);
             }
         } while (_cloudSyncQueued && navigator.onLine);
@@ -252,29 +277,42 @@ export async function syncWithCloud({ isManualConnect = false } = {}) {
         return { ok: false, action: 'revoked', invalidCode: true };
     }
 
-    const dirty = isLocalDirty();
-    const localEmpty = !hasMeaningfulLocalData(appState);
-    const localTs = Number(appState.updatedAt) || 0;
-    const cloudTs = Number(cloudState.updatedAt) || 0;
+    // 1. PT = source of truth per workout_plans e branding (sempre scaricati)
+    const ptMerge = applyPtOwnedState(cloudState);
+    if (!appState.syncKey && activeSyncKey) appState.syncKey = activeSyncKey;
 
-    if (dirty && localTs > cloudTs && !(isManualConnect && localEmpty)) {
+    // 2. Client = source of truth per logs, peso, dislikes, ui_prefs
+    const dirty = isLocalDirty();
+    const localProgressEmpty = !hasMeaningfulProgressData(appState);
+    const localProgressTs = Number(appState.progressUpdatedAt || appState.updatedAt) || 0;
+    const cloudProgressTs = Number(cloudState.progressUpdatedAt ?? cloudState.updatedAt) || 0;
+
+    if (dirty && localProgressTs > cloudProgressTs && !(isManualConnect && localProgressEmpty)) {
+        persistLocalOnly();
         const pushRes = await flushCloudSync();
         if (pushRes.revoked) return { ok: false, action: 'revoked', invalidCode: true };
-        return { ok: pushRes.ok, action: 'pushed' };
+        return {
+            ok: pushRes.ok,
+            action: ptMerge.changed ? 'merged' : 'pushed',
+            plansUpdated: ptMerge.changed,
+        };
     }
 
-    if (cloudTs > localTs || localEmpty || !dirty) {
-        mergeStateSafely(cloudState);
-        if (!appState.syncKey && activeSyncKey) appState.syncKey = activeSyncKey;
-        persistLocalOnly();
+    const progressChanged = cloudProgressTs > localProgressTs || localProgressEmpty || (!dirty && cloudProgressTs !== localProgressTs);
+    if (progressChanged || !dirty) {
+        applyClientOwnedState(cloudState, { preserveSelectedPlan: ptMerge.switchedToNewPlan });
         setLocalDirty(false);
-        hooks.applyAppearance();
-        updateCloudStatusUi('ok');
-        return { ok: true, action: 'pulled' };
     }
 
+    persistLocalOnly();
+    hooks.applyAppearance();
     updateCloudStatusUi('ok');
-    return { ok: true, action: 'noop' };
+
+    return {
+        ok: true,
+        action: (ptMerge.changed || progressChanged) ? 'pulled' : 'noop',
+        plansUpdated: ptMerge.changed,
+    };
 }
 
 export async function verifySessionAlive({ force = false } = {}) {
@@ -341,15 +379,16 @@ export async function connectWithCode(rawCode) {
     const isChangingAccount = appState.syncKey && appState.syncKey !== key;
     if (isChangingAccount) {
         hooks.stopRestTimer?.(true);
-        hooks.closeAllPopovers?.();
         uiRuntime.openNoteKeys.clear();
         uiRuntime.openSetKeys.clear();
+        uiRuntime.focusExpandedKeys.clear();
         uiRuntime.activeDayId = null;
         replaceAppState(createBlankAppState({ keepAppearance: true }));
     }
 
     appState.syncKey = key;
-    mergeStateSafely(fetched.state);
+    applyPtOwnedState(fetched.state);
+    applyClientOwnedState(fetched.state, { preserveSelectedPlan: false });
     appState.syncKey = key;
     persistLocalOnly();
     setLocalDirty(false);
@@ -390,7 +429,9 @@ export async function manualSyncNow() {
     btn?.classList.add('sync-pulse');
     try {
         if (hooks.flushPendingInputs?.()) {
-            appState.updatedAt = Date.now();
+            const now = Date.now();
+            appState.progressUpdatedAt = now;
+            appState.updatedAt = now;
             setLocalDirty(true);
             persistLocalOnly();
         }
@@ -400,7 +441,10 @@ export async function manualSyncNow() {
             hooks.showToast('Errore sincronizzazione. Riprova tra poco.', 'err');
             return res;
         }
-        if (res.action === 'pulled') {
+        if (res.action === 'merged') {
+            hooks.renderApp();
+            hooks.showToast('Scheda aggiornata e progressi salvati!', 'ok');
+        } else if (res.action === 'pulled') {
             hooks.renderApp();
             hooks.showToast('Scheda aggiornata dal Coach!', 'ok');
         } else if (res.action === 'pushed') {
@@ -424,7 +468,9 @@ export async function disconnectAccount() {
     if (!confirmed) return;
 
     if (hooks.flushPendingInputs?.()) {
-        appState.updatedAt = Date.now();
+        const now = Date.now();
+        appState.progressUpdatedAt = now;
+        appState.updatedAt = now;
         setLocalDirty(true);
         persistLocalOnly();
     }

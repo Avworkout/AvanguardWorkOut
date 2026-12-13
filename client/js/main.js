@@ -1,5 +1,5 @@
 /* ====================================================================
-   AVANGUARD WORKOUT v3.1 — ENTRY POINT CLIENT (ES MODULE)
+   AVANGUARD WORKOUT v3.3 — ENTRY POINT CLIENT (PT-ONLY PULITO)
    ==================================================================== */
 
 import { CLOUD_ENABLED, STORAGE_KEY } from './config.js';
@@ -18,22 +18,7 @@ import {
     stopRestTimer,
 } from './timer.js';
 import {
-    openAddDayModal,
-    autoSelectIconForNewDay,
-    saveDay,
-    saveEditDay,
-    deleteCurrentEditDay,
     switchUser,
-    saveUser,
-    openEditUserModal,
-    updateUser,
-    deleteUser,
-    handleExerciseTargetInput,
-    toggleProgAccordion,
-    setEditScope,
-    saveSingleExercise,
-    saveBulkExercises,
-    saveEditEx,
     changeWeek,
     flushPendingWorkoutInputs,
     saveDislikeFeedback,
@@ -47,16 +32,6 @@ import {
     setCalcMode,
     updateLoadCalculator,
 } from './report.js';
-import {
-    openImportPlanModal,
-    closeImportPlanModal,
-    switchImportPlanTab,
-    resetPdfImportState,
-    handleAiFilesSelected,
-    analyzePdfWithAi,
-    updateImportPlanPreview,
-    executeImportPlan,
-} from './import-ai.js';
 import { downloadPDF } from './pdfexp.js';
 import {
     initSplashScreen,
@@ -68,28 +43,24 @@ import {
     setMode,
     openModal,
     closeModal,
-    closeAllPopovers,
     setupDelegatedEvents,
     showToast,
     showConfirm,
     initPullToRefresh,
 } from './ui.js';
 
-// Collega i callback condivisi tra i moduli (zero import circolari)
 registerHooks({
     renderApp,
     applyAppearance,
     switchTab,
     openModal,
     closeModal,
-    closeAllPopovers,
     stopRestTimer,
     flushPendingInputs: flushPendingWorkoutInputs,
     showToast,
     showConfirm,
 });
 
-// Espone gli handler richiamati dagli attributi inline di index.html
 Object.assign(window, {
     switchTab,
     changeWeek,
@@ -101,31 +72,8 @@ Object.assign(window, {
     onCalcExerciseChange,
     updateLoadCalculator,
     switchUser,
-    openEditUserModal,
     openModal,
     closeModal,
-    openImportPlanModal,
-    closeImportPlanModal,
-    switchImportPlanTab,
-    updateImportPlanPreview,
-    handleAiFilesSelected,
-    resetPdfImportState,
-    analyzePdfWithAi,
-    executeImportPlan,
-    openAddDayModal,
-    autoSelectIconForNewDay,
-    saveDay,
-    saveEditDay,
-    deleteCurrentEditDay,
-    saveUser,
-    updateUser,
-    deleteUser,
-    handleExerciseTargetInput,
-    toggleProgAccordion,
-    setEditScope,
-    saveSingleExercise,
-    saveBulkExercises,
-    saveEditEx,
     setTheme,
     setMode,
     saveCloudKey,
@@ -166,7 +114,7 @@ async function init() {
     if (CLOUD_ENABLED && appState.syncKey) {
         if (navigator.onLine) {
             const syncRes = await syncWithCloud();
-            if (syncRes.action === 'pulled') {
+            if (syncRes.action === 'pulled' || syncRes.action === 'merged') {
                 renderApp();
             }
         } else {

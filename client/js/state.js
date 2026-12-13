@@ -1,5 +1,5 @@
 /* ====================================================================
-   AVANGUARD WORKOUT v3.1 — STATO APP, PERSISTENZA LOCALE & RUNTIME HOOKS
+   AVANGUARD WORKOUT v3.3 — STATO APP, OWNERSHIP MERGE & RUNTIME HOOKS
    ==================================================================== */
 
 import {
@@ -23,32 +23,32 @@ export let appState = {
     theme: 'yellow',
     mode: 'dark',
     bgStyle: 1,
+    focusMode: false,
     coachName: '',
     coachLogoUrl: '',
     syncKey: '',
     carried: {},
+    plansUpdatedAt: 0,
+    progressUpdatedAt: 0,
     updatedAt: 0,
 };
 
-// Stato UI solo in memoria condiviso fra moduli
 export const uiRuntime = {
     activeTab: 'workout',
     activeDayId: null,
-    openPopoverId: null,
     openNoteKeys: new Set(),
     openSetKeys: new Set(),
+    focusExpandedKeys: new Set(),
     currentExportText: '',
     calcMode: '1rm',
 };
 
-// Registry leggero di callback UI per evitare import circolari
 export const hooks = {
     renderApp: () => {},
     applyAppearance: () => {},
     switchTab: () => {},
     openModal: () => {},
     closeModal: () => {},
-    closeAllPopovers: () => {},
     stopRestTimer: () => {},
     flushPendingInputs: () => false,
     showToast: () => {},
@@ -83,19 +83,28 @@ export function createBlankAppState({ keepAppearance = true } = {}) {
         theme: keepAppearance ? (appState.theme || 'yellow') : 'yellow',
         mode: keepAppearance ? (appState.mode || 'dark') : 'dark',
         bgStyle: keepAppearance ? (appState.bgStyle || 1) : 1,
+        focusMode: keepAppearance ? !!appState.focusMode : false,
         coachName: '',
         coachLogoUrl: '',
         syncKey: '',
         carried: {},
+        plansUpdatedAt: 0,
+        progressUpdatedAt: 0,
         updatedAt: 0,
     };
 }
 
 export function mergeStateSafely(incoming) {
     if (!incoming || typeof incoming !== 'object') return;
-    const incomingTs = (typeof incoming.updatedAt === 'number' && Number.isFinite(incoming.updatedAt) && incoming.updatedAt >= 0)
-        ? incoming.updatedAt
-        : (typeof appState.updatedAt === 'number' ? appState.updatedAt : 0);
+    const incomingProgressTs = (typeof incoming.progressUpdatedAt === 'number' && Number.isFinite(incoming.progressUpdatedAt) && incoming.progressUpdatedAt >= 0)
+        ? incoming.progressUpdatedAt
+        : ((typeof incoming.updatedAt === 'number' && Number.isFinite(incoming.updatedAt) && incoming.updatedAt >= 0)
+            ? incoming.updatedAt
+            : (typeof appState.progressUpdatedAt === 'number' ? appState.progressUpdatedAt : 0));
+
+    const incomingPlansTs = (typeof incoming.plansUpdatedAt === 'number' && Number.isFinite(incoming.plansUpdatedAt) && incoming.plansUpdatedAt >= 0)
+        ? incoming.plansUpdatedAt
+        : (typeof appState.plansUpdatedAt === 'number' ? appState.plansUpdatedAt : 0);
 
     const rawWeeks = incoming.totalWeeks;
     const incomingTotalWeeks = (typeof rawWeeks === 'number' && Number.isInteger(rawWeeks) && rawWeeks >= MIN_PROGRAM_WEEKS && rawWeeks <= MAX_PROGRAM_WEEKS)
@@ -123,11 +132,115 @@ export function mergeStateSafely(incoming) {
         bodyWeightGoal: (incoming.bodyWeightGoal && typeof incoming.bodyWeightGoal === 'object' && !Array.isArray(incoming.bodyWeightGoal)) ? incoming.bodyWeightGoal : (appState.bodyWeightGoal || {}),
         carried: (incoming.carried && typeof incoming.carried === 'object' && !Array.isArray(incoming.carried)) ? incoming.carried : (appState.carried || {}),
         theme: (typeof incoming.theme === 'string' && incoming.theme) ? incoming.theme : (appState.theme || 'yellow'),
+        focusMode: incoming.focusMode !== undefined ? !!incoming.focusMode : !!appState.focusMode,
         coachName: typeof incoming.coachName === 'string' ? incoming.coachName.trim() : (appState.coachName || ''),
         coachLogoUrl: typeof incoming.coachLogoUrl === 'string' ? incoming.coachLogoUrl.trim() : (appState.coachLogoUrl || ''),
-        updatedAt: incomingTs,
+        plansUpdatedAt: incomingPlansTs,
+        progressUpdatedAt: incomingProgressTs,
+        updatedAt: incomingProgressTs,
         bgStyle: incomingBgStyle,
     };
+}
+
+/**
+ * Applica SEMPRE i dati di proprietà del Personal Trainer (schede, branding)
+ * senza mai sovrascrivere i progressi locali dell'atleta.
+ * Restituisce { changed: boolean, switchedToNewPlan: boolean }.
+ */
+export function applyPtOwnedState(cloudState) {
+    if (!cloudState || typeof cloudState !== 'object') {
+        return { changed: false, switchedToNewPlan: false };
+    }
+
+    const prevSig = JSON.stringify({
+        users: appState.users || [],
+        coachName: appState.coachName || '',
+        coachLogoUrl: appState.coachLogoUrl || '',
+    });
+    const prevPlanIds = new Set((appState.users || []).filter(u => u && u.isPtPlan).map(u => u.id));
+
+    const nextUsers = Array.isArray(cloudState.users) ? cloudState.users : [];
+    const nextCoachName = typeof cloudState.coachName === 'string' ? cloudState.coachName.trim() : '';
+    const nextCoachLogo = typeof cloudState.coachLogoUrl === 'string' ? cloudState.coachLogoUrl.trim() : '';
+
+    const nextSig = JSON.stringify({
+        users: nextUsers,
+        coachName: nextCoachName,
+        coachLogoUrl: nextCoachLogo,
+    });
+
+    appState.users = nextUsers;
+    appState.coachName = nextCoachName;
+    appState.coachLogoUrl = nextCoachLogo;
+    if (typeof cloudState.plansUpdatedAt === 'number' && Number.isFinite(cloudState.plansUpdatedAt)) {
+        appState.plansUpdatedAt = cloudState.plansUpdatedAt;
+    }
+
+    // Se il PT ha pubblicato una nuova scheda attiva che prima non c'era, selezionala automaticamente
+    const newestPtPlan = nextUsers.find(u => u && u.isPtPlan) || null;
+    const isBrandNewPtPlan = !!(newestPtPlan && prevPlanIds.size > 0 && !prevPlanIds.has(newestPtPlan.id));
+    let switchedToNewPlan = false;
+
+    if (isBrandNewPtPlan) {
+        appState.currentUserId = newestPtPlan.id;
+        uiRuntime.activeDayId = null;
+        switchedToNewPlan = true;
+    } else if (!appState.currentUserId || !nextUsers.some(u => u.id === appState.currentUserId)) {
+        appState.currentUserId = (cloudState.currentUserId && nextUsers.some(u => u.id === cloudState.currentUserId))
+            ? cloudState.currentUserId
+            : (nextUsers[0]?.id || null);
+        uiRuntime.activeDayId = null;
+    }
+
+    const activeUser = getCurrentUser();
+    const activeWeeks = Math.max(
+        MIN_PROGRAM_WEEKS,
+        Math.min(MAX_PROGRAM_WEEKS, Number(activeUser?.totalWeeks ?? cloudState.totalWeeks) || DEFAULT_PROGRAM_WEEKS)
+    );
+    appState.totalWeeks = activeWeeks;
+    if (appState.week > activeWeeks) {
+        appState.week = activeWeeks;
+    }
+
+    return {
+        changed: prevSig !== nextSig,
+        switchedToNewPlan,
+    };
+}
+
+/**
+ * Applica i dati di proprietà del Client scaricati dal cloud
+ * (usato solo quando il cloud è più recente o il client non ha modifiche offline).
+ */
+export function applyClientOwnedState(cloudState, { preserveSelectedPlan = false } = {}) {
+    if (!cloudState || typeof cloudState !== 'object') return;
+
+    const cloudProgressTs = Number(cloudState.progressUpdatedAt ?? cloudState.updatedAt) || 0;
+    const rawBg = Number(cloudState.bgStyle);
+
+    appState.logs = (cloudState.logs && typeof cloudState.logs === 'object' && !Array.isArray(cloudState.logs)) ? cloudState.logs : {};
+    appState.carried = (cloudState.carried && typeof cloudState.carried === 'object' && !Array.isArray(cloudState.carried)) ? cloudState.carried : {};
+    appState.bodyWeight = (cloudState.bodyWeight && typeof cloudState.bodyWeight === 'object' && !Array.isArray(cloudState.bodyWeight)) ? cloudState.bodyWeight : {};
+    appState.bodyWeightGoal = (cloudState.bodyWeightGoal && typeof cloudState.bodyWeightGoal === 'object' && !Array.isArray(cloudState.bodyWeightGoal)) ? cloudState.bodyWeightGoal : {};
+    appState.dislikes = (cloudState.dislikes && typeof cloudState.dislikes === 'object' && !Array.isArray(cloudState.dislikes)) ? cloudState.dislikes : {};
+
+    if (!preserveSelectedPlan && cloudState.currentUserId && appState.users.some(u => u.id === cloudState.currentUserId)) {
+        appState.currentUserId = cloudState.currentUserId;
+    }
+
+    const activeWeeks = getProgramWeekCount();
+    appState.totalWeeks = activeWeeks;
+    const nextWeek = Number(cloudState.week);
+    appState.week = (Number.isFinite(nextWeek) && nextWeek >= 0 && nextWeek <= activeWeeks)
+        ? Math.round(nextWeek)
+        : Math.min(appState.week, activeWeeks);
+
+    appState.theme = (typeof cloudState.theme === 'string' && cloudState.theme) ? cloudState.theme : (appState.theme || 'yellow');
+    appState.mode = cloudState.mode === 'light' ? 'light' : 'dark';
+    appState.bgStyle = (Number.isInteger(rawBg) && rawBg >= 1 && rawBg <= BACKGROUNDS.length) ? rawBg : (appState.bgStyle || 1);
+    appState.focusMode = !!cloudState.focusMode;
+    appState.progressUpdatedAt = cloudProgressTs;
+    appState.updatedAt = cloudProgressTs;
 }
 
 export function isLocalDirty() {
@@ -145,11 +258,11 @@ export function setLocalDirty(dirty) {
     } catch (_) {}
 }
 
-export function hasMeaningfulLocalData(state) {
+export function hasMeaningfulProgressData(state) {
     if (!state || typeof state !== 'object') return false;
-    if (Array.isArray(state.users) && state.users.length > 0) return true;
     if (state.logs && Object.keys(state.logs).length > 0) return true;
     if (state.bodyWeight && Object.keys(state.bodyWeight).length > 0) return true;
+    if (state.dislikes && Object.keys(state.dislikes).length > 0) return true;
     return false;
 }
 
@@ -204,59 +317,5 @@ export function setUserWeightGoal(value) {
         delete appState.bodyWeightGoal[appState.currentUserId];
     } else {
         appState.bodyWeightGoal[appState.currentUserId] = parseFloat(value);
-    }
-}
-
-function deleteMatchingLogKeys(predicate) {
-    if (appState.logs && typeof appState.logs === 'object') {
-        Object.keys(appState.logs).forEach(k => {
-            if (predicate(k)) delete appState.logs[k];
-        });
-    }
-    if (appState.carried && typeof appState.carried === 'object') {
-        Object.keys(appState.carried).forEach(k => {
-            if (predicate(k)) delete appState.carried[k];
-        });
-    }
-}
-
-export function cleanupExerciseLogs(userId, dayId, exId) {
-    const suffix = `${userId}_${dayId}_${exId}`;
-    deleteMatchingLogKeys(k => /^w\d+_/.test(k) && k.replace(/^w\d+_/, '') === suffix);
-    if (appState.dislikes && typeof appState.dislikes === 'object') {
-        delete appState.dislikes[suffix];
-    }
-}
-
-export function cleanupDayLogs(userId, dayId, dayObj = null) {
-    const prefix = `${userId}_${dayId}_`;
-    const exactSuffixes = new Set(
-        (dayObj?.exercises || []).map(ex => `${userId}_${dayId}_${ex.id}`)
-    );
-    deleteMatchingLogKeys(k => {
-        if (!/^w\d+_/.test(k)) return false;
-        const rest = k.replace(/^w\d+_/, '');
-        return exactSuffixes.has(rest) || rest.startsWith(prefix);
-    });
-    if (appState.dislikes && typeof appState.dislikes === 'object') {
-        Object.keys(appState.dislikes).forEach(k => {
-            if (exactSuffixes.has(k) || k.startsWith(prefix)) delete appState.dislikes[k];
-        });
-    }
-}
-
-export function cleanupUserLogs(userId) {
-    const prefix = `${userId}_`;
-    deleteMatchingLogKeys(k => /^w\d+_/.test(k) && k.replace(/^w\d+_/, '').startsWith(prefix));
-    if (appState.dislikes && typeof appState.dislikes === 'object') {
-        Object.keys(appState.dislikes).forEach(k => {
-            if (k.startsWith(prefix)) delete appState.dislikes[k];
-        });
-    }
-    if (appState.bodyWeight && typeof appState.bodyWeight === 'object') {
-        delete appState.bodyWeight[userId];
-    }
-    if (appState.bodyWeightGoal && typeof appState.bodyWeightGoal === 'object') {
-        delete appState.bodyWeightGoal[userId];
     }
 }
