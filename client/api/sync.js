@@ -11,6 +11,10 @@ const RATE_MAX_REQ_PER_KEY = 60;
 const MAX_BODY_BYTES = 512 * 1024;
 const RATE_WINDOW_MS = 60 * 1000;
 const RATE_MAX_BUCKETS = 3000;
+const MAX_DISLIKE_CHANGES = 200;
+// Motivo segnaposto di una segnalazione rimossa: la riga resta come traccia, così un
+// dispositivo con un elenco vecchio non può ricrearla. Stesso valore in admin/api/plans.js.
+const REMOVED_REASON = '__rimossa__';
 
 const rateBuckets = new Map();
 
@@ -72,6 +76,11 @@ function validateStateSchema(state) {
     }
     if (state.dislikes !== undefined && !isPlainObject(state.dislikes)) {
         return 'Campo dislikes non valido';
+    }
+    if (state.dislikeChanges !== undefined) {
+        if (!isPlainObject(state.dislikeChanges) || Object.keys(state.dislikeChanges).length > MAX_DISLIKE_CHANGES) {
+            return 'Campo dislikeChanges non valido';
+        }
     }
     if (state.logs !== undefined && !isPlainObject(state.logs)) {
         return 'Campo logs non valido';
@@ -295,7 +304,7 @@ function buildClientStatePayload(client, allPlansRaw, progress, feedbackRows, co
 
     const dislikes = {};
     for (const row of Array.isArray(feedbackRows) ? feedbackRows : []) {
-        if (!row || !row.feedback_key || !row.reason) continue;
+        if (!row || !row.feedback_key || !row.reason || row.reason === REMOVED_REASON) continue;
         dislikes[row.feedback_key] = {
             planId: row.plan_id || '',
             dayId: row.day_id || '',
@@ -331,6 +340,95 @@ function buildClientStatePayload(client, allPlansRaw, progress, feedbackRows, co
         progressUpdatedAt: progressTs,
         updatedAt: progressTs,
     };
+}
+
+function buildFeedbackRow(client, key, item, ts) {
+    const reason = typeof item.reason === 'string' ? item.reason.trim().slice(0, 400) : '';
+    const exName = typeof item.exerciseName === 'string' ? item.exerciseName.trim().slice(0, 140) : '';
+    if (!reason || reason === REMOVED_REASON || !exName) return null;
+
+    return {
+        client_id: client.id,
+        trainer_id: client.trainer_id || null,
+        feedback_key: key,
+        plan_id: String(item.planId || '').slice(0, 80),
+        day_id: String(item.dayId || '').slice(0, 80),
+        exercise_id: String(item.exerciseId || '').slice(0, 80),
+        exercise_name: exName,
+        day_name: String(item.dayName || '').trim().slice(0, 100),
+        reason,
+        is_resolved: false,
+        updated_at: ts,
+    };
+}
+
+/**
+ * Applica le azioni del cliente sulle segnalazioni. Non cancella mai per differenza.
+ * - changes: azioni `upsert` / `remove` fatte su quel dispositivo (app aggiornate)
+ * - legacyList: elenco completo inviato dalle app vecchie (solo aggiunte e modifiche)
+ * Restituisce false se la lettura o una scrittura su DB fallisce.
+ */
+async function syncDislikes({ supabaseUrl, serviceKey, client, changes, legacyList }) {
+    const isLegacy = !isPlainObject(changes);
+    const source = isLegacy ? legacyList : changes;
+    if (!isPlainObject(source)) return true;
+
+    let entries = Object.entries(source).filter(([key, item]) => key && isPlainObject(item));
+    if (isLegacy) entries = entries.slice(0, 100);
+    if (entries.length === 0) return true;
+
+    const cid = encodeURIComponent(client.id);
+    const readRes = await fetch(
+        `${supabaseUrl}/rest/v1/exercise_feedback?client_id=eq.${cid}&select=id,feedback_key,updated_at`,
+        { headers: buildSupabaseHeaders(serviceKey) }
+    );
+    if (!readRes.ok) return false;
+    const existing = await readRes.json();
+    const existingByKey = new Map((Array.isArray(existing) ? existing : []).map(r => [r.feedback_key, r]));
+
+    const rowsToUpsert = [];
+    const removals = [];
+
+    for (const [rawKey, item] of entries) {
+        const key = String(rawKey).trim().slice(0, 180);
+        const rawTs = Number(isLegacy ? item.updatedAt : item.at);
+        if (!key || !Number.isFinite(rawTs) || rawTs <= 0) continue;
+        const ts = Math.floor(rawTs);
+        const prev = existingByKey.get(key);
+
+        if (!isLegacy && item.action === 'remove') {
+            // Vale solo se la riga non è stata modificata dopo la rimozione
+            if (prev && (Number(prev.updated_at) || 0) <= ts) removals.push({ id: prev.id, ts });
+            continue;
+        }
+        if (!isLegacy && item.action !== 'upsert') continue;
+        if (prev && ts <= (Number(prev.updated_at) || 0)) continue;
+
+        const row = buildFeedbackRow(client, key, item, ts);
+        if (row) rowsToUpsert.push(row);
+    }
+
+    const ops = removals.map(({ id, ts }) => fetch(
+        `${supabaseUrl}/rest/v1/exercise_feedback?id=eq.${encodeURIComponent(id)}&client_id=eq.${cid}&updated_at=lte.${ts}`,
+        {
+            method: 'PATCH',
+            headers: buildSupabaseHeaders(serviceKey, { Prefer: 'return=minimal' }),
+            body: JSON.stringify({ reason: REMOVED_REASON, is_resolved: true, updated_at: ts }),
+        }
+    ));
+    if (rowsToUpsert.length > 0) {
+        ops.push(fetch(
+            `${supabaseUrl}/rest/v1/exercise_feedback?on_conflict=client_id,feedback_key`,
+            {
+                method: 'POST',
+                headers: buildSupabaseHeaders(serviceKey, { Prefer: 'resolution=merge-duplicates,return=minimal' }),
+                body: JSON.stringify(rowsToUpsert),
+            }
+        ));
+    }
+
+    const results = await Promise.all(ops);
+    return results.every(r => r.ok);
 }
 
 module.exports = async (req, res) => {
@@ -403,12 +501,12 @@ module.exports = async (req, res) => {
                 resolveCoachInfo(SUPABASE_URL, SERVICE_KEY, headers, client.trainer_id),
             ]);
 
-            if (!pRes.ok || !prRes.ok) {
+            if (!pRes.ok || !prRes.ok || !fbRes.ok) {
                 return res.status(502).json({ error: 'Errore lettura dati scheda/progressi' });
             }
 
             const [plans, progresses] = await Promise.all([pRes.json(), prRes.json()]);
-            const feedbacks = fbRes.ok ? await fbRes.json().catch(() => []) : [];
+            const feedbacks = await fbRes.json();
             const state = buildClientStatePayload(client, plans, progresses[0] || null, feedbacks, coachInfo);
             return res.status(200).json({ state });
         }
@@ -515,76 +613,21 @@ module.exports = async (req, res) => {
                 return res.status(502).json({ error: 'Errore salvataggio progressi sul DB' });
             }
 
-            // 3. Sincronizza eventuali segnalazioni "esercizio non gradito"
-            if (isPlainObject(state.dislikes)) {
-                try {
-                    const exFbRes = await fetch(
-                        `${SUPABASE_URL}/rest/v1/exercise_feedback?client_id=eq.${encodeURIComponent(client.id)}&select=id,feedback_key,reason,updated_at`,
-                        { headers }
-                    );
-                    if (exFbRes.ok) {
-                        const existingRowsFb = await exFbRes.json().catch(() => []);
-                        const existingByKey = new Map((Array.isArray(existingRowsFb) ? existingRowsFb : []).map(r => [r.feedback_key, r]));
-                        const incomingEntries = Object.entries(state.dislikes).slice(0, 100);
-                        const incomingKeys = new Set();
-                        const rowsToUpsert = [];
-
-                        for (const [fbKey, item] of incomingEntries) {
-                            if (!fbKey || !isPlainObject(item)) continue;
-                            const cleanKey = String(fbKey).trim().slice(0, 180);
-                            const reason = typeof item.reason === 'string' ? item.reason.trim().slice(0, 400) : '';
-                            const exName = typeof item.exerciseName === 'string' ? item.exerciseName.trim().slice(0, 140) : '';
-                            if (!cleanKey || !reason || !exName) continue;
-
-                            incomingKeys.add(cleanKey);
-                            const prev = existingByKey.get(cleanKey);
-                            const nextTs = Number.isFinite(Number(item.updatedAt)) ? Math.floor(Number(item.updatedAt)) : Date.now();
-                            const changed = !prev || nextTs > (Number(prev.updated_at) || 0) || reason !== prev.reason;
-
-                            if (changed) {
-                                rowsToUpsert.push({
-                                    client_id: client.id,
-                                    trainer_id: client.trainer_id || null,
-                                    feedback_key: cleanKey,
-                                    plan_id: String(item.planId || '').slice(0, 80),
-                                    day_id: String(item.dayId || '').slice(0, 80),
-                                    exercise_id: String(item.exerciseId || '').slice(0, 80),
-                                    exercise_name: exName,
-                                    day_name: String(item.dayName || '').trim().slice(0, 100),
-                                    reason,
-                                    is_resolved: false,
-                                    updated_at: nextTs,
-                                });
-                            }
-                        }
-
-                        const ops = [];
-                        if (rowsToUpsert.length > 0) {
-                            ops.push(fetch(
-                                `${SUPABASE_URL}/rest/v1/exercise_feedback?on_conflict=client_id,feedback_key`,
-                                {
-                                    method: 'POST',
-                                    headers: buildSupabaseHeaders(SERVICE_KEY, { Prefer: 'resolution=merge-duplicates,return=minimal' }),
-                                    body: JSON.stringify(rowsToUpsert),
-                                }
-                            ));
-                        }
-
-                        const idsToDelete = (Array.isArray(existingRowsFb) ? existingRowsFb : [])
-                            .filter(r => !incomingKeys.has(r.feedback_key))
-                            .map(r => r.id);
-                        if (idsToDelete.length > 0) {
-                            ops.push(fetch(
-                                `${SUPABASE_URL}/rest/v1/exercise_feedback?id=in.(${idsToDelete.join(',')})&client_id=eq.${encodeURIComponent(client.id)}`,
-                                { method: 'DELETE', headers: buildSupabaseHeaders(SERVICE_KEY, { Prefer: 'return=minimal' }) }
-                            ));
-                        }
-
-                        if (ops.length > 0) await Promise.all(ops);
-                    }
-                } catch (fbErr) {
-                    console.error('Errore sync exercise_feedback:', fbErr);
-                }
+            // 3. Sincronizza le segnalazioni "esercizio non gradito" (errori espliciti: il client riprova)
+            let dislikesOk = false;
+            try {
+                dislikesOk = await syncDislikes({
+                    supabaseUrl: SUPABASE_URL,
+                    serviceKey: SERVICE_KEY,
+                    client,
+                    changes: state.dislikeChanges,
+                    legacyList: state.dislikes,
+                });
+            } catch (fbErr) {
+                console.error('Errore sync exercise_feedback:', fbErr);
+            }
+            if (!dislikesOk) {
+                return res.status(502).json({ error: 'Errore salvataggio segnalazioni sul DB' });
             }
 
             return res.status(200).json({ ok: true });

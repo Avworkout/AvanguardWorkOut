@@ -18,6 +18,7 @@ export let appState = {
     totalWeeks: DEFAULT_PROGRAM_WEEKS,
     logs: {},
     dislikes: {},
+    pendingDislikes: {},
     bodyWeight: {},
     bodyWeightGoal: {},
     theme: 'yellow',
@@ -78,6 +79,7 @@ export function createBlankAppState({ keepAppearance = true } = {}) {
         totalWeeks: DEFAULT_PROGRAM_WEEKS,
         logs: {},
         dislikes: {},
+        pendingDislikes: {},
         bodyWeight: {},
         bodyWeightGoal: {},
         theme: keepAppearance ? (appState.theme || 'yellow') : 'yellow',
@@ -94,8 +96,48 @@ export function createBlankAppState({ keepAppearance = true } = {}) {
     };
 }
 
+/** Riapplica sopra un elenco di segnalazioni le azioni non ancora confermate dal server. */
+export function applyPendingDislikes(dislikes, pending) {
+    const out = { ...(dislikes || {}) };
+    for (const [key, change] of Object.entries(pending || {})) {
+        if (change.action === 'remove') {
+            delete out[key];
+        } else {
+            const { action, at, ...item } = change;
+            out[key] = { ...item, updatedAt: at };
+        }
+    }
+    return out;
+}
+
+/** Mette in coda un'azione dell'atleta su una segnalazione (l'ultima per chiave sostituisce le precedenti). */
+export function queueDislikeChange(key, action, item = {}) {
+    // Sempre successiva alla versione vista dall'atleta, anche se l'orologio del dispositivo è indietro
+    const prevTs = Number(appState.dislikes?.[key]?.updatedAt) || 0;
+    const at = Math.max(Date.now(), prevTs + 1);
+    appState.pendingDislikes = { ...(appState.pendingDislikes || {}), [key]: { ...item, action, at } };
+    appState.dislikes = applyPendingDislikes(appState.dislikes, appState.pendingDislikes);
+}
+
+export function hasPendingDislikes() {
+    return Object.keys(appState.pendingDislikes || {}).length > 0;
+}
+
 export function mergeStateSafely(incoming) {
     if (!incoming || typeof incoming !== 'object') return;
+
+    // Stato salvato da una versione precedente, con modifiche offline: le segnalazioni vanno in coda
+    let pendingDislikes = incoming.pendingDislikes;
+    if (!pendingDislikes || typeof pendingDislikes !== 'object' || Array.isArray(pendingDislikes)) {
+        pendingDislikes = {};
+        if (isLocalDirty()) {
+            for (const [key, item] of Object.entries(incoming.dislikes || {})) {
+                if (item?.reason && item.updatedAt) {
+                    pendingDislikes[key] = { ...item, action: 'upsert', at: item.updatedAt };
+                }
+            }
+        }
+    }
     const incomingProgressTs = (typeof incoming.progressUpdatedAt === 'number' && Number.isFinite(incoming.progressUpdatedAt) && incoming.progressUpdatedAt >= 0)
         ? incoming.progressUpdatedAt
         : ((typeof incoming.updatedAt === 'number' && Number.isFinite(incoming.updatedAt) && incoming.updatedAt >= 0)
@@ -139,6 +181,7 @@ export function mergeStateSafely(incoming) {
         progressUpdatedAt: incomingProgressTs,
         updatedAt: incomingProgressTs,
         bgStyle: incomingBgStyle,
+        pendingDislikes,
     };
 }
 
@@ -208,6 +251,12 @@ export function applyPtOwnedState(cloudState) {
     };
 }
 
+/** Segnalazioni: elenco del cloud più le azioni ancora in coda su questo dispositivo. */
+export function applyCloudDislikes(cloudState) {
+    const cloud = (cloudState?.dislikes && typeof cloudState.dislikes === 'object' && !Array.isArray(cloudState.dislikes)) ? cloudState.dislikes : {};
+    appState.dislikes = applyPendingDislikes(cloud, appState.pendingDislikes);
+}
+
 /**
  * Applica i dati di proprietà del Client scaricati dal cloud
  * (usato solo quando il cloud è più recente o il client non ha modifiche offline).
@@ -222,7 +271,7 @@ export function applyClientOwnedState(cloudState, { preserveSelectedPlan = false
     appState.carried = (cloudState.carried && typeof cloudState.carried === 'object' && !Array.isArray(cloudState.carried)) ? cloudState.carried : {};
     appState.bodyWeight = (cloudState.bodyWeight && typeof cloudState.bodyWeight === 'object' && !Array.isArray(cloudState.bodyWeight)) ? cloudState.bodyWeight : {};
     appState.bodyWeightGoal = (cloudState.bodyWeightGoal && typeof cloudState.bodyWeightGoal === 'object' && !Array.isArray(cloudState.bodyWeightGoal)) ? cloudState.bodyWeightGoal : {};
-    appState.dislikes = (cloudState.dislikes && typeof cloudState.dislikes === 'object' && !Array.isArray(cloudState.dislikes)) ? cloudState.dislikes : {};
+    applyCloudDislikes(cloudState);
 
     if (!preserveSelectedPlan && cloudState.currentUserId && appState.users.some(u => u.id === cloudState.currentUserId)) {
         appState.currentUserId = cloudState.currentUserId;

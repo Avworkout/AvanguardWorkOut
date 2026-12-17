@@ -112,6 +112,7 @@ function buildUnifiedNotifications() {
 
     // 4. Viola: Segnalazione esercizio non gradito dall'atleta
     for (const fb of feedbacks) {
+        const planPrefix = fb.plan_title ? `${fb.plan_title} · ` : '';
         const dayPrefix = fb.day_name ? `${fb.day_name} · ` : '';
         items.push({
             kind: 'dislike',
@@ -120,7 +121,7 @@ function buildUnifiedNotifications() {
             client_id: fb.client_id,
             client_name: fb.client_name,
             client_phone: fb.client_phone || '',
-            subtitle: `${dayPrefix}${fb.exercise_name}: "${fb.reason}"`,
+            subtitle: `${planPrefix}${dayPrefix}${fb.exercise_name}: "${fb.reason}"`,
             plan_id: null,
             sortOrder: 0.5,
         });

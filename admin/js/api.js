@@ -132,6 +132,7 @@ export const api = {
         const qs = clientId ? `?client_id=${encodeURIComponent(clientId)}` : '';
         return apiRequest(`/api/plans${qs}`);
     },
+    getPlanFeedbacks: (planId) => apiRequest(`/api/plans?feedback_plan_id=${encodeURIComponent(planId)}`),
     createPlan: (payload) => apiRequest('/api/plans', { method: 'POST', body: payload }),
     updatePlan: (payload) => apiRequest('/api/plans', { method: 'PATCH', body: payload }),
     deletePlan: (id) => apiRequest(`/api/plans?id=${encodeURIComponent(id)}`, { method: 'DELETE' }),

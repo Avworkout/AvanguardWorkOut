@@ -98,6 +98,10 @@ function createInitialState() {
             prevPlanWeek: 1,
             prevPlanDayIdx: 0,
             prevPlanTab: 'day', // 'day' | 'notes'
+            feedbackPlanId: null, // scheda di riferimento delle segnalazioni
+            feedbackPlanTitle: '',
+            feedbacks: [],
+            feedbackStatus: 'ok', // 'loading' | 'ok' | 'error'
             activeEditorTab: 'day', // 'notes' | 'day'
             activeDayIdx: 0,
             days: [],

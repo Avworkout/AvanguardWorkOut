@@ -17,6 +17,7 @@ import {
     hooks,
     getProgramWeekCount,
     getCurrentUser,
+    queueDislikeChange,
 } from './state.js';
 
 import {
@@ -1387,19 +1388,14 @@ export function saveDislikeFeedback() {
         return;
     }
 
-    if (!appState.dislikes || typeof appState.dislikes !== 'object') {
-        appState.dislikes = {};
-    }
-
-    appState.dislikes[tempDislikeTarget.feedbackKey] = {
+    queueDislikeChange(tempDislikeTarget.feedbackKey, 'upsert', {
         planId: tempDislikeTarget.planId,
         dayId: tempDislikeTarget.dayId,
         dayName: tempDislikeTarget.dayName,
         exerciseId: tempDislikeTarget.exerciseId,
         exerciseName: tempDislikeTarget.exerciseName,
         reason,
-        updatedAt: Date.now(),
-    };
+    });
 
     saveData({ immediate: true });
     hooks.showToast('Segnalazione inviata al Coach!', 'ok');
@@ -1410,9 +1406,7 @@ export function saveDislikeFeedback() {
 
 export function removeDislikeFeedback() {
     if (!tempDislikeTarget) return;
-    if (appState.dislikes) {
-        delete appState.dislikes[tempDislikeTarget.feedbackKey];
-    }
+    queueDislikeChange(tempDislikeTarget.feedbackKey, 'remove');
     saveData({ immediate: true });
     hooks.closeModal('dislike-ex-modal');
     tempDislikeTarget = null;

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'avanguard-admin-v33';
+const CACHE_NAME = 'avanguard-admin-v34';
 
 const CORE_ASSETS = [
     './',

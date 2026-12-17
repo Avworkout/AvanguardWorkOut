@@ -251,6 +251,7 @@ module.exports = async (req, res) => {
             return (b.days_inactive || 0) - (a.days_inactive || 0);
         });
 
+        const planTitleById = new Map(plans.map(p => [p.id, p.title]));
         const rawFeedbacks = feedbackRes.ok && Array.isArray(feedbackRes.data) ? feedbackRes.data : [];
         const exerciseFeedbacks = rawFeedbacks
             .map(fb => {
@@ -261,6 +262,7 @@ module.exports = async (req, res) => {
                     client_id: fb.client_id,
                     client_name: cl.name,
                     client_phone: cl.phone || '',
+                    plan_title: planTitleById.get(fb.plan_id) || '',
                     exercise_name: fb.exercise_name,
                     day_name: fb.day_name || '',
                     reason: fb.reason,
