@@ -21,6 +21,8 @@ import {
     setLocalDirty,
     hasMeaningfulProgressData,
     persistLocalOnly,
+    applyCloudDislikes,
+    hasPendingDislikes,
 } from './state.js';
 
 const SESSION_CHECK_INTERVAL_MS = 30000;
@@ -44,7 +46,7 @@ function buildClientPushPayload() {
             carried: appState.carried || {},
             bodyWeight: appState.bodyWeight || {},
             bodyWeightGoal: appState.bodyWeightGoal || {},
-            dislikes: appState.dislikes || {},
+            dislikeChanges: appState.pendingDislikes || {},
             theme: appState.theme || 'yellow',
             mode: appState.mode === 'light' ? 'light' : 'dark',
             bgStyle: appState.bgStyle || 1,
@@ -53,6 +55,19 @@ function buildClientPushPayload() {
             updatedAt: ts,
         },
     };
+}
+
+/** Toglie dalla coda le azioni confermate dal server, salvo quelle cambiate nel frattempo. */
+function clearSentDislikes(sent) {
+    const pending = appState.pendingDislikes || {};
+    let removed = false;
+    for (const [key, change] of Object.entries(sent || {})) {
+        if (pending[key]?.at === change.at) {
+            delete pending[key];
+            removed = true;
+        }
+    }
+    if (removed) persistLocalOnly();
 }
 
 export function revokeLocalSession({ notify = true, message = '' } = {}) {
@@ -168,6 +183,7 @@ export async function flushCloudSync({ keepalive = false } = {}) {
             const sentKey = appState.syncKey;
             const sentUpdatedAt = Number(appState.progressUpdatedAt || appState.updatedAt) || 0;
             const payloadStr = JSON.stringify(buildClientPushPayload());
+            const sentDislikes = { ...(appState.pendingDislikes || {}) };
             const fetchOpts = {
                 method: 'POST',
                 headers: {
@@ -197,6 +213,8 @@ export async function flushCloudSync({ keepalive = false } = {}) {
                 updateCloudStatusUi('error');
                 break;
             }
+
+            if (appState.syncKey === sentKey) clearSentDislikes(sentDislikes);
 
             const curTs = Number(appState.progressUpdatedAt || appState.updatedAt) || 0;
             if (curTs <= sentUpdatedAt && !_cloudSyncQueued) {
@@ -287,13 +305,18 @@ export async function syncWithCloud({ isManualConnect = false } = {}) {
     const localProgressTs = Number(appState.progressUpdatedAt || appState.updatedAt) || 0;
     const cloudProgressTs = Number(cloudState.progressUpdatedAt ?? cloudState.updatedAt) || 0;
 
+    // Le segnalazioni non seguono il timestamp dei progressi: cloud + azioni in coda, in ogni caso
+    const prevDislikes = JSON.stringify(appState.dislikes || {});
+    applyCloudDislikes(cloudState);
+    const dislikesChanged = prevDislikes !== JSON.stringify(appState.dislikes);
+
     if (dirty && localProgressTs > cloudProgressTs && !(isManualConnect && localProgressEmpty)) {
         persistLocalOnly();
         const pushRes = await flushCloudSync();
         if (pushRes.revoked) return { ok: false, action: 'revoked', invalidCode: true };
         return {
             ok: pushRes.ok,
-            action: ptMerge.changed ? 'merged' : 'pushed',
+            action: (ptMerge.changed || dislikesChanged) ? 'merged' : 'pushed',
             plansUpdated: ptMerge.changed,
         };
     }
@@ -308,9 +331,16 @@ export async function syncWithCloud({ isManualConnect = false } = {}) {
     hooks.applyAppearance();
     updateCloudStatusUi('ok');
 
+    // La coda va inviata anche quando vince lo stato del cloud
+    if (hasPendingDislikes()) {
+        const pushRes = await flushCloudSync();
+        if (pushRes.revoked) return { ok: false, action: 'revoked', invalidCode: true };
+        if (!pushRes.ok) return { ok: false, action: 'error' };
+    }
+
     return {
         ok: true,
-        action: (ptMerge.changed || progressChanged) ? 'pulled' : 'noop',
+        action: (ptMerge.changed || progressChanged || dislikesChanged) ? 'pulled' : 'noop',
         plansUpdated: ptMerge.changed,
     };
 }
@@ -474,7 +504,7 @@ export async function disconnectAccount() {
         setLocalDirty(true);
         persistLocalOnly();
     }
-    if (appState.syncKey && isLocalDirty() && navigator.onLine) {
+    if (appState.syncKey && (isLocalDirty() || hasPendingDislikes()) && navigator.onLine) {
         await flushCloudSync();
     }
     revokeLocalSession({ notify: false });

@@ -756,6 +756,13 @@ export function openPlanEditorForClient(client, existingPlan = null, { isRenewal
     ed.editorMode = 'visual';
     ed.isDirty = false;
 
+    // Segnalazioni: scheda aperta o rinnovata, altrimenti l'ultima creata per il cliente
+    const feedbackPlan = existingPlan || client.plans_history?.[0] || null;
+    ed.feedbackPlanId = feedbackPlan?.id || null;
+    ed.feedbackPlanTitle = feedbackPlan?.title || '';
+    ed.feedbacks = [];
+    ed.feedbackStatus = 'loading';
+
     if (isRenewal && existingPlan) {
         const nextNum = (client.plans_history?.length || 0) + 1;
         const weeks = Math.max(1, Math.min(12, Number(existingPlan.total_weeks) || 6));
@@ -842,6 +849,7 @@ export function openPlanEditorForClient(client, existingPlan = null, { isRenewal
     setEditorMode(ed.editorMode, { syncTextFromVisual: false });
     renderPlanEditorBody();
     renderPlanLivePreview();
+    loadPlanFeedbacks();
 
     if (isRenewal) {
         showToast('Rinnovo pronto: modifica ciò che ti serve e salva!');
@@ -1348,6 +1356,88 @@ function renderPreviousPlanPreview(host) {
     `;
 }
 
+/* ---------- SEGNALAZIONI ATLETA (SOLA LETTURA) ---------- */
+let feedbackRequestSeq = 0;
+
+function updateFeedbackBadge() {
+    const badge = document.getElementById('preview-feedback-count');
+    if (!badge) return;
+    const count = adminState.editor.feedbacks.length;
+    badge.textContent = String(count);
+    badge.classList.toggle('hidden', count === 0);
+}
+
+async function loadPlanFeedbacks() {
+    const ed = adminState.editor;
+    const planId = ed.feedbackPlanId;
+    const seq = ++feedbackRequestSeq;
+    updateFeedbackBadge();
+
+    let feedbacks = [];
+    let status = 'ok';
+    if (planId) {
+        try {
+            const data = await api.getPlanFeedbacks(planId);
+            feedbacks = Array.isArray(data?.feedbacks) ? data.feedbacks : [];
+        } catch (err) {
+            console.error('Errore lettura segnalazioni:', err);
+            status = 'error';
+        }
+    }
+    if (seq !== feedbackRequestSeq) return; // risposta superata da una richiesta più recente
+
+    ed.feedbacks = feedbacks;
+    ed.feedbackStatus = status;
+    updateFeedbackBadge();
+    if (ed.previewMode === 'feedback') renderPlanLivePreview();
+}
+
+function renderFeedbackPreview(host) {
+    const ed = adminState.editor;
+
+    let bodyHtml;
+    if (ed.feedbackStatus === 'error') {
+        bodyHtml = '<div class="empty-state-box">Impossibile caricare le segnalazioni. Riapri la sezione per riprovare.</div>';
+    } else if (ed.feedbacks.length === 0) {
+        bodyHtml = ed.feedbackStatus === 'loading'
+            ? '<div class="empty-state-box">Caricamento…</div>'
+            : '<div class="empty-state-box">Nessuna segnalazione per questa scheda.</div>';
+    } else {
+        bodyHtml = ed.feedbacks.map((fb) => {
+            const ts = Number(fb.updated_at) || 0;
+            const when = ts ? new Date(ts).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' }) : '';
+            const dayPrefix = fb.day_name ? `${fb.day_name} · ` : '';
+            return `
+                <div class="preview-ex-card is-readonly">
+                    <div class="preview-ex-head">
+                        <div class="preview-ex-name">${escapeHtml(dayPrefix + (fb.exercise_name || 'Esercizio'))}</div>
+                        <span class="preview-volume-badge">${when}</span>
+                    </div>
+                    <div class="preview-ex-note">"${escapeHtml(fb.reason)}"</div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    const titleHtml = ed.feedbackPlanId
+        ? escapeHtml(ed.feedbackPlanTitle || 'Scheda')
+        : 'Nessuna scheda di riferimento';
+
+    host.innerHTML = `
+        <div class="preview-app-shell">
+            <div class="prev-plan-bar">
+                <div style="min-width:0;flex:1;">
+                    <div style="font-size:10px;font-weight:800;letter-spacing:0.08em;color:var(--amber);margin-bottom:4px;">SEGNALAZIONI (SOLA LETTURA)</div>
+                    <div style="font-size:13.5px;font-weight:800;color:#f8fafc;">${titleHtml}</div>
+                </div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:8px;">
+                ${bodyHtml}
+            </div>
+        </div>
+    `;
+}
+
 /* ---------- RENDER ANTEPRIMA LIVE 35% (APP + PDF CON SEZIONE NOTE) ---------- */
 export function renderPlanLivePreview() {
     updatePlanActivationBadge();
@@ -1372,6 +1462,11 @@ export function renderPlanLivePreview() {
         }
         const notesSuffix = validClientNotes.length > 0 ? ` · ${validClientNotes.length} note` : '';
         volBadge.textContent = `${ed.days.length} giorn${ed.days.length === 1 ? 'o' : 'i'} · ${exCount} es. · ~${setsCount} serie${notesSuffix}`;
+    }
+
+    if (ed.previewMode === 'feedback') {
+        renderFeedbackPreview(host);
+        return;
     }
 
     if (ed.previewMode === 'previous') {
@@ -2067,9 +2162,10 @@ export function initPlanEditorEvents() {
     document.querySelectorAll('[data-preview-mode]').forEach((btn) => {
         btn.addEventListener('click', () => {
             const m = btn.dataset.previewMode;
-            adminState.editor.previewMode = ['app', 'pdf', 'muscles', 'previous'].includes(m) ? m : 'app';
+            adminState.editor.previewMode = ['app', 'pdf', 'muscles', 'previous', 'feedback'].includes(m) ? m : 'app';
             document.querySelectorAll('[data-preview-mode]').forEach(b => b.classList.toggle('active', b === btn));
             renderPlanLivePreview();
+            if (adminState.editor.previewMode === 'feedback') loadPlanFeedbacks();
         });
     });
 

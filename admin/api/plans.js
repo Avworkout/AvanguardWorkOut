@@ -17,6 +17,9 @@ const {
 
 const { isValidUuid, authenticateTrainer } = require('./_lib/crypto');
 
+// Motivo segnaposto delle segnalazioni rimosse dall'atleta. Stesso valore in client/api/sync.js.
+const REMOVED_REASON = '__rimossa__';
+
 const VALID_CHANNELS = new Set(['privato', 'studio', 'online']);
 const VALID_NOTE_CATEGORIES = new Set(['stretching', 'mobility', 'warmup', 'approach', 'info', 'custom']);
 
@@ -186,6 +189,18 @@ module.exports = async (req, res) => {
     try {
         // ---------- GET ----------
         if (req.method === 'GET') {
+            // Segnalazioni di una scheda, anche quelle già viste
+            const fbPlanId = typeof req.query?.feedback_plan_id === 'string' ? req.query.feedback_plan_id.trim() : '';
+            if (fbPlanId) {
+                if (!isValidUuid(fbPlanId)) return res.status(400).json({ error: 'feedback_plan_id non valido.' });
+                const fbRes = await sbRequest(
+                    cfg,
+                    `exercise_feedback?trainer_id=eq.${tid}&plan_id=eq.${encodeURIComponent(fbPlanId)}&reason=neq.${REMOVED_REASON}&select=id,day_name,exercise_name,reason,updated_at&order=updated_at.desc`
+                );
+                if (!fbRes.ok) return res.status(502).json({ error: 'Errore lettura segnalazioni.' });
+                return res.status(200).json({ feedbacks: Array.isArray(fbRes.data) ? fbRes.data : [] });
+            }
+
             let q = `workout_plans?trainer_id=eq.${tid}&select=id,client_id,trainer_id,title,notes,client_notes,total_weeks,days_json,is_active,channel,price,is_paid,start_date,recontact_date,created_at,updated_at&order=created_at.desc`;
             const clientIdParam = typeof req.query?.client_id === 'string' ? req.query.client_id.trim() : '';
             const planIdParam = typeof req.query?.id === 'string' ? req.query.id.trim() : '';

@@ -1,5 +1,5 @@
 // Service Worker v30 — Avanguard Client Modulare (CSS + ES Modules)
-const CACHE_NAME = 'avanguard-client-v43';
+const CACHE_NAME = 'avanguard-client-v44';
 
 
 const CORE_ASSETS = [
