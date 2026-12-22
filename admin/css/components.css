@@ -2853,8 +2853,8 @@ html[data-card-bg="7"] #body-stage .stage-backdrop-content::before {
 
 .plan-excel-table th.col-note,
 .plan-excel-table td.col-note {
-    width: 170px;
-    min-width: 170px;
+    width: 220px;
+    min-width: 220px;
 }
 
 .plan-excel-table th.col-actions,
@@ -2930,6 +2930,58 @@ html[data-card-bg="7"] #body-stage .stage-backdrop-content::before {
 .plan-excel-table td.col-rest .plan-grid-input {
     text-align: center;
     padding: 0 6px;
+}
+
+.grid-block-notes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 4px;
+}
+.grid-block-notes:empty {
+    display: none;
+}
+.grid-block-add {
+    padding: 2px 8px;
+    border-radius: 7px;
+    border: 1px dashed var(--glass-border);
+    background: transparent;
+    color: var(--text-dim);
+    font-size: 10.5px;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.grid-block-add:hover {
+    color: var(--amber);
+    border-color: var(--amber-border);
+}
+.grid-block-note {
+    flex: 1 0 100%;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--glass-border);
+}
+.grid-block-note:focus-within {
+    border-color: var(--amber-border);
+}
+.grid-block-note span {
+    font-size: 10.5px;
+    font-weight: 800;
+    color: var(--amber);
+    white-space: nowrap;
+}
+.grid-block-note input {
+    flex: 1;
+    min-width: 0;
+    background: transparent;
+    border: 0;
+    outline: none;
+    color: var(--text);
+    font-size: 12px;
 }
 
 .plan-grid-name-input {

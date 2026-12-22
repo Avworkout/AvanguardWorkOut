@@ -24,6 +24,8 @@ import {
     resizeBlockNotes,
     carryOverBlockNotes,
     summarizeBlockNotes,
+    getUniformBlockNotes,
+    setUniformBlockNote,
 } from './block-notes.js';
 
 import { renderPlanMuscleHeatmap } from './muscle-heatmap.js';
@@ -892,6 +894,35 @@ function syncMetaInputsFromState() {
 }
 
 /* ---------- HELPER HIGHLIGHTS CELLA EXCEL ---------- */
+/* Note per riga direttamente in tabella: "+ 3×10" apre il campo, senza passare dalla finestra */
+function gridBlockNoteFieldHtml(exIdx, blockIdx, label, value) {
+    return `
+        <label class="grid-block-note">
+            <span>${escapeHtml(label)}</span>
+            <input type="text" maxlength="${BLOCK_NOTE_MAX}" data-ex-idx="${exIdx}" data-ed-block-note="${blockIdx}" value="${escapeHtml(value)}" placeholder="nota per ${escapeHtml(label)}" autocomplete="off">
+        </label>
+    `;
+}
+
+function gridBlockNotesHtml(ex, exIdx, totalWeeks) {
+    if (!getGridCellValue(ex, 0).trim()) return '';
+
+    const notes = getUniformBlockNotes(ex, totalWeeks);
+    if (!notes) {
+        return `<button type="button" tabindex="-1" class="grid-block-add" data-ed-detail-ex="${exIdx}">Note diverse per settimana ⚙</button>`;
+    }
+
+    const labels = [];
+    for (let w = 1; w <= totalWeeks; w++) {
+        parseTargetBlocks(getExerciseTargetForWeek(ex, w)).forEach((blk, i) => { labels[i] ||= blk.replace(/x(?=\s*\d)/gi, '×').replace(/x(?=\s*(?:max|amrap))/gi, '×'); });
+    }
+
+    return labels.map((label, i) => (notes[i]
+        ? gridBlockNoteFieldHtml(exIdx, i, label, notes[i])
+        : `<button type="button" tabindex="-1" class="grid-block-add" data-ex-idx="${exIdx}" data-ed-add-block-note="${i}" data-label="${escapeHtml(label)}" title="Aggiungi una nota solo alla riga ${escapeHtml(label)}">+ ${escapeHtml(label)}</button>`
+    )).join('');
+}
+
 function syncRowStepHighlights(tr, progression) {
     if (!tr || !Array.isArray(progression)) return;
     tr.querySelectorAll('input[data-grid-week]').forEach((inp) => {
@@ -1138,6 +1169,7 @@ export function renderPlanEditorBody() {
                         placeholder="Rest-Pause, TUT, fermo, RIR..."
                         autocomplete="off"
                     >
+                    <div class="grid-block-notes" data-ed-block-notes="${eIdx}">${gridBlockNotesHtml(ex, eIdx, totalWeeks)}</div>
                 </td>
                 <td class="col-actions">
                     <div class="plan-grid-actions">
@@ -2591,6 +2623,17 @@ export function initPlanEditorEvents() {
             ed.isDirty = true;
 
             syncRowStepHighlights(tr, prog);
+            const notesBox = tr?.querySelector('[data-ed-block-notes]');
+            if (notesBox) notesBox.innerHTML = gridBlockNotesHtml(ex, idx, totalWeeks);
+            renderPlanLivePreview();
+            return;
+        }
+
+        if (e.target.dataset?.edBlockNote !== undefined) {
+            const ex = day.exercises[Number(e.target.dataset.exIdx)];
+            if (!ex) return;
+            setUniformBlockNote(ex, Number(e.target.dataset.edBlockNote), e.target.value, ed.total_weeks);
+            ed.isDirty = true;
             renderPlanLivePreview();
             return;
         }
@@ -2787,6 +2830,15 @@ export function initPlanEditorEvents() {
             ed.isDirty = true;
             renderPlanEditorBody();
             renderPlanLivePreview();
+            return;
+        }
+
+        const addNoteBtn = e.target.closest('[data-ed-add-block-note]');
+        if (addNoteBtn) {
+            const box = addNoteBtn.parentElement;
+            const blockIdx = addNoteBtn.dataset.edAddBlockNote;
+            addNoteBtn.outerHTML = gridBlockNoteFieldHtml(addNoteBtn.dataset.exIdx, blockIdx, addNoteBtn.dataset.label, '');
+            box.querySelector(`[data-ed-block-note="${blockIdx}"]`).focus();
             return;
         }
 

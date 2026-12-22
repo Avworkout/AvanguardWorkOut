@@ -68,6 +68,28 @@ export function carryOverBlockNotes(prevDays, nextDays) {
     });
 }
 
+/** Note valide per tutte le settimane S1..SN, oppure null se cambiano da una settimana all'altra. */
+export function getUniformBlockNotes(ex, totalWeeks) {
+    const signature = (list) => JSON.stringify(list.some(Boolean) ? list : []);
+    const first = getBlockNotesForWeek(ex, 1);
+    for (let w = 2; w <= totalWeeks; w++) {
+        if (signature(getBlockNotesForWeek(ex, w)) !== signature(first)) return null;
+    }
+    return first;
+}
+
+/** Modifica dalla tabella: stessa nota su tutte le settimane. Una S0 diversa resta com'è. */
+export function setUniformBlockNote(ex, blockIdx, text, totalWeeks) {
+    const current = getUniformBlockNotes(ex, totalWeeks) || [];
+    const next = Array.from({ length: Math.max(current.length, blockIdx + 1) }, (_, i) => current[i] || '');
+    next[blockIdx] = text;
+
+    const ownWeek0 = ex.week0Target && ex.blockNotesByWeek ? getBlockNotesForWeek(ex, 0) : null;
+    Object.assign(ex, buildBlockNotes(Array.from({ length: totalWeeks }, () => next), ownWeek0));
+    if (!ex.blockNotes) delete ex.blockNotes;
+    if (!ex.blockNotesByWeek) delete ex.blockNotesByWeek;
+}
+
 function formatWeeks(weeks) {
     const ranges = [];
     for (const w of weeks) {
