@@ -15,16 +15,9 @@ UI text, API error messages and code comments are in Italian. Keep new ones in I
 
 There is no `package.json`, build step, linter or test suite. The code is vanilla JS served as is, with zero npm dependencies (Node 18+ native `fetch`). Keep it that way unless asked otherwise.
 
-- Syntax check one file: `node --check admin/api/plans.js`
 - Local run: the `api/` folders are Vercel serverless functions, so run `vercel dev` from inside `admin/` or `client/` (each is its own app root). A plain static server serves the UI but every `/api/*` call fails.
 
-Environment variables (not in the repo):
-
-| Variable | Used by |
-|---|---|
-| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `CODE_HASH_PEPPER` | both apps; the pepper must be identical |
-| `GEMINI_API_KEY`, `GEMINI_MODEL` (optional) | `admin/api/parse-pdf.js` |
-| `COACH_DEFAULT_NAME` (optional) | `client/api/sync.js` |
+`CODE_HASH_PEPPER` must be identical in both apps.
 
 ## Architecture
 
@@ -32,7 +25,7 @@ Environment variables (not in the repo):
 
 - The browser never talks to Supabase directly. Each function calls the PostgREST endpoint with the service-role key, so **tenant isolation lives entirely in the query strings**: every admin query must filter by `trainer_id`, every client query by the `client_id` resolved from the sync code.
 - Auth is code-based. Trainers send `x-admin-code`, athletes send `x-sync-key`. Only the HMAC-SHA256 of the code is stored. Trainer rows are created by hand in the database; there is no signup.
-- The database schema is not in the repo. Tables in use: `trainers`, `clients`, `workout_plans`, `client_progress`, `exercise_feedback`, `custom_exercises`, `plan_templates`, `shift_templates`, `shift_entries`, `trainer_tasks`. Infer columns from the `select=` lists, and tell the user when a change needs a schema change.
+- The database schema is not in the repo. Infer columns from the `select=` lists, and tell the user when a change needs a schema change.
 - Admin functions share `admin/api/_lib/` (`db.js`: Supabase request, body parsing, rate limit, date helpers; `crypto.js`: hashing, `authenticateTrainer`). `client/api/sync.js` is self-contained and **duplicates** that logic, so changes to hashing or Supabase headers must be made in both places.
 - `sanitizeDaysJson` and `sanitizeClientNotes` are also duplicated between `admin/api/plans.js` and `admin/api/templates.js`.
 
@@ -53,14 +46,9 @@ A client can have several active plans at once. When a new one is activated, old
 
 ### Frontend
 
-- Native ES modules, entry point `js/main.js` in both apps.
 - To avoid circular imports, modules call each other through a hook registry filled in `main.js` (`adminHooks` / `registerAdminHooks`, `hooks` / `registerHooks`).
 - The client uses inline `onclick` in HTML, so those functions must be listed in the `Object.assign(window, …)` block in `client/js/main.js`. Admin relies on delegated events and `data-*` attributes.
-- Global state is `adminState` (`admin/js/state.js`) and `appState` (`client/js/state.js`, persisted to `localStorage`).
-- The client uses the Tailwind CDN plus its own CSS; admin uses only its own CSS.
 - The inline script in `client/index.html` repeats part of the `THEMES` colors from `client/js/config.js` to avoid a flash on load. Update both.
-- `admin/data/exercises-base.json` is the built-in exercise library, merged at runtime with the trainers' `custom_exercises`.
-
 ### Service workers
 
 Both apps serve local assets cache-first with background refresh. After changing any front-end file, **bump `CACHE_NAME`** in that app's `sw.js`, and add new files to `CORE_ASSETS`, or installed PWAs keep running old code.

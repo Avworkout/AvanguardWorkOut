@@ -26,6 +26,7 @@ import {
     parseTargetAndRests,
     getRawTargetForWeek,
     getRestsForWeek,
+    getBlockNotesForWeek,
 } from './parser.js';
 
 import { saveData } from './sync.js';
@@ -639,6 +640,7 @@ function renderExerciseCard(currentUser, day, ex, { collapseInFocus = false } = 
 function renderExerciseCardInternal(dayId, ex, logKey, log, blocks, restsArray, upBadgeHtml, prevNoteHtml, isCarried) {
     const weightsArray = log.weights || [];
     const blocksDone = getNormalizedBlocksDone(log, blocks.length);
+    const blockNotes = getBlockNotesForWeek(ex, appState.week);
 
     const blocksHtml = blocks.map((block, i) => {
         const val = weightsArray[i] ?? '';
@@ -759,6 +761,7 @@ function renderExerciseCardInternal(dayId, ex, logKey, log, blocks, restsArray, 
                         ${expandBtnHtml}
                     </div>
                 </div>
+                ${blockNotes[i] ? `<p class="ex-block-note">${escapeHtml(blockNotes[i])}</p>` : ''}
                 ${setsDrawerHtml}
             </div>
         `;

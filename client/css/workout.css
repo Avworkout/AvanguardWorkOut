@@ -324,6 +324,17 @@
 }
 
 /* ---------- PER-BLOCK LIST & TOGGLE ---------- */
+.ex-block-note {
+    margin: 4px 4px 2px 12px;
+    padding-left: 9px;
+    border-left: 2px solid rgba(var(--brand-rgb), 0.55);
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-muted);
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
 .ex-blocks-list {
     margin-top: 10px;
     padding: 9px 0 8px;

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'avanguard-admin-v34';
+const CACHE_NAME = 'avanguard-admin-v35';
 
 const CORE_ASSETS = [
     './',
@@ -15,6 +15,7 @@ const CORE_ASSETS = [
     './js/api.js',
     './js/archive.js',
     './js/auth.js',
+    './js/block-notes.js',
     './js/body-map.js',
     './js/calendar.js',
     './js/calendar/utils.js',

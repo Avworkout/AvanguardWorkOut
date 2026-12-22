@@ -7,6 +7,7 @@ import {
     adminState, 
     showToast 
 } from './state.js';
+import { summarizeBlockNotes } from './block-notes.js';
 const _logoCache = new Map();
 let _cachedLogoBadgePng = null;
 
@@ -450,7 +451,11 @@ export async function exportPlanToPdf(clientName, plan, coachName = '', pdfLogoU
                 doc.setFont('helvetica', 'normal');
                 doc.setFontSize(7.2);
                 const noteText = ex.coachNote ? safeText(ex.coachNote) : '';
-                const noteLines = noteText ? doc.splitTextToSize(noteText, exColW - 5.5) : [];
+                const blockNoteTexts = summarizeBlockNotes(ex, weekCols, w => parseTargetBlocks(getTargetForWeek(ex, w)));
+                const noteLines = [
+                    ...(noteText ? doc.splitTextToSize(noteText, exColW - 5.5) : []),
+                    ...blockNoteTexts.flatMap(line => doc.splitTextToSize(safeText(`- ${line}`), exColW - 5.5)),
+                ];
 
                 const leftContentH = nameLines.length * 3.9 + (noteLines.length ? noteLines.length * 3.2 + 1.2 : 0);
 

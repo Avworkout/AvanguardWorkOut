@@ -17,6 +17,14 @@ import {
     showToast,
 } from './state.js';
 import { exportPlanToPdf } from './plan-pdf.js';
+import {
+    BLOCK_NOTE_MAX,
+    getBlockNotesForWeek,
+    buildBlockNotes,
+    resizeBlockNotes,
+    carryOverBlockNotes,
+    summarizeBlockNotes,
+} from './block-notes.js';
 
 import { renderPlanMuscleHeatmap } from './muscle-heatmap.js';
 
@@ -378,6 +386,7 @@ function syncPlanDuration(days, newTotalWeeks) {
         for (const ex of d.exercises || []) {
             const oldLen = Array.isArray(ex.progression) ? ex.progression.length : 0;
             ensureExerciseProgression(ex, total);
+            resizeBlockNotes(ex, oldLen, total);
 
             if (ex.restsByWeek && typeof ex.restsByWeek === 'object' && !Array.isArray(ex.restsByWeek)) {
                 const lastRestKey = oldLen > 0 ? String(oldLen) : '1';
@@ -1313,6 +1322,7 @@ function renderPreviousPlanPreview(host) {
                                 ${rLabel ? `<span class="preview-block-rest">⏱ ${escapeHtml(rLabel)}</span>` : ''}
                             </div>
                         </div>
+                        ${previewBlockNoteHtml(ex, curWeek, bIdx)}
                     `;
                 }).join('');
 
@@ -1567,6 +1577,8 @@ export function renderPlanLivePreview() {
                                                     <td>
                                                         <strong>${escapeHtml(ex.name)}</strong>
                                                         ${ex.coachNote ? `<div style="font-size:9.5px;color:#64748b;margin-top:2px;">${escapeHtml(ex.coachNote)}</div>` : ''}
+                                                        ${summarizeBlockNotes(ex, weekCols, w => parseTargetBlocks(getExerciseTargetForWeek(ex, w)))
+                                                            .map(line => `<div style="font-size:9.5px;color:#64748b;margin-top:2px;">↳ ${escapeHtml(line)}</div>`).join('')}
                                                     </td>
                                                     ${cellsHtml}
                                                 </tr>
@@ -1638,6 +1650,7 @@ export function renderPlanLivePreview() {
                             </div>
                             <span class="preview-block-kg">${blocks.length > 1 ? `Carico ${bIdx + 1}` : '— kg'}</span>
                         </div>
+                        ${previewBlockNoteHtml(ex, curWeek, bIdx)}
                     `;
                 }).join('');
 
@@ -1674,12 +1687,26 @@ export function renderPlanLivePreview() {
     `;
 }
 
+function previewBlockNoteHtml(ex, week, blockIdx) {
+    const note = getBlockNotesForWeek(ex, week)[blockIdx];
+    return note ? `<div class="preview-block-note">↳ ${escapeHtml(note)}</div>` : '';
+}
+
 /* ---------- MODALE DETTAGLIO & PROGRESSIONE ESERCIZIO (NATIVO PT) ---------- */
 function buildBlockRestChipsHtml(blocks, rests, dataAttrName, rowKey) {
     return blocks.map((blk, bi) => `
         <label class="ex-pt-rest-chip">
             <span>${escapeHtml(blk.replace(/x/gi, '×'))}</span>
             <input type="text" class="mono" ${dataAttrName}="${rowKey !== null ? `${rowKey}:${bi}` : bi}" value="${escapeHtml(rests[bi] || '')}" placeholder="rec.">
+        </label>
+    `).join('');
+}
+
+function buildBlockNoteInputsHtml(blocks, notes, dataAttrName, rowKey) {
+    return blocks.map((blk, bi) => `
+        <label class="ex-pt-note-chip">
+            <span>${escapeHtml(blk.replace(/x/gi, '×'))}</span>
+            <input type="text" maxlength="${BLOCK_NOTE_MAX}" ${dataAttrName}="${rowKey !== null ? `${rowKey}:${bi}` : bi}" value="${escapeHtml(notes[bi] || '')}" placeholder="nota per questa riga (opzionale)">
         </label>
     `).join('');
 }
@@ -1697,6 +1724,7 @@ function renderUniformRests() {
         <div class="ex-det-rest-row">
             <span class="ex-det-rest-tag">${escapeHtml(blk.replace(/x/gi, '×'))}</span>
             <input type="text" class="input-field mono" data-det-uniform-rest="${i}" value="${escapeHtml(_detailDraft.uniformRests[i] || '')}" placeholder="es. 2' oppure 90s">
+            <input type="text" class="input-field ex-det-note-input" maxlength="${BLOCK_NOTE_MAX}" data-det-uniform-note="${i}" value="${escapeHtml(_detailDraft.uniformNotes[i] || '')}" placeholder="nota per questa riga (opzionale)">
         </div>
     `).join('');
 }
@@ -1719,6 +1747,8 @@ function renderWeek0Box() {
         while (_detailDraft.week0.rests.length < blocks.length) _detailDraft.week0.rests.push('');
         _detailDraft.week0.rests = _detailDraft.week0.rests.slice(0, blocks.length);
         w0RestsEl.innerHTML = buildBlockRestChipsHtml(blocks, _detailDraft.week0.rests, 'data-det-w0-rest', null);
+        document.getElementById('ex-det-w0-notes').innerHTML =
+            buildBlockNoteInputsHtml(blocks, _detailDraft.week0.notes, 'data-det-w0-note', null);
     }
 }
 
@@ -1746,6 +1776,9 @@ function renderWeeklyTableFull() {
                 ${isLast
                     ? '<span></span>'
                     : `<button type="button" class="btn btn-ghost btn-sm ex-pt-prop-btn" data-det-propagate="${wIdx}" title="Copia S${wNum} su S${wNum + 1}–S${totalWeeks}">↓</button>`}
+                <div class="ex-pt-notes-stack" data-det-wk-notes="${wIdx}">
+                    ${buildBlockNoteInputsHtml(blocks, wk.notes, 'data-det-wk-note', wIdx)}
+                </div>
             </div>
         `;
     }).join('');
@@ -1758,8 +1791,9 @@ function setDetailModalMode(nextMode) {
     if (mode === 'weekly' && _detailDraft.mode === 'uniform') {
         const t = _detailDraft.uniformTarget.trim() || '3x10';
         const r = [..._detailDraft.uniformRests];
+        const n = [..._detailDraft.uniformNotes];
         for (let i = 0; i < _detailDraft.weeks.length; i++) {
-            _detailDraft.weeks[i] = { target: t, rests: [...r] };
+            _detailDraft.weeks[i] = { target: t, rests: [...r], notes: [...n] };
         }
         renderWeeklyTableFull();
     } else if (mode === 'uniform' && _detailDraft.mode === 'weekly') {
@@ -1767,6 +1801,7 @@ function setDetailModalMode(nextMode) {
         if (src) {
             _detailDraft.uniformTarget = src.target;
             _detailDraft.uniformRests = [...src.rests];
+            _detailDraft.uniformNotes = [...src.notes];
             const inp = document.getElementById('ex-det-uniform-target');
             if (inp) inp.value = src.target;
             renderUniformRests();
@@ -1795,11 +1830,14 @@ function openExerciseDetailModal(exIdx) {
         const r = [...getExerciseRestsForWeek(ex, i + 1)];
         const bLen = parseTargetBlocks(t).length;
         while (r.length < bLen) r.push('');
-        return { target: t, rests: r.slice(0, bLen) };
+        return { target: t, rests: r.slice(0, bLen), notes: [...getBlockNotesForWeek(ex, i + 1)] };
     });
+    const notesSig = (list) => (list.some(Boolean) ? JSON.stringify(list) : '');
 
     const variesAcrossWeeks = weeks.some((wk, idx) =>
-        idx > 0 && (wk.target !== weeks[0].target || JSON.stringify(wk.rests) !== JSON.stringify(weeks[0].rests))
+        idx > 0 && (wk.target !== weeks[0].target
+            || JSON.stringify(wk.rests) !== JSON.stringify(weeks[0].rests)
+            || notesSig(wk.notes) !== notesSig(weeks[0].notes))
     );
 
     const startMode = variesAcrossWeeks ? 'weekly' : 'uniform';
@@ -1811,10 +1849,12 @@ function openExerciseDetailModal(exIdx) {
         mode: startMode,
         uniformTarget: focusObj.target,
         uniformRests: [...focusObj.rests],
+        uniformNotes: [...focusObj.notes],
         hasWeek0: !!ex.week0Target,
         week0: {
             target: ex.week0Target || weeks[0].target,
             rests: [...getExerciseRestsForWeek(ex, 0)],
+            notes: [...getBlockNotesForWeek(ex, 0)],
         },
         weeks,
     };
@@ -1861,11 +1901,13 @@ function saveExerciseDetailModal() {
         finalWeeks = Array.from({ length: totalWeeks }, () => ({
             target: cleanT,
             rests: [...cleanR],
+            notes: _detailDraft.uniformNotes,
         }));
     } else {
         finalWeeks = _detailDraft.weeks.slice(0, totalWeeks).map(w => ({
             target: (w.target || '3x10').trim().replace(/×/g, 'x'),
             rests: w.rests.map(normalizeRestLabel),
+            notes: w.notes,
         }));
     }
 
@@ -1886,6 +1928,15 @@ function saveExerciseDetailModal() {
 
     const firstSig = JSON.stringify(restsPerWeek[0]);
     const uniformRests = restsPerWeek.every(r => JSON.stringify(r) === firstSig) && !hasW0Rests;
+
+    // Si tengono solo le note dei blocchi che esistono davvero nel target finale
+    const notesFor = (target, notes) => parseTargetBlocks(target).map((_, bi) => notes[bi] || '');
+    Object.assign(ex, buildBlockNotes(
+        finalWeeks.map((w, i) => notesFor(progression[i], w.notes)),
+        w0Target ? notesFor(w0Target, _detailDraft.week0.notes) : null,
+    ));
+    if (!ex.blockNotes) delete ex.blockNotes;
+    if (!ex.blockNotesByWeek) delete ex.blockNotesByWeek;
 
     ex.name = name;
     if (note) ex.coachNote = note;
@@ -2418,6 +2469,7 @@ export function initPlanEditorEvents() {
             setTextAiStatus('Formato non riconosciuto dal parser veloce. Clicca ✦ Trasforma per farlo interpretare da Gemini AI!', true);
             return;
         }
+        carryOverBlockNotes(adminState.editor.days, parsedDays);
         adminState.editor.days = parsedDays;
         adminState.editor.activeEditorTab = 'day';
         adminState.editor.activeDayIdx = 0;
@@ -2449,6 +2501,7 @@ export function initPlanEditorEvents() {
             if (!Array.isArray(res.days) || res.days.length === 0) {
                 throw new Error('Nessun esercizio riconosciuto dal testo.');
             }
+            carryOverBlockNotes(adminState.editor.days, res.days);
             adminState.editor.days = res.days;
             if (Array.isArray(res.clientNotes) && res.clientNotes.length > 0) {
                 adminState.editor.clientNotes = sanitizeClientNotesList(res.clientNotes);
@@ -2782,6 +2835,8 @@ export function initPlanEditorEvents() {
         if (!_detailDraft) return;
         const idx = e.target.dataset?.detUniformRest;
         if (idx !== undefined) _detailDraft.uniformRests[Number(idx)] = e.target.value;
+        const noteIdx = e.target.dataset?.detUniformNote;
+        if (noteIdx !== undefined) _detailDraft.uniformNotes[Number(noteIdx)] = e.target.value;
     });
 
     document.getElementById('ex-det-w0-toggle')?.addEventListener('change', (e) => {
@@ -2799,7 +2854,15 @@ export function initPlanEditorEvents() {
             while (_detailDraft.week0.rests.length < blocks.length) _detailDraft.week0.rests.push('');
             _detailDraft.week0.rests = _detailDraft.week0.rests.slice(0, blocks.length);
             w0RestsEl.innerHTML = buildBlockRestChipsHtml(blocks, _detailDraft.week0.rests, 'data-det-w0-rest', null);
+            document.getElementById('ex-det-w0-notes').innerHTML =
+                buildBlockNoteInputsHtml(blocks, _detailDraft.week0.notes, 'data-det-w0-note', null);
         }
+    });
+
+    document.getElementById('ex-det-w0-notes')?.addEventListener('input', (e) => {
+        if (!_detailDraft) return;
+        const idx = e.target.dataset?.detW0Note;
+        if (idx !== undefined) _detailDraft.week0.notes[Number(idx)] = e.target.value;
     });
 
     document.getElementById('ex-det-w0-rests')?.addEventListener('input', (e) => {
@@ -2824,6 +2887,8 @@ export function initPlanEditorEvents() {
                     while (_detailDraft.weeks[wIdx].rests.length < blocks.length) _detailDraft.weeks[wIdx].rests.push('');
                     _detailDraft.weeks[wIdx].rests = _detailDraft.weeks[wIdx].rests.slice(0, blocks.length);
                     restsBox.innerHTML = buildBlockRestChipsHtml(blocks, _detailDraft.weeks[wIdx].rests, 'data-det-wk-rest', wIdx);
+                    weeksListEl.querySelector(`[data-det-wk-notes="${wIdx}"]`).innerHTML =
+                        buildBlockNoteInputsHtml(blocks, _detailDraft.weeks[wIdx].notes, 'data-det-wk-note', wIdx);
                 }
             }
             return;
@@ -2831,6 +2896,10 @@ export function initPlanEditorEvents() {
         if (e.target.dataset?.detWkRest) {
             const [wIdx, bIdx] = e.target.dataset.detWkRest.split(':').map(Number);
             _detailDraft.weeks[wIdx].rests[bIdx] = e.target.value;
+        }
+        if (e.target.dataset?.detWkNote) {
+            const [wIdx, bIdx] = e.target.dataset.detWkNote.split(':').map(Number);
+            _detailDraft.weeks[wIdx].notes[bIdx] = e.target.value;
         }
     });
 
@@ -2843,6 +2912,7 @@ export function initPlanEditorEvents() {
             _detailDraft.weeks[i] = {
                 target: src.target,
                 rests: [...src.rests],
+                notes: [...src.notes],
             };
         }
         renderWeeklyTableFull();

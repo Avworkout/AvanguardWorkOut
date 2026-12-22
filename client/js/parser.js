@@ -110,6 +110,12 @@ export function getRawTargetForWeek(ex, weekNum) {
     return ex.progression[idx] || ex.progression[ex.progression.length - 1] || '3x10';
 }
 
+/** Note del coach per singolo blocco; stessa regola di admin/js/block-notes.js. */
+export function getBlockNotesForWeek(ex, weekNum) {
+    if (ex?.blockNotesByWeek) return ex.blockNotesByWeek[String(weekNum)] || [];
+    return ex?.blockNotes || [];
+}
+
 export function getRestsForWeek(ex, weekNum) {
     if (!ex) return [];
     const w = Number.isFinite(weekNum) ? weekNum : 1;
