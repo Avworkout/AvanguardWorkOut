@@ -158,6 +158,12 @@ cd client && vercel dev    # app dell'atleta
 
 Un semplice server statico mostra l'interfaccia, ma tutte le chiamate `/api/*` falliscono.
 
+Test (Node 22.12+, senza installare nulla), dalla cartella principale:
+
+```bash
+node --test
+```
+
 Controllo sintassi di un file:
 
 ```bash

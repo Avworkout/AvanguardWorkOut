@@ -1,0 +1,411 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="3040" viewBox="0 0 1600 3040" font-family="'Segoe UI', Arial, sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="4.6" markerHeight="4.6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#2b2440"/></marker></defs>
+<rect width="1600" height="3040" fill="#fff8ec"/>
+<text x="800" y="78" font-size="58" font-weight="900" fill="#2b2440" text-anchor="middle">Come funziona Avanguard</text>
+<text x="800" y="120" font-size="25" font-weight="500" fill="#6a6286" text-anchor="middle">Chi parla con chi, dove stanno i dati e quante persone ci stanno</text>
+<rect x="60" y="160" width="700" height="330" rx="28" fill="#e6f7ea" stroke="#2b2440" stroke-width="4" />
+<path d="M178 365q0 -80 52 -80t52 80z" fill="#7bd88f" stroke="#2b2440" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"  />
+<circle cx="230" cy="245" r="46" fill="#ffd9b3" stroke="#2b2440" stroke-width="4"/>
+<path d="M184 237q8 -46 46 -40q40 -6 46 40q-30 -6 -44 -22q-16 22 -48 22z" fill="#6b3f2a" stroke="#2b2440" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"  />
+<circle cx="218" cy="249" r="5.5" fill="#2b2440"/>
+<circle cx="219.8" cy="247.2" r="1.9" fill="#fff"/>
+<circle cx="242" cy="249" r="5.5" fill="#2b2440"/>
+<circle cx="243.8" cy="247.2" r="1.9" fill="#fff"/>
+<path d="M221 259q9 10 18 0" fill="none" stroke="#2b2440" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"  />
+<ellipse cx="207" cy="259" rx="6" ry="3.8" fill="#ff8fa3" opacity=".75"/>
+<ellipse cx="253" cy="259" rx="6" ry="3.8" fill="#ff8fa3" opacity=".75"/>
+<rect x="276" y="299" width="40" height="66" rx="8" fill="#ffffff" stroke="#2b2440" stroke-width="4" />
+<path d="M286 319h20M286 333h20M286 347h12" fill="none" stroke="#2b2440" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"  />
+<path d="M132 327h34" fill="none" stroke="#2b2440" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"  />
+<rect x="118" y="305" width="16" height="44" rx="5" fill="#8d86a8" stroke="#2b2440" stroke-width="4" />
+<rect x="164" y="305" width="16" height="44" rx="5" fill="#8d86a8" stroke="#2b2440" stroke-width="4" />
+<text x="230" y="415" font-size="30" font-weight="800" fill="#2b2440" text-anchor="middle">Atleta</text>
+<text x="230" y="448" font-size="20" font-weight="500" fill="#5b5478" text-anchor="middle">app "client"</text>
+<text x="545" y="222" font-size="21" font-weight="500" fill="#2b2440" text-anchor="middle">Nel telefono tiene:</text>
+<text x="545" y="251.82" font-size="21" font-weight="500" fill="#2b2440" text-anchor="middle">scheda, carichi, peso,</text>
+<text x="545" y="281.64" font-size="21" font-weight="500" fill="#2b2440" text-anchor="middle">segnalazioni, codice.</text>
+<text x="545" y="311.46000000000004" font-size="21" font-weight="500" fill="#2b2440" text-anchor="middle"></text>
+<text x="545" y="341.28" font-size="21" font-weight="500" fill="#2b2440" text-anchor="middle">Funziona anche offline.</text>
+<text x="545" y="371.1" font-size="21" font-weight="500" fill="#2b2440" text-anchor="middle">Salva sul cloud 4 secondi</text>
+<text x="545" y="400.92" font-size="21" font-weight="500" fill="#2b2440" text-anchor="middle">dopo l'ultima modifica,</text>
+<text x="545" y="430.74" font-size="21" font-weight="500" fill="#2b2440" text-anchor="middle">e ogni 30 s controlla</text>
+<text x="545" y="460.56" font-size="21" font-weight="500" fill="#2b2440" text-anchor="middle">che il codice sia valido.</text>
+<rect x="840" y="160" width="700" height="330" rx="28" fill="#fff0c9" stroke="#2b2440" stroke-width="4" />
+<path d="M978 365q0 -80 52 -80t52 80z" fill="#ffc233" stroke="#2b2440" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"  />
+<circle cx="1030" cy="245" r="46" fill="#f1c29a" stroke="#2b2440" stroke-width="4"/>
+<path d="M984 229q4 -40 46 -40t46 40z" fill="#3d5afe" stroke="#2b2440" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"  />
+<path d="M1060 229h42" fill="none" stroke="#3d5afe" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"  />
+<circle cx="1018" cy="251" r="5.5" fill="#2b2440"/>
+<circle cx="1019.8" cy="249.2" r="1.9" fill="#fff"/>
+<circle cx="1042" cy="251" r="5.5" fill="#2b2440"/>
+<circle cx="1043.8" cy="249.2" r="1.9" fill="#fff"/>
+<path d="M1021 261q9 10 18 0" fill="none" stroke="#2b2440" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"  />
+<ellipse cx="1007" cy="261" rx="6" ry="3.8" fill="#ff8fa3" opacity=".75"/>
+<ellipse cx="1053" cy="261" rx="6" ry="3.8" fill="#ff8fa3" opacity=".75"/>
+<rect x="930" y="303" width="58" height="72" rx="8" fill="#ffffff" stroke="#2b2440" stroke-width="4" />
+<rect x="946" y="293" width="26" height="18" rx="5" fill="#8d86a8" stroke="#2b2440" stroke-width="4" />
+<path d="M942 329h34M942 345h34M942 361h20" fill="none" stroke="#2b2440" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"  />
+<text x="1010" y="415" font-size="30" font-weight="800" fill="#2b2440" text-anchor="middle">Personal Trainer</text>
+<text x="1010" y="448" font-size="20" font-weight="500" fill="#5b5478" text-anchor="middle">app "admin"</text>
+<text x="1340" y="222" font-size="21" font-weight="500" fill="#2b2440" text-anchor="middle">Crea clienti e schede,</text>
+<text x="1340" y="251.82" font-size="21" font-weight="500" fill="#2b2440" text-anchor="middle">calendario, attività.</text>
+<text x="1340" y="281.64" font-size="21" font-weight="500" fill="#2b2440" text-anchor="middle"></text>
+<text x="1340" y="311.46000000000004" font-size="21" font-weight="500" fill="#2b2440" text-anchor="middle">La dashboard aperta</text>
+<text x="1340" y="341.28" font-size="21" font-weight="500" fill="#2b2440" text-anchor="middle">chiede novità</text>
+<text x="1340" y="371.1" font-size="21" font-weight="500" fill="#2b2440" text-anchor="middle">ogni 20 secondi.</text>
+<text x="1340" y="400.92" font-size="21" font-weight="500" fill="#2b2440" text-anchor="middle"></text>
+<text x="1340" y="430.74" font-size="21" font-weight="500" fill="#2b2440" text-anchor="middle">Si entra col codice,</text>
+<text x="1340" y="460.56" font-size="21" font-weight="500" fill="#2b2440" text-anchor="middle">senza password.</text>
+<path d="M410 495C430 545 560 545 640 595" fill="none" stroke="#2b2440" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2 13" marker-end="url(#a)"/>
+<path d="M1190 495C1170 545 1040 545 960 595" fill="none" stroke="#2b2440" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2 13" marker-end="url(#a)"/>
+<rect x="280" y="528" width="200" height="36" rx="18" fill="#ffffff" stroke="#2b2440" stroke-width="3" />
+<text x="380" y="553" font-size="18" font-weight="600" fill="#2b2440" text-anchor="middle">richieste HTTPS</text>
+<rect x="1120" y="528" width="200" height="36" rx="18" fill="#ffffff" stroke="#2b2440" stroke-width="3" />
+<text x="1220" y="553" font-size="18" font-weight="600" fill="#2b2440" text-anchor="middle">richieste HTTPS</text>
+<rect x="470" y="602" width="660" height="52" rx="26" fill="#2b2440" stroke="#2b2440" stroke-width="0" />
+<text x="800" y="638" font-size="27" font-weight="800" fill="#fff" text-anchor="middle">VERCEL: il vigile (load balancer + CDN)</text>
+<rect x="60" y="672" width="1480" height="220" rx="28" fill="#dbeafe" stroke="#2b2440" stroke-width="4" />
+<path d="M222 852q0 -86 58 -86t58 86z" fill="#3d5afe" stroke="#2b2440" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"  />
+<circle cx="280" cy="742" r="44" fill="#ffd9b3" stroke="#2b2440" stroke-width="4"/>
+<path d="M236 728q4 -40 44 -40t44 40z" fill="#1f2a80" stroke="#2b2440" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"  />
+<circle cx="280" cy="708" r="7" fill="#ffd54a" stroke="#2b2440" stroke-width="3"/>
+<circle cx="268" cy="746" r="5.5" fill="#2b2440"/>
+<circle cx="269.8" cy="744.2" r="1.9" fill="#fff"/>
+<circle cx="292" cy="746" r="5.5" fill="#2b2440"/>
+<circle cx="293.8" cy="744.2" r="1.9" fill="#fff"/>
+<path d="M271 756q9 10 18 0" fill="none" stroke="#2b2440" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"  />
+<ellipse cx="257" cy="756" rx="6" ry="3.8" fill="#ff8fa3" opacity=".75"/>
+<ellipse cx="303" cy="756" rx="6" ry="3.8" fill="#ff8fa3" opacity=".75"/>
+<path d="M232 806L170 770M328 806L392 778" fill="none" stroke="#2b2440" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"  />
+<circle cx="164" cy="766" r="15" fill="#ffffff" stroke="#2b2440" stroke-width="4"/>
+<circle cx="398" cy="776" r="15" fill="#ffffff" stroke="#2b2440" stroke-width="4"/>
+<text x="455" y="722" font-size="23" font-weight="600" fill="#2b2440" text-anchor="start">Non hai un load balancer da gestire:</text>
+<text x="455" y="754.66" font-size="23" font-weight="600" fill="#2b2440" text-anchor="start">ci pensa Vercel a smistare le richieste</text>
+<text x="455" y="787.3199999999999" font-size="23" font-weight="600" fill="#2b2440" text-anchor="start">e ad accendere il server che serve.</text>
+<text x="455" y="834" font-size="27" font-weight="900" fill="#2b2440" text-anchor="start">Server fissi tuoi: zero.</text>
+<rect x="1010" y="706" width="490" height="152" rx="20" fill="#ffffff" stroke="#2b2440" stroke-width="4" />
+<text x="1255" y="742" font-size="20" font-weight="500" fill="#2b2440" text-anchor="middle">CDN: i file delle app (HTML, JS, CSS)</text>
+<text x="1255" y="770.4" font-size="20" font-weight="500" fill="#2b2440" text-anchor="middle">partono dal punto più vicino.</text>
+<text x="1255" y="798.8" font-size="20" font-weight="500" fill="#2b2440" text-anchor="middle">Le funzioni /api girano in una sola</text>
+<text x="1255" y="827.2" font-size="20" font-weight="500" fill="#2b2440" text-anchor="middle">regione: Washington, se non cambiata.</text>
+<path d="M430 897V960" fill="none" stroke="#2b2440" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2 13" marker-end="url(#a)"/>
+<path d="M1170 897V960" fill="none" stroke="#2b2440" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2 13" marker-end="url(#a)"/>
+<rect x="470" y="966" width="660" height="52" rx="26" fill="#2b2440" stroke="#2b2440" stroke-width="0" />
+<text x="800" y="1002" font-size="27" font-weight="800" fill="#fff" text-anchor="middle">FUNZIONI: robottini che si svegliano su richiesta</text>
+<rect x="60" y="1036" width="1060" height="390" rx="28" fill="#efe7ff" stroke="#2b2440" stroke-width="4" />
+<text x="590" y="1078" font-size="25" font-weight="800" fill="#2b2440" text-anchor="middle">Progetto "admin": 9 funzioni</text>
+<path d="M160 1126v-16" fill="none" stroke="#2b2440" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"  />
+<circle cx="160" cy="1106" r="7" fill="#ffd54a" stroke="#2b2440" stroke-width="3"/>
+<rect x="120" y="1126" width="80" height="66" rx="18" fill="#b69cff" stroke="#2b2440" stroke-width="4" />
+<circle cx="149.8" cy="1154" r="4.675" fill="#2b2440"/>
+<circle cx="151.33" cy="1152.47" r="1.615" fill="#fff"/>
+<circle cx="170.2" cy="1154" r="4.675" fill="#2b2440"/>
+<circle cx="171.73" cy="1152.47" r="1.615" fill="#fff"/>
+<path d="M152.35 1162.5q7.6499999999999995 8.5 15.299999999999999 0" fill="none" stroke="#2b2440" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"  />
+<ellipse cx="140.45" cy="1162.5" rx="5.1" ry="3.23" fill="#ff8fa3" opacity=".75"/>
+<ellipse cx="179.55" cy="1162.5" rx="5.1" ry="3.23" fill="#ff8fa3" opacity=".75"/>
+<text x="160" y="1218" font-size="18" font-weight="600" fill="#2b2440" text-anchor="middle">auth</text>
+<path d="M375 1126v-16" fill="none" stroke="#2b2440" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"  />
+<circle cx="375" cy="1106" r="7" fill="#cfcadf" stroke="#2b2440" stroke-width="3"/>
+<rect x="335" y="1126" width="80" height="66" rx="18" fill="#e4e1ee" stroke="#2b2440" stroke-width="4" />
+<path d="M359.7 1154q5.95 5.95 11.9 0" fill="none" stroke="#2b2440" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"  />
+<path d="M378.4 1154q5.95 5.95 11.9 0" fill="none" stroke="#2b2440" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"  />
+<circle cx="375" cy="1165.9" r="3.4" fill="#2b2440"/>
+<ellipse cx="355.45" cy="1162.5" rx="5.1" ry="3.23" fill="#ff8fa3" opacity=".75"/>
+<ellipse cx="394.55" cy="1162.5" rx="5.1" ry="3.23" fill="#ff8fa3" opacity=".75"/>
+<text x="421" y="1124" font-size="18" font-weight="700" fill="#7a729a" text-anchor="middle">z z</text>
+<text x="375" y="1218" font-size="18" font-weight="600" fill="#2b2440" text-anchor="middle">clients</text>
+<path d="M590 1126v-16" fill="none" stroke="#2b2440" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"  />
+<circle cx="590" cy="1106" r="7" fill="#ffd54a" stroke="#2b2440" stroke-width="3"/>
+<rect x="550" y="1126" width="80" height="66" rx="18" fill="#b69cff" stroke="#2b2440" stroke-width="4" />
+<circle cx="579.8" cy="1154" r="4.675" fill="#2b2440"/>
+<circle cx="581.33" cy="1152.47" r="1.615" fill="#fff"/>
+<circle cx="600.2" cy="1154" r="4.675" fill="#2b2440"/>
+<circle cx="601.73" cy="1152.47" r="1.615" fill="#fff"/>
+<path d="M582.35 1162.5q7.6499999999999995 8.5 15.299999999999999 0" fill="none" stroke="#2b2440" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"  />
+<ellipse cx="570.45" cy="1162.5" rx="5.1" ry="3.23" fill="#ff8fa3" opacity=".75"/>
+<ellipse cx="609.55" cy="1162.5" rx="5.1" ry="3.23" fill="#ff8fa3" opacity=".75"/>
+<text x="590" y="1218" font-size="18" font-weight="600" fill="#2b2440" text-anchor="middle">dashboard</text>
+<path d="M805 1126v-16" fill="none" stroke="#2b2440" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"  />
+<circle cx="805" cy="1106" r="7" fill="#ffd54a" stroke="#2b2440" stroke-width="3"/>
+<rect x="765" y="1126" width="80" height="66" rx="18" fill="#b69cff" stroke="#2b2440" stroke-width="4" />
+<circle cx="794.8" cy="1154" r="4.675" fill="#2b2440"/>
+<circle cx="796.33" cy="1152.47" r="1.615" fill="#fff"/>
+<circle cx="815.2" cy="1154" r="4.675" fill="#2b2440"/>
+<circle cx="816.73" cy="1152.47" r="1.615" fill="#fff"/>
+<path d="M797.35 1162.5q7.6499999999999995 8.5 15.299999999999999 0" fill="none" stroke="#2b2440" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"  />
+<ellipse cx="785.45" cy="1162.5" rx="5.1" ry="3.23" fill="#ff8fa3" opacity=".75"/>
+<ellipse cx="824.55" cy="1162.5" rx="5.1" ry="3.23" fill="#ff8fa3" opacity=".75"/>
+<text x="805" y="1218" font-size="18" font-weight="600" fill="#2b2440" text-anchor="middle">plans</text>
+<path d="M1020 1126v-16" fill="none" stroke="#2b2440" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"  />
+<circle cx="1020" cy="1106" r="7" fill="#cfcadf" stroke="#2b2440" stroke-width="3"/>
+<rect x="980" y="1126" width="80" height="66" rx="18" fill="#e4e1ee" stroke="#2b2440" stroke-width="4" />
+<path d="M1004.7 1154q5.95 5.95 11.9 0" fill="none" stroke="#2b2440" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"  />
+<path d="M1023.4 1154q5.95 5.95 11.9 0" fill="none" stroke="#2b2440" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"  />
+<circle cx="1020" cy="1165.9" r="3.4" fill="#2b2440"/>
+<ellipse cx="1000.45" cy="1162.5" rx="5.1" ry="3.23" fill="#ff8fa3" opacity=".75"/>
+<ellipse cx="1039.55" cy="1162.5" rx="5.1" ry="3.23" fill="#ff8fa3" opacity=".75"/>
+<text x="1066" y="1124" font-size="18" font-weight="700" fill="#7a729a" text-anchor="middle">z z</text>
+<text x="1020" y="1218" font-size="18" font-weight="600" fill="#2b2440" text-anchor="middle">templates</text>
+<path d="M267 1252v-16" fill="none" stroke="#2b2440" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"  />
+<circle cx="267" cy="1232" r="7" fill="#cfcadf" stroke="#2b2440" stroke-width="3"/>
+<rect x="227" y="1252" width="80" height="66" rx="18" fill="#e4e1ee" stroke="#2b2440" stroke-width="4" />
+<path d="M251.7 1280q5.95 5.95 11.9 0" fill="none" stroke="#2b2440" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"  />
+<path d="M270.4 1280q5.95 5.95 11.9 0" fill="none" stroke="#2b2440" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"  />
+<circle cx="267" cy="1291.9" r="3.4" fill="#2b2440"/>
+<ellipse cx="247.45" cy="1288.5" rx="5.1" ry="3.23" fill="#ff8fa3" opacity=".75"/>
+<ellipse cx="286.55" cy="1288.5" rx="5.1" ry="3.23" fill="#ff8fa3" opacity=".75"/>
+<text x="313" y="1250" font-size="18" font-weight="700" fill="#7a729a" text-anchor="middle">z z</text>
+<text x="267" y="1344" font-size="18" font-weight="600" fill="#2b2440" text-anchor="middle">exercises</text>
+<path d="M482 1252v-16" fill="none" stroke="#2b2440" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"  />
+<circle cx="482" cy="1232" r="7" fill="#ffd54a" stroke="#2b2440" stroke-width="3"/>
+<rect x="442" y="1252" width="80" height="66" rx="18" fill="#b69cff" stroke="#2b2440" stroke-width="4" />
+<circle cx="471.8" cy="1280" r="4.675" fill="#2b2440"/>
+<circle cx="473.33" cy="1278.47" r="1.615" fill="#fff"/>
+<circle cx="492.2" cy="1280" r="4.675" fill="#2b2440"/>
+<circle cx="493.73" cy="1278.47" r="1.615" fill="#fff"/>
+<path d="M474.35 1288.5q7.6499999999999995 8.5 15.299999999999999 0" fill="none" stroke="#2b2440" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"  />
+<ellipse cx="462.45" cy="1288.5" rx="5.1" ry="3.23" fill="#ff8fa3" opacity=".75"/>
+<ellipse cx="501.55" cy="1288.5" rx="5.1" ry="3.23" fill="#ff8fa3" opacity=".75"/>
+<text x="482" y="1344" font-size="18" font-weight="600" fill="#2b2440" text-anchor="middle">shifts</text>
+<path d="M697 1252v-16" fill="none" stroke="#2b2440" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"  />
+<circle cx="697" cy="1232" r="7" fill="#cfcadf" stroke="#2b2440" stroke-width="3"/>
+<rect x="657" y="1252" width="80" height="66" rx="18" fill="#e4e1ee" stroke="#2b2440" stroke-width="4" />
+<path d="M681.7 1280q5.95 5.95 11.9 0" fill="none" stroke="#2b2440" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"  />
+<path d="M700.4 1280q5.95 5.95 11.9 0" fill="none" stroke="#2b2440" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"  />
+<circle cx="697" cy="1291.9" r="3.4" fill="#2b2440"/>
+<ellipse cx="677.45" cy="1288.5" rx="5.1" ry="3.23" fill="#ff8fa3" opacity=".75"/>
+<ellipse cx="716.55" cy="1288.5" rx="5.1" ry="3.23" fill="#ff8fa3" opacity=".75"/>
+<text x="743" y="1250" font-size="18" font-weight="700" fill="#7a729a" text-anchor="middle">z z</text>
+<text x="697" y="1344" font-size="18" font-weight="600" fill="#2b2440" text-anchor="middle">tasks</text>
+<path d="M912 1252v-16" fill="none" stroke="#2b2440" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"  />
+<circle cx="912" cy="1232" r="7" fill="#cfcadf" stroke="#2b2440" stroke-width="3"/>
+<rect x="872" y="1252" width="80" height="66" rx="18" fill="#e4e1ee" stroke="#2b2440" stroke-width="4" />
+<path d="M896.7 1280q5.95 5.95 11.9 0" fill="none" stroke="#2b2440" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"  />
+<path d="M915.4 1280q5.95 5.95 11.9 0" fill="none" stroke="#2b2440" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"  />
+<circle cx="912" cy="1291.9" r="3.4" fill="#2b2440"/>
+<ellipse cx="892.45" cy="1288.5" rx="5.1" ry="3.23" fill="#ff8fa3" opacity=".75"/>
+<ellipse cx="931.55" cy="1288.5" rx="5.1" ry="3.23" fill="#ff8fa3" opacity=".75"/>
+<text x="958" y="1250" font-size="18" font-weight="700" fill="#7a729a" text-anchor="middle">z z</text>
+<text x="912" y="1344" font-size="18" font-weight="600" fill="#2b2440" text-anchor="middle">parse-pdf</text>
+<text x="590" y="1395" font-size="20" font-weight="500" fill="#5b5478" text-anchor="middle">Ricordano il login del PT per 3 minuti (memoria temporanea).</text>
+<rect x="1160" y="1036" width="380" height="390" rx="28" fill="#d9f6e3" stroke="#2b2440" stroke-width="4" />
+<text x="1350" y="1078" font-size="25" font-weight="800" fill="#2b2440" text-anchor="middle">Progetto "client": 1</text>
+<path d="M1350 1151v-16" fill="none" stroke="#2b2440" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"  />
+<circle cx="1350" cy="1131" r="7" fill="#ffd54a" stroke="#2b2440" stroke-width="3"/>
+<rect x="1310" y="1151" width="80" height="66" rx="18" fill="#7bd88f" stroke="#2b2440" stroke-width="4" />
+<circle cx="1339.8" cy="1179" r="4.675" fill="#2b2440"/>
+<circle cx="1341.33" cy="1177.47" r="1.615" fill="#fff"/>
+<circle cx="1360.2" cy="1179" r="4.675" fill="#2b2440"/>
+<circle cx="1361.73" cy="1177.47" r="1.615" fill="#fff"/>
+<path d="M1342.35 1187.5q7.6499999999999995 8.5 15.299999999999999 0" fill="none" stroke="#2b2440" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"  />
+<ellipse cx="1330.45" cy="1187.5" rx="5.1" ry="3.23" fill="#ff8fa3" opacity=".75"/>
+<ellipse cx="1369.55" cy="1187.5" rx="5.1" ry="3.23" fill="#ff8fa3" opacity=".75"/>
+<text x="1350" y="1243" font-size="18" font-weight="600" fill="#2b2440" text-anchor="middle">sync</text>
+<text x="1350" y="1292" font-size="20" font-weight="500" fill="#2b2440" text-anchor="middle">Legge la scheda e salva</text>
+<text x="1350" y="1320.4" font-size="20" font-weight="500" fill="#2b2440" text-anchor="middle">i progressi dell'atleta.</text>
+<text x="1350" y="1348.8" font-size="20" font-weight="500" fill="#2b2440" text-anchor="middle">Limite: 60 richieste al</text>
+<text x="1350" y="1377.2" font-size="20" font-weight="500" fill="#2b2440" text-anchor="middle">minuto per codice.</text>
+<text x="800" y="1458" font-size="21" font-weight="700" fill="#2b2440" text-anchor="middle">Più gente = Vercel accende più copie dello stesso robottino. Quando non serve, dorme.</text>
+<path d="M590 1475V1560" fill="none" stroke="#2b2440" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2 13" marker-end="url(#a)"/>
+<path d="M1350 1432C1350 1525 1040 1485 990 1564" fill="none" stroke="#2b2440" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2 13" marker-end="url(#a)"/>
+<rect x="540" y="1498" width="100" height="36" rx="18" fill="#ffffff" stroke="#2b2440" stroke-width="3" />
+<text x="590" y="1523" font-size="18" font-weight="600" fill="#2b2440" text-anchor="middle">query</text>
+<rect x="380" y="1575" width="700" height="420" rx="28" fill="#d8f3ee" stroke="#2b2440" stroke-width="4" />
+<text x="730" y="1620" font-size="28" font-weight="900" fill="#2b2440" text-anchor="middle">SUPABASE: 1 database PostgreSQL</text>
+<path d="M430 1690v230c0 24 56 42 125 42s125 -18 125 -42v-230" fill="#4fd1b5" stroke="#2b2440" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"  />
+<ellipse cx="555" cy="1690" rx="125" ry="40" fill="#8ce8d4" stroke="#2b2440" stroke-width="4"/>
+<path d="M430 1765c0 24 56 42 125 42s125 -18 125 -42M430 1845c0 24 56 42 125 42s125 -18 125 -42" fill="none" stroke="#2b2440" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"  />
+<circle cx="534.6" cy="1828" r="9.35" fill="#2b2440"/>
+<circle cx="537.66" cy="1824.94" r="3.23" fill="#fff"/>
+<circle cx="575.4" cy="1828" r="9.35" fill="#2b2440"/>
+<circle cx="578.46" cy="1824.94" r="3.23" fill="#fff"/>
+<path d="M539.7 1845q15.299999999999999 17 30.599999999999998 0" fill="none" stroke="#2b2440" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"  />
+<ellipse cx="515.9" cy="1845" rx="10.2" ry="6.46" fill="#ff8fa3" opacity=".75"/>
+<ellipse cx="594.1" cy="1845" rx="10.2" ry="6.46" fill="#ff8fa3" opacity=".75"/>
+<text x="890" y="1668" font-size="22" font-weight="800" fill="#2b2440" text-anchor="middle">10 cassetti (tabelle)</text>
+<rect x="775" y="1682" width="230" height="25" rx="9" fill="#ffffff" stroke="#2b2440" stroke-width="2.5" />
+<text x="890" y="1700" font-size="17" font-weight="600" fill="#2b2440" text-anchor="middle">trainers</text>
+<rect x="775" y="1711" width="230" height="25" rx="9" fill="#ffffff" stroke="#2b2440" stroke-width="2.5" />
+<text x="890" y="1729" font-size="17" font-weight="600" fill="#2b2440" text-anchor="middle">clients</text>
+<rect x="775" y="1740" width="230" height="25" rx="9" fill="#ffffff" stroke="#2b2440" stroke-width="2.5" />
+<text x="890" y="1758" font-size="17" font-weight="600" fill="#2b2440" text-anchor="middle">workout_plans</text>
+<rect x="775" y="1769" width="230" height="25" rx="9" fill="#ffffff" stroke="#2b2440" stroke-width="2.5" />
+<text x="890" y="1787" font-size="17" font-weight="600" fill="#2b2440" text-anchor="middle">client_progress</text>
+<rect x="775" y="1798" width="230" height="25" rx="9" fill="#ffffff" stroke="#2b2440" stroke-width="2.5" />
+<text x="890" y="1816" font-size="17" font-weight="600" fill="#2b2440" text-anchor="middle">exercise_feedback</text>
+<rect x="775" y="1827" width="230" height="25" rx="9" fill="#ffffff" stroke="#2b2440" stroke-width="2.5" />
+<text x="890" y="1845" font-size="17" font-weight="600" fill="#2b2440" text-anchor="middle">custom_exercises</text>
+<rect x="775" y="1856" width="230" height="25" rx="9" fill="#ffffff" stroke="#2b2440" stroke-width="2.5" />
+<text x="890" y="1874" font-size="17" font-weight="600" fill="#2b2440" text-anchor="middle">plan_templates</text>
+<rect x="775" y="1885" width="230" height="25" rx="9" fill="#ffffff" stroke="#2b2440" stroke-width="2.5" />
+<text x="890" y="1903" font-size="17" font-weight="600" fill="#2b2440" text-anchor="middle">shift_templates</text>
+<rect x="775" y="1914" width="230" height="25" rx="9" fill="#ffffff" stroke="#2b2440" stroke-width="2.5" />
+<text x="890" y="1932" font-size="17" font-weight="600" fill="#2b2440" text-anchor="middle">shift_entries</text>
+<rect x="775" y="1943" width="230" height="25" rx="9" fill="#ffffff" stroke="#2b2440" stroke-width="2.5" />
+<text x="890" y="1961" font-size="17" font-weight="600" fill="#2b2440" text-anchor="middle">trainer_tasks</text>
+<text x="730" y="1985" font-size="18" font-weight="500" fill="#3f6a62" text-anchor="middle">Il browser non ci parla mai direttamente.</text>
+<rect x="60" y="1575" width="280" height="420" rx="28" fill="#fde4f1" stroke="#2b2440" stroke-width="4" />
+<path d="M200 1610Q222.5 1677.5 290 1700Q222.5 1722.5 200 1790Q177.5 1722.5 110 1700Q177.5 1677.5 200 1610z" fill="#f7a8d4" stroke="#2b2440" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"  />
+<circle cx="188" cy="1698" r="5.5" fill="#2b2440"/>
+<circle cx="189.8" cy="1696.2" r="1.9" fill="#fff"/>
+<circle cx="212" cy="1698" r="5.5" fill="#2b2440"/>
+<circle cx="213.8" cy="1696.2" r="1.9" fill="#fff"/>
+<path d="M191 1708q9 10 18 0" fill="none" stroke="#2b2440" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"  />
+<ellipse cx="177" cy="1708" rx="6" ry="3.8" fill="#ff8fa3" opacity=".75"/>
+<ellipse cx="223" cy="1708" rx="6" ry="3.8" fill="#ff8fa3" opacity=".75"/>
+<text x="200" y="1835" font-size="27" font-weight="800" fill="#2b2440" text-anchor="middle">Gemini AI</text>
+<text x="200" y="1875" font-size="21" font-weight="500" fill="#2b2440" text-anchor="middle">Legge PDF, foto</text>
+<text x="200" y="1904.82" font-size="21" font-weight="500" fill="#2b2440" text-anchor="middle">e testo e li</text>
+<text x="200" y="1934.64" font-size="21" font-weight="500" fill="#2b2440" text-anchor="middle">trasforma in</text>
+<text x="200" y="1964.46" font-size="21" font-weight="500" fill="#2b2440" text-anchor="middle">una scheda.</text>
+<path d="M235 1432C235 1500 200 1500 200 1562" fill="none" stroke="#2b2440" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2 13" marker-end="url(#a)"/>
+<rect x="1120" y="1575" width="420" height="420" rx="28" fill="#ffe8d6" stroke="#2b2440" stroke-width="4" />
+<circle cx="1270" cy="1690" r="45" fill="#ffffff" stroke="#2b2440" stroke-width="4"/>
+<circle cx="1330" cy="1665" r="58" fill="#ffffff" stroke="#2b2440" stroke-width="4"/>
+<circle cx="1392" cy="1695" r="42" fill="#ffffff" stroke="#2b2440" stroke-width="4"/>
+<rect x="1262" y="1690" width="138" height="45" fill="#fff"/>
+<path d="M1262 1735h134" fill="none" stroke="#2b2440" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"  />
+<circle cx="1318" cy="1690" r="5.5" fill="#2b2440"/>
+<circle cx="1319.8" cy="1688.2" r="1.9" fill="#fff"/>
+<circle cx="1342" cy="1690" r="5.5" fill="#2b2440"/>
+<circle cx="1343.8" cy="1688.2" r="1.9" fill="#fff"/>
+<path d="M1321 1700q9 10 18 0" fill="none" stroke="#2b2440" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"  />
+<ellipse cx="1307" cy="1700" rx="6" ry="3.8" fill="#ff8fa3" opacity=".75"/>
+<ellipse cx="1353" cy="1700" rx="6" ry="3.8" fill="#ff8fa3" opacity=".75"/>
+<text x="1330" y="1785" font-size="27" font-weight="800" fill="#2b2440" text-anchor="middle">Siti esterni</text>
+<text x="1330" y="1828" font-size="21" font-weight="500" fill="#2b2440" text-anchor="middle">Tailwind (stili atleta)</text>
+<text x="1330" y="1857.82" font-size="21" font-weight="500" fill="#2b2440" text-anchor="middle">jsPDF (esporta PDF)</text>
+<text x="1330" y="1887.64" font-size="21" font-weight="500" fill="#2b2440" text-anchor="middle">Google Fonts</text>
+<text x="1330" y="1960" font-size="18" font-weight="500" fill="#8a5a3c" text-anchor="middle">Il browser li scarica da fuori.</text>
+<rect x="470" y="2021" width="660" height="52" rx="26" fill="#2b2440" stroke="#2b2440" stroke-width="0" />
+<text x="800" y="2057" font-size="27" font-weight="800" fill="#fff" text-anchor="middle">LE CACHE: le scorciatoie (niente Redis)</text>
+<rect x="60" y="2095" width="280" height="212" rx="22" fill="#dbeafe" stroke="#2b2440" stroke-width="4" />
+<path d="M178 2122q0 -18 22 -18t22 18" fill="none" stroke="#2b2440" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"  />
+<rect x="168" y="2118" width="64" height="48" rx="14" fill="#ffb45c" stroke="#2b2440" stroke-width="4" />
+<circle cx="191.6" cy="2136" r="3.8499999999999996" fill="#2b2440"/>
+<circle cx="192.86" cy="2134.74" r="1.3299999999999998" fill="#fff"/>
+<circle cx="208.4" cy="2136" r="3.8499999999999996" fill="#2b2440"/>
+<circle cx="209.66" cy="2134.74" r="1.3299999999999998" fill="#fff"/>
+<path d="M193.7 2143q6.3 7 12.6 0" fill="none" stroke="#2b2440" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"  />
+<ellipse cx="183.9" cy="2143" rx="4.199999999999999" ry="2.6599999999999997" fill="#ff8fa3" opacity=".75"/>
+<ellipse cx="216.1" cy="2143" rx="4.199999999999999" ry="2.6599999999999997" fill="#ff8fa3" opacity=".75"/>
+<text x="200" y="2199" font-size="22" font-weight="800" fill="#2b2440" text-anchor="middle">Service worker</text>
+<text x="200" y="2229" font-size="19" font-weight="500" fill="#2b2440" text-anchor="middle">File delle due app</text>
+<text x="200" y="2255.98" font-size="19" font-weight="500" fill="#2b2440" text-anchor="middle">salvati nel</text>
+<text x="200" y="2282.96" font-size="19" font-weight="500" fill="#2b2440" text-anchor="middle">dispositivo.</text>
+<rect x="360" y="2095" width="280" height="212" rx="22" fill="#e6f7ea" stroke="#2b2440" stroke-width="4" />
+<path d="M478 2122q0 -18 22 -18t22 18" fill="none" stroke="#2b2440" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"  />
+<rect x="468" y="2118" width="64" height="48" rx="14" fill="#ffb45c" stroke="#2b2440" stroke-width="4" />
+<circle cx="491.6" cy="2136" r="3.8499999999999996" fill="#2b2440"/>
+<circle cx="492.86" cy="2134.74" r="1.3299999999999998" fill="#fff"/>
+<circle cx="508.4" cy="2136" r="3.8499999999999996" fill="#2b2440"/>
+<circle cx="509.66" cy="2134.74" r="1.3299999999999998" fill="#fff"/>
+<path d="M493.7 2143q6.3 7 12.6 0" fill="none" stroke="#2b2440" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"  />
+<ellipse cx="483.9" cy="2143" rx="4.199999999999999" ry="2.6599999999999997" fill="#ff8fa3" opacity=".75"/>
+<ellipse cx="516.1" cy="2143" rx="4.199999999999999" ry="2.6599999999999997" fill="#ff8fa3" opacity=".75"/>
+<text x="500" y="2199" font-size="22" font-weight="800" fill="#2b2440" text-anchor="middle">Telefono atleta</text>
+<text x="500" y="2229" font-size="19" font-weight="500" fill="#2b2440" text-anchor="middle">Scheda e progressi</text>
+<text x="500" y="2255.98" font-size="19" font-weight="500" fill="#2b2440" text-anchor="middle">per allenarsi</text>
+<text x="500" y="2282.96" font-size="19" font-weight="500" fill="#2b2440" text-anchor="middle">offline.</text>
+<rect x="660" y="2095" width="280" height="212" rx="22" fill="#fff0c9" stroke="#2b2440" stroke-width="4" />
+<path d="M778 2122q0 -18 22 -18t22 18" fill="none" stroke="#2b2440" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"  />
+<rect x="768" y="2118" width="64" height="48" rx="14" fill="#ffb45c" stroke="#2b2440" stroke-width="4" />
+<circle cx="791.6" cy="2136" r="3.8499999999999996" fill="#2b2440"/>
+<circle cx="792.86" cy="2134.74" r="1.3299999999999998" fill="#fff"/>
+<circle cx="808.4" cy="2136" r="3.8499999999999996" fill="#2b2440"/>
+<circle cx="809.66" cy="2134.74" r="1.3299999999999998" fill="#fff"/>
+<path d="M793.7 2143q6.3 7 12.6 0" fill="none" stroke="#2b2440" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"  />
+<ellipse cx="783.9" cy="2143" rx="4.199999999999999" ry="2.6599999999999997" fill="#ff8fa3" opacity=".75"/>
+<ellipse cx="816.1" cy="2143" rx="4.199999999999999" ry="2.6599999999999997" fill="#ff8fa3" opacity=".75"/>
+<text x="800" y="2199" font-size="22" font-weight="800" fill="#2b2440" text-anchor="middle">Browser del PT</text>
+<text x="800" y="2229" font-size="19" font-weight="500" fill="#2b2440" text-anchor="middle">Ultima dashboard,</text>
+<text x="800" y="2255.98" font-size="19" font-weight="500" fill="#2b2440" text-anchor="middle">bozze delle</text>
+<text x="800" y="2282.96" font-size="19" font-weight="500" fill="#2b2440" text-anchor="middle">schede, preferenze.</text>
+<rect x="960" y="2095" width="280" height="212" rx="22" fill="#efe7ff" stroke="#2b2440" stroke-width="4" />
+<path d="M1078 2122q0 -18 22 -18t22 18" fill="none" stroke="#2b2440" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"  />
+<rect x="1068" y="2118" width="64" height="48" rx="14" fill="#ffb45c" stroke="#2b2440" stroke-width="4" />
+<circle cx="1091.6" cy="2136" r="3.8499999999999996" fill="#2b2440"/>
+<circle cx="1092.86" cy="2134.74" r="1.3299999999999998" fill="#fff"/>
+<circle cx="1108.4" cy="2136" r="3.8499999999999996" fill="#2b2440"/>
+<circle cx="1109.66" cy="2134.74" r="1.3299999999999998" fill="#fff"/>
+<path d="M1093.7 2143q6.3 7 12.6 0" fill="none" stroke="#2b2440" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"  />
+<ellipse cx="1083.9" cy="2143" rx="4.199999999999999" ry="2.6599999999999997" fill="#ff8fa3" opacity=".75"/>
+<ellipse cx="1116.1" cy="2143" rx="4.199999999999999" ry="2.6599999999999997" fill="#ff8fa3" opacity=".75"/>
+<text x="1100" y="2199" font-size="22" font-weight="800" fill="#2b2440" text-anchor="middle">Robottini admin</text>
+<text x="1100" y="2229" font-size="19" font-weight="500" fill="#2b2440" text-anchor="middle">Login del PT</text>
+<text x="1100" y="2255.98" font-size="19" font-weight="500" fill="#2b2440" text-anchor="middle">ricordato per</text>
+<text x="1100" y="2282.96" font-size="19" font-weight="500" fill="#2b2440" text-anchor="middle">3 minuti.</text>
+<rect x="1260" y="2095" width="280" height="212" rx="22" fill="#fde4f1" stroke="#2b2440" stroke-width="4" />
+<path d="M1378 2122q0 -18 22 -18t22 18" fill="none" stroke="#2b2440" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"  />
+<rect x="1368" y="2118" width="64" height="48" rx="14" fill="#ffb45c" stroke="#2b2440" stroke-width="4" />
+<circle cx="1391.6" cy="2136" r="3.8499999999999996" fill="#2b2440"/>
+<circle cx="1392.86" cy="2134.74" r="1.3299999999999998" fill="#fff"/>
+<circle cx="1408.4" cy="2136" r="3.8499999999999996" fill="#2b2440"/>
+<circle cx="1409.66" cy="2134.74" r="1.3299999999999998" fill="#fff"/>
+<path d="M1393.7 2143q6.3 7 12.6 0" fill="none" stroke="#2b2440" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"  />
+<ellipse cx="1383.9" cy="2143" rx="4.199999999999999" ry="2.6599999999999997" fill="#ff8fa3" opacity=".75"/>
+<ellipse cx="1416.1" cy="2143" rx="4.199999999999999" ry="2.6599999999999997" fill="#ff8fa3" opacity=".75"/>
+<text x="1400" y="2199" font-size="22" font-weight="800" fill="#2b2440" text-anchor="middle">ETag dashboard</text>
+<text x="1400" y="2229" font-size="19" font-weight="500" fill="#2b2440" text-anchor="middle">Niente di nuovo?</text>
+<text x="1400" y="2255.98" font-size="19" font-weight="500" fill="#2b2440" text-anchor="middle">Risposta vuota</text>
+<text x="1400" y="2282.96" font-size="19" font-weight="500" fill="#2b2440" text-anchor="middle">"304, tutto uguale".</text>
+<rect x="470" y="2328" width="660" height="52" rx="26" fill="#2b2440" stroke="#2b2440" stroke-width="0" />
+<text x="800" y="2364" font-size="27" font-weight="800" fill="#fff" text-anchor="middle">QUANTE PERSONE CI STANNO?</text>
+<rect x="60" y="2396" width="500" height="190" rx="28" fill="#c9f2d4" stroke="#2b2440" stroke-width="4" />
+<text x="310" y="2465" font-size="56" font-weight="900" fill="#2b2440" text-anchor="middle">da 65 a 400</text>
+<text x="310" y="2503" font-size="24" font-weight="700" fill="#2b2440" text-anchor="middle">atleti attivi, gratis (stima)</text>
+<text x="310" y="2540" font-size="18" font-weight="500" fill="#2b2440" text-anchor="middle">400 appena iniziano, circa 65 dopo</text>
+<text x="310" y="2565.56" font-size="18" font-weight="500" fill="#2b2440" text-anchor="middle">un anno e mezzo di carichi salvati.</text>
+<rect x="580" y="2396" width="430" height="190" rx="28" fill="#ffffff" stroke="#2b2440" stroke-width="4" />
+<text x="795" y="2432" font-size="23" font-weight="800" fill="#2b2440" text-anchor="middle">Tetti dei piani gratuiti</text>
+<text x="795" y="2468" font-size="20" font-weight="500" fill="#2b2440" text-anchor="middle">Vercel: 1 milione di chiamate/mese</text>
+<text x="795" y="2496.4" font-size="20" font-weight="500" fill="#2b2440" text-anchor="middle">Vercel: 100 GB di traffico/mese</text>
+<text x="795" y="2524.8" font-size="20" font-weight="500" fill="#2b2440" text-anchor="middle">Supabase: 500 MB di dati</text>
+<text x="795" y="2553.2" font-size="20" font-weight="500" fill="#2b2440" text-anchor="middle">Supabase: 5 GB di traffico/mese</text>
+<rect x="1030" y="2396" width="510" height="190" rx="28" fill="#ffd9d6" stroke="#2b2440" stroke-width="4" />
+<text x="1285" y="2432" font-size="25" font-weight="900" fill="#b3261e" text-anchor="middle">Attenzione!</text>
+<text x="1285" y="2466" font-size="19.5" font-weight="500" fill="#2b2440" text-anchor="middle">Vercel gratis: solo uso non commerciale.</text>
+<text x="1285" y="2493.69" font-size="19.5" font-weight="500" fill="#2b2440" text-anchor="middle">Supabase gratis: nessun backup e</text>
+<text x="1285" y="2521.38" font-size="19.5" font-weight="500" fill="#2b2440" text-anchor="middle">pausa dopo 1 settimana di inattività.</text>
+<text x="1285" y="2549.07" font-size="19.5" font-weight="500" fill="#2b2440" text-anchor="middle">A pagamento: da $20 + $25 al mese.</text>
+<rect x="470" y="2611" width="660" height="52" rx="26" fill="#2b2440" stroke="#2b2440" stroke-width="0" />
+<text x="800" y="2647" font-size="27" font-weight="800" fill="#fff" text-anchor="middle">COSA SI ROMPE PER PRIMA (stress test sul PC)</text>
+<rect x="60" y="2685" width="355" height="290" rx="22" fill="#ffd9b3" stroke="#2b2440" stroke-width="4" />
+<text x="237" y="2724" font-size="24" font-weight="900" fill="#2b2440" text-anchor="middle">1. Traffico Supabase</text>
+<text x="237" y="2756" font-size="17" font-weight="700" fill="#5b5478" text-anchor="middle">Il primo limite ora</text>
+<text x="237" y="2800" font-size="19.5" font-weight="500" fill="#2b2440" text-anchor="middle">5 GB al mese sul piano gratuito.</text>
+<text x="237" y="2827.69" font-size="19.5" font-weight="500" fill="#2b2440" text-anchor="middle">Un PT con 500 clienti che tiene</text>
+<text x="237" y="2855.38" font-size="19.5" font-weight="500" fill="#2b2440" text-anchor="middle">la dashboard aperta 2 ore al</text>
+<text x="237" y="2883.07" font-size="19.5" font-weight="500" fill="#2b2440" text-anchor="middle">giorno li finisce da solo.</text>
+<rect x="152" y="2916" width="170" height="38" rx="19" fill="#ffffff" stroke="#2b2440" stroke-width="3" />
+<text x="237" y="2942" font-size="19" font-weight="800" fill="#2b2440" text-anchor="middle">Da sistemare</text>
+<rect x="435" y="2685" width="355" height="290" rx="22" fill="#c9f2d4" stroke="#2b2440" stroke-width="4" />
+<text x="612" y="2724" font-size="24" font-weight="900" fill="#2b2440" text-anchor="middle">2. Archivio del PT</text>
+<text x="612" y="2756" font-size="17" font-weight="700" fill="#5b5478" text-anchor="middle">Prima: circa 140 clienti</text>
+<text x="612" y="2800" font-size="19.5" font-weight="500" fill="#2b2440" text-anchor="middle">Ora regge 1000 clienti</text>
+<text x="612" y="2827.69" font-size="19.5" font-weight="500" fill="#2b2440" text-anchor="middle">con 3 schede ciascuno.</text>
+<text x="612" y="2855.38" font-size="19.5" font-weight="500" fill="#2b2440" text-anchor="middle">A 2000 supera i 4,5 MB</text>
+<text x="612" y="2883.07" font-size="19.5" font-weight="500" fill="#2b2440" text-anchor="middle">che Vercel accetta.</text>
+<rect x="527" y="2916" width="170" height="38" rx="19" fill="#ffffff" stroke="#2b2440" stroke-width="3" />
+<text x="612" y="2942" font-size="19" font-weight="800" fill="#2b2440" text-anchor="middle">Sistemato</text>
+<rect x="810" y="2685" width="355" height="290" rx="22" fill="#c9f2d4" stroke="#2b2440" stroke-width="4" />
+<text x="987" y="2724" font-size="24" font-weight="900" fill="#2b2440" text-anchor="middle">3. Salvataggio atleta</text>
+<text x="987" y="2756" font-size="17" font-weight="700" fill="#5b5478" text-anchor="middle">Prima: 11 schede (1 anno e mezzo)</text>
+<text x="987" y="2800" font-size="19.5" font-weight="500" fill="#2b2440" text-anchor="middle">Ora si ferma alla scheda 82,</text>
+<text x="987" y="2827.69" font-size="19.5" font-weight="500" fill="#2b2440" text-anchor="middle">cioè circa 12 anni di</text>
+<text x="987" y="2855.38" font-size="19.5" font-weight="500" fill="#2b2440" text-anchor="middle">allenamenti (schede da</text>
+<text x="987" y="2883.07" font-size="19.5" font-weight="500" fill="#2b2440" text-anchor="middle">8 settimane, 4 giorni).</text>
+<rect x="902" y="2916" width="170" height="38" rx="19" fill="#ffffff" stroke="#2b2440" stroke-width="3" />
+<text x="987" y="2942" font-size="19" font-weight="800" fill="#2b2440" text-anchor="middle">Sistemato</text>
+<rect x="1185" y="2685" width="355" height="290" rx="22" fill="#c9f2d4" stroke="#2b2440" stroke-width="4" />
+<text x="1362" y="2724" font-size="24" font-weight="900" fill="#2b2440" text-anchor="middle">4. Totali dashboard</text>
+<text x="1362" y="2756" font-size="17" font-weight="700" fill="#5b5478" text-anchor="middle">Prima: sbagliati oltre 1000 schede</text>
+<text x="1362" y="2800" font-size="19.5" font-weight="500" fill="#2b2440" text-anchor="middle">Ora sono esatti</text>
+<text x="1362" y="2827.69" font-size="19.5" font-weight="500" fill="#2b2440" text-anchor="middle">fino a 6000 schede</text>
+<text x="1362" y="2855.38" font-size="19.5" font-weight="500" fill="#2b2440" text-anchor="middle">(il massimo provato).</text>
+<text x="1362" y="2883.07" font-size="19.5" font-weight="500" fill="#2b2440" text-anchor="middle"></text>
+<rect x="1277" y="2916" width="170" height="38" rx="19" fill="#ffffff" stroke="#2b2440" stroke-width="3" />
+<text x="1362" y="2942" font-size="19" font-weight="800" fill="#2b2440" text-anchor="middle">Sistemato</text>
+<text x="800" y="3008" font-size="17" font-weight="500" fill="#6a6286" text-anchor="middle">Limiti di Vercel e Supabase letti dai loro siti il 23/12/2026; si assumono i piani gratuiti. Traffico calcolato senza compressione: è una stima prudente.</text>
+</svg>

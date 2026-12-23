@@ -29,6 +29,7 @@ import {
 } from './block-notes.js';
 
 import { renderPlanMuscleHeatmap } from './muscle-heatmap.js';
+import { carryOverIds } from './carry-over.js';
 
 let _detailDraft = null;
 let _speechRec = null;
@@ -480,10 +481,20 @@ function formatBlocksWithRests(targetStr, restsArr) {
     }).join(' + ');
 }
 
-function serializeDaysToText(days, totalWeeks) {
+/** Riga che il parser locale riconosce come titolo di un giorno. */
+function isDayHeaderLine(line) {
+    if (/^(?:giorno|day|seduta|scheda|allenamento|workout|push|pull|legs|upper|lower|full\s*body)\b/i.test(line)) {
+        return !/\d\s*[x×]\s*\d/i.test(line);
+    }
+    return line.endsWith(':') && !/\d\s*[x×]\s*\d/i.test(line);
+}
+
+export function serializeDaysToText(days, totalWeeks) {
     if (!Array.isArray(days) || days.length === 0) return '';
     return days.map((d, dIdx) => {
-        const lines = [d.name || `Giorno ${dIdx + 1}`];
+        // Un nome libero ("Petto e tricipiti") ha bisogno dei due punti per restare un titolo
+        const title = d.name || `Giorno ${dIdx + 1}`;
+        const lines = [isDayHeaderLine(title) ? title : `${title}:`];
         for (const ex of d.exercises || []) {
             if (!String(ex.name || '').trim()) continue;
             const isVar = computeHasWeeklyProg(ex, totalWeeks);
@@ -555,7 +566,7 @@ function parseBlockSpecLocal(specStr) {
     };
 }
 
-function parseStructuredTextLocal(rawText, totalWeeks) {
+export function parseStructuredTextLocal(rawText, totalWeeks) {
     const lines = String(rawText || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
     if (lines.length === 0) return [];
 
@@ -573,15 +584,8 @@ function parseStructuredTextLocal(rawText, totalWeeks) {
         days.push(currentDay);
     };
 
-    const isHeaderLine = (line) => {
-        if (/^(?:giorno|day|seduta|scheda|allenamento|workout|push|pull|legs|upper|lower|full\s*body)\b/i.test(line)) {
-            return !/\d\s*[x×]\s*\d/i.test(line);
-        }
-        return line.endsWith(':') && !/\d\s*[x×]\s*\d/i.test(line);
-    };
-
     for (const rawLine of lines) {
-        if (isHeaderLine(rawLine)) {
+        if (isDayHeaderLine(rawLine)) {
             ensureDay(rawLine.replace(/:$/, '').trim());
             continue;
         }
@@ -597,7 +601,9 @@ function parseStructuredTextLocal(rawText, totalWeeks) {
 
         let name = line;
         let specPart = '';
-        const dashIdx = line.search(/\s+[-–—:]\s+/);
+        // Il separatore è quello prima delle serie: "Stacco - sumo - 3x10" tiene il nome intero
+        const specDashIdx = line.search(/\s+[-–—:]\s+(?=S\d|\d+\s*[x×])/i);
+        const dashIdx = specDashIdx > 0 ? specDashIdx : line.search(/\s+[-–—:]\s+/);
         if (dashIdx > 0) {
             name = line.slice(0, dashIdx).trim();
             specPart = line.slice(dashIdx).replace(/^\s*[-–—:]\s*/, '').trim();
@@ -729,7 +735,29 @@ function setTextAiStatus(msg, isErr = false) {
 }
 
 /* ---------- APERTURA EDITOR ---------- */
-export function openPlanEditorForClient(client, existingPlan = null, { isRenewal = false } = {}) {
+let _openingPlan = false;
+
+/**
+ * L'elenco clienti non contiene gli esercizi: si scaricano qui le schede complete.
+ * Se non arrivano l'editor non si apre, per non salvare una scheda vuota sopra quella vera.
+ */
+export async function openPlanEditorForClient(client, existingPlan = null, options = {}) {
+    if (_openingPlan) return;
+    _openingPlan = true;
+    try {
+        const res = await api.getPlans(client.id);
+        if (!Array.isArray(res?.plans)) throw new Error('Impossibile caricare le schede del cliente.');
+        const fullPlan = existingPlan ? res.plans.find(p => p.id === existingPlan.id) : null;
+        if (existingPlan && !fullPlan) throw new Error('Scheda non trovata: ricarica l\'archivio.');
+        openEditorWithPlans({ ...client, plans_history: res.plans }, fullPlan, options);
+    } catch (err) {
+        showToast(err.message || 'Impossibile aprire la scheda.', 'err');
+    } finally {
+        _openingPlan = false;
+    }
+}
+
+function openEditorWithPlans(client, existingPlan, { isRenewal = false } = {}) {
     if (_draftSaveTimer) {
         clearTimeout(_draftSaveTimer);
         _draftSaveTimer = null;
@@ -756,6 +784,7 @@ export function openPlanEditorForClient(client, existingPlan = null, { isRenewal
 
     ed.clientId = client.id;
     ed.clientName = client.name;
+    ed.clientPlans = client.plans_history;
     ed.activeEditorTab = 'day';
     ed.activeDayIdx = 0;
     ed.previewWeek = 1;
@@ -1238,9 +1267,7 @@ export function renderPlanEditorBody() {
 function getPreviousPlansForEditorClient() {
     const ed = adminState.editor;
     if (!ed.clientId) return [];
-    const client = (adminState.clients || []).find(c => c.id === ed.clientId);
-    const history = Array.isArray(client?.plans_history) ? client.plans_history : [];
-    return history.filter(p => p && p.id !== ed.planId);
+    return (ed.clientPlans || []).filter(p => p && p.id !== ed.planId);
 }
 
 function summarizeExProgressionShort(ex, totalWeeks) {
@@ -2502,6 +2529,7 @@ export function initPlanEditorEvents() {
             return;
         }
         carryOverBlockNotes(adminState.editor.days, parsedDays);
+        carryOverIds(adminState.editor.days, parsedDays, { renames: true });
         adminState.editor.days = parsedDays;
         adminState.editor.activeEditorTab = 'day';
         adminState.editor.activeDayIdx = 0;
@@ -2534,6 +2562,7 @@ export function initPlanEditorEvents() {
                 throw new Error('Nessun esercizio riconosciuto dal testo.');
             }
             carryOverBlockNotes(adminState.editor.days, res.days);
+            carryOverIds(adminState.editor.days, res.days, { renames: true });
             adminState.editor.days = res.days;
             if (Array.isArray(res.clientNotes) && res.clientNotes.length > 0) {
                 adminState.editor.clientNotes = sanitizeClientNotesList(res.clientNotes);
@@ -3030,6 +3059,7 @@ export function initPlanEditorEvents() {
             }
             const res = await api.parsePdfWithAi(payloadFiles);
             if (Array.isArray(res.days) && res.days.length > 0) {
+                carryOverIds(adminState.editor.days, res.days);
                 adminState.editor.days = res.days;
                 if (Array.isArray(res.clientNotes) && res.clientNotes.length > 0) {
                     adminState.editor.clientNotes = sanitizeClientNotesList(res.clientNotes);

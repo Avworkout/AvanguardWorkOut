@@ -7,6 +7,7 @@ const {
     setSecurityHeaders,
     getSupabaseConfig,
     sbRequest,
+    sbRequestAll,
     parseJsonBody,
 } = require('./_lib/db');
 
@@ -18,6 +19,37 @@ const {
     generateClientCode,
     authenticateTrainer,
 } = require('./_lib/crypto');
+
+/** Scheda senza gli esercizi: all'elenco bastano i conteggi. */
+function summarizePlan({ days_json, client_notes, ...plan }) {
+    const days = Array.isArray(days_json) ? days_json : [];
+    return {
+        ...plan,
+        days_count: days.length,
+        exercises_count: days.reduce(
+            (sum, d) => sum + (Array.isArray(d?.exercises) ? d.exercises.filter(ex => String(ex?.name || '').trim()).length : 0),
+            0
+        ),
+        client_notes_count: (Array.isArray(client_notes) ? client_notes : [])
+            .filter(n => n && (String(n.title || '').trim() || String(n.content || '').trim())).length,
+    };
+}
+
+/** Coppie [giorno, esercizio] di tutte le schede, senza doppioni: serve alla ricerca globale. */
+function buildExerciseIndex(plans) {
+    const seen = new Map();
+    for (const plan of plans) {
+        for (const d of Array.isArray(plan.days_json) ? plan.days_json : []) {
+            for (const ex of Array.isArray(d?.exercises) ? d.exercises : []) {
+                const name = String(ex?.name || '').trim();
+                if (!name) continue;
+                const day = d.name || '';
+                seen.set(JSON.stringify([day, name]), [day, name]);
+            }
+        }
+    }
+    return [...seen.values()];
+}
 
 module.exports = async (req, res) => {
     setSecurityHeaders(res);
@@ -47,8 +79,8 @@ module.exports = async (req, res) => {
         if (req.method === 'GET') {
             // In admin/api/clients.js — dentro if (req.method === 'GET')
             const [clientsRes, plansRes] = await Promise.all([
-                sbRequest(cfg, `clients?trainer_id=eq.${tid}&select=id,trainer_id,client_code_hint,name,phone,private_notes,created_at,updated_at&order=name.asc`),
-                sbRequest(cfg, `workout_plans?trainer_id=eq.${tid}&select=id,client_id,title,notes,client_notes,total_weeks,days_json,is_active,channel,price,is_paid,start_date,recontact_date,created_at,updated_at&order=created_at.desc`),
+                sbRequestAll(cfg, `clients?trainer_id=eq.${tid}&select=id,trainer_id,client_code_hint,name,phone,private_notes,created_at,updated_at&order=name.asc,id.asc`),
+                sbRequestAll(cfg, `workout_plans?trainer_id=eq.${tid}&select=id,client_id,title,notes,client_notes,total_weeks,days_json,is_active,channel,price,is_paid,start_date,recontact_date,created_at,updated_at&order=created_at.desc,id.asc`),
             ]);
 
             if (!clientsRes.ok || !plansRes.ok) {
@@ -80,6 +112,9 @@ module.exports = async (req, res) => {
             const paymentFilter = typeof req.query?.payment === 'string' ? req.query.payment.trim().toLowerCase() : '';
             const searchFilter = typeof req.query?.q === 'string' ? req.query.q.trim().toLowerCase() : '';
 
+            // Solo se richiesto: un'app del PT non ancora aggiornata ha bisogno degli esercizi nell'elenco
+            const light = String(req.query?.light || '') === '1';
+
             const enriched = clients
                 .map(c => {
                     const clientPlans = plansByClient.get(c.id) || [];
@@ -95,8 +130,9 @@ module.exports = async (req, res) => {
                         private_notes: c.private_notes || '',
                         created_at: c.created_at,
                         updated_at: c.updated_at,
-                        active_plan: activePlan,
-                        plans_history: clientPlans,
+                        active_plan: activePlan && light ? summarizePlan(activePlan) : activePlan,
+                        plans_history: light ? clientPlans.map(summarizePlan) : clientPlans,
+                        ...(light ? { exercise_index: buildExerciseIndex(clientPlans) } : {}),
                         progress_summary: prog ? {
                             current_week: Number(prog.current_week) || 1,
                             last_sync_at: Number(prog.updated_at) || 0,

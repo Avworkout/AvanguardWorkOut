@@ -259,15 +259,9 @@ function renderClientDetail(client) {
         const paidBtn = ch !== 'studio'
             ? `<button type="button" class="paid-toggle-btn ${plan.is_paid ? 'is-paid' : ''}" data-arch-paid="${escapeHtml(plan.id)}" data-next-paid="${plan.is_paid ? '0' : '1'}">${plan.is_paid ? '✓ Saldata' : 'Da saldare'}</button>`
             : '';
-        const daysArr = Array.isArray(plan.days_json) ? plan.days_json : [];
-        const daysCount = daysArr.length;
-        const clientNotesCount = Array.isArray(plan.client_notes)
-            ? plan.client_notes.filter(n => n && (String(n.title || '').trim() || String(n.content || '').trim())).length
-            : 0;
-        const exercisesCount = daysArr.reduce(
-            (sum, d) => sum + (Array.isArray(d?.exercises) ? d.exercises.filter(ex => String(ex?.name || '').trim() !== '').length : 0),
-            0
-        );
+        const daysCount = plan.days_count || 0;
+        const clientNotesCount = plan.client_notes_count || 0;
+        const exercisesCount = plan.exercises_count || 0;
         const isDraft = !plan.is_active && exercisesCount === 0;
 
         const statusBadge = plan.is_active
@@ -694,8 +688,17 @@ export function initArchiveEvents() {
 
         const pdfBtn = e.target.closest('[data-arch-pdf-plan]');
         if (pdfBtn) {
-            const plan = (client.plans_history || []).find(p => p.id === pdfBtn.dataset.archPdfPlan);
-            if (plan) exportPlanToPdf(client.name, plan, adminState.trainer?.name || '');
+            pdfBtn.disabled = true;
+            try {
+                const res = await api.getPlans(client.id);
+                const plan = (res?.plans || []).find(p => p.id === pdfBtn.dataset.archPdfPlan);
+                if (!plan) throw new Error('Scheda non trovata: ricarica l\'archivio.');
+                await exportPlanToPdf(client.name, plan, adminState.trainer?.name || '');
+            } catch (err) {
+                showToast(err.message || 'Errore esportazione PDF.', 'err');
+            } finally {
+                pdfBtn.disabled = false;
+            }
             return;
         }
 

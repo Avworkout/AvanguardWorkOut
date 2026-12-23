@@ -117,12 +117,12 @@ export const api = {
     }),
 
     getClients: (params = {}) => {
-        const sp = new URLSearchParams();
+        // light: elenco senza esercizi, le schede complete si scaricano quando servono
+        const sp = new URLSearchParams({ light: '1' });
         if (params.channel && params.channel !== 'all') sp.set('channel', params.channel);
         if (params.payment) sp.set('payment', params.payment);
         if (params.q) sp.set('q', params.q);
-        const qs = sp.toString() ? `?${sp.toString()}` : '';
-        return apiRequest(`/api/clients${qs}`);
+        return apiRequest(`/api/clients?${sp.toString()}`);
     },
     createClient: (payload) => apiRequest('/api/clients', { method: 'POST', body: payload }),
     updateClient: (payload) => apiRequest('/api/clients', { method: 'PATCH', body: payload }),

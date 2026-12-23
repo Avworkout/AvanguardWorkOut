@@ -13,7 +13,10 @@ UI text, API error messages and code comments are in Italian. Keep new ones in I
 
 ## Commands
 
-There is no `package.json`, build step, linter or test suite. The code is vanilla JS served as is, with zero npm dependencies (Node 18+ native `fetch`). Keep it that way unless asked otherwise.
+There is no `package.json`, build step or linter. The code is vanilla JS served as is, with zero npm dependencies (Node 18+ native `fetch`). Keep it that way unless asked otherwise.
+
+- Tests: `node --test` from the repo root (Node 22.12+, no install). They live in `tests/`, outside both Vercel app roots, and cover sync and the text editor round trip.
+- Day and exercise ids must survive any path that rebuilds a plan from text, PDF or AI output: call `carryOverIds` (`admin/js/carry-over.js`) before replacing `editor.days`. Text mode passes `{ renames: true }`, so a renamed exercise keeps the id at its position; file import matches by name only.
 
 - Local run: the `api/` folders are Vercel serverless functions, so run `vercel dev` from inside `admin/` or `client/` (each is its own app root). A plain static server serves the UI but every `/api/*` call fails.
 
@@ -43,6 +46,10 @@ A new athlete-owned field has to be added along the whole path: `appState` / `cr
 `days_json` (days → exercises, with per-week `progression` and `restsByWeek`) is written by `admin/js/plan-editor.js` and by the AI import in `admin/api/parse-pdf.js`, and read by `client/js/parser.js` and `workout.js`. A shape change touches all of them. Plans span 1–12 weeks.
 
 A client can have several active plans at once. When a new one is activated, older ones get `(terminata)` appended to the title but stay active.
+
+- The client list (`GET /api/clients?light=1`) carries no exercises, only counts and `exercise_index`. Anything that needs `days_json` must fetch `GET /api/plans?client_id=` first; opening the editor without it would save an empty plan over the real one. Without `light=1` the full list is still returned for PWAs running the previous version.
+- The database returns a limited number of rows per request: list queries that can grow use `sbRequestAll` (`admin/api/_lib/db.js`) with a stable `order`.
+- The athlete push is capped at 4 MB (`client/api/sync.js`), below Vercel's 4.5 MB request limit.
 
 ### Frontend
 

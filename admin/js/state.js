@@ -94,6 +94,7 @@ function createInitialState() {
             recontact_date: '',
             previewMode: 'app',
             heatmapMuscle: null,
+            clientPlans: [],
             prevPlanId: null,
             prevPlanWeek: 1,
             prevPlanDayIdx: 0,

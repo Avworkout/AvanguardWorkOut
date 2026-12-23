@@ -738,22 +738,17 @@ function searchLocally(rawQuery) {
                 }
             }
 
-            if (planExercises.length < 10 && Array.isArray(p.days_json)) {
-                for (const d of p.days_json) {
-                    if (!Array.isArray(d?.exercises)) continue;
-                    for (const ex of d.exercises) {
-                        if (String(ex?.name || '').toLowerCase().includes(q)) {
-                            planExercises.push({
-                                client_id: c.id,
-                                client_name: c.name,
-                                day_name: d.name || '',
-                                exercise_name: ex.name,
-                            });
-                            if (planExercises.length >= 10) break;
-                        }
-                    }
-                    if (planExercises.length >= 10) break;
-                }
+        }
+
+        for (const [dayName, exerciseName] of c.exercise_index || []) {
+            if (planExercises.length >= 10) break;
+            if (String(exerciseName).toLowerCase().includes(q)) {
+                planExercises.push({
+                    client_id: c.id,
+                    client_name: c.name,
+                    day_name: dayName,
+                    exercise_name: exerciseName,
+                });
             }
         }
     }

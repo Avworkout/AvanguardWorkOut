@@ -125,6 +125,21 @@ async function sbRequest(cfg, pathAndQuery, { method = 'GET', body = undefined, 
     };
 }
 
+/**
+ * Legge tutte le righe a blocchi: il database ne restituisce un numero massimo per richiesta.
+ * Si ferma solo su un blocco vuoto, così funziona qualunque sia quel limite.
+ * La query deve avere un ordinamento stabile.
+ */
+async function sbRequestAll(cfg, pathAndQuery) {
+    const rows = [];
+    for (;;) {
+        const res = await sbRequest(cfg, `${pathAndQuery}&limit=1000&offset=${rows.length}`);
+        if (!res.ok) return res;
+        if (!Array.isArray(res.data) || res.data.length === 0) return { ok: true, status: res.status, data: rows };
+        rows.push(...res.data);
+    }
+}
+
 function parseJsonBody(req, res, maxBytes = DEFAULT_MAX_BODY_BYTES) {
     const contentLength = Number(req.headers['content-length']);
     if (Number.isFinite(contentLength) && contentLength > maxBytes) {
@@ -215,6 +230,7 @@ module.exports = {
     setSecurityHeaders,
     getSupabaseConfig,
     sbRequest,
+    sbRequestAll,
     parseJsonBody,
     isValidIsoDate,
     addDaysIso,

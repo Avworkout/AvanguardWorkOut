@@ -8,7 +8,8 @@ const crypto = require('crypto');
 
 const RATE_MAX_REQ_PER_IP = 600;
 const RATE_MAX_REQ_PER_KEY = 60;
-const MAX_BODY_BYTES = 512 * 1024;
+// Sotto i 4,5 MB oltre i quali Vercel rifiuta la richiesta: lo storico dei carichi cresce sempre
+const MAX_BODY_BYTES = 4 * 1024 * 1024;
 const RATE_WINDOW_MS = 60 * 1000;
 const RATE_MAX_BUCKETS = 3000;
 const MAX_DISLIKE_CHANGES = 200;
@@ -515,7 +516,7 @@ module.exports = async (req, res) => {
         if (req.method === 'POST') {
             const contentLength = Number(req.headers['content-length']);
             if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) {
-                return res.status(413).json({ error: 'Payload troppo grande (max 512 KB)' });
+                return res.status(413).json({ error: 'Payload troppo grande (max 4 MB)' });
             }
 
             let body;
@@ -524,7 +525,7 @@ module.exports = async (req, res) => {
             if (typeof req.body === 'string') {
                 byteLength = Buffer.byteLength(req.body, 'utf8');
                 if (byteLength > MAX_BODY_BYTES) {
-                    return res.status(413).json({ error: 'Payload troppo grande (max 512 KB)' });
+                    return res.status(413).json({ error: 'Payload troppo grande (max 4 MB)' });
                 }
                 try { body = JSON.parse(req.body); } catch (_) {
                     return res.status(400).json({ error: 'JSON non valido' });
@@ -532,7 +533,7 @@ module.exports = async (req, res) => {
             } else if (Buffer.isBuffer(req.body)) {
                 byteLength = req.body.byteLength;
                 if (byteLength > MAX_BODY_BYTES) {
-                    return res.status(413).json({ error: 'Payload troppo grande (max 512 KB)' });
+                    return res.status(413).json({ error: 'Payload troppo grande (max 4 MB)' });
                 }
                 try { body = JSON.parse(req.body.toString('utf8')); } catch (_) {
                     return res.status(400).json({ error: 'JSON non valido' });
@@ -543,7 +544,7 @@ module.exports = async (req, res) => {
                     return res.status(400).json({ error: 'Payload non serializzabile' });
                 }
                 if (byteLength > MAX_BODY_BYTES) {
-                    return res.status(413).json({ error: 'Payload troppo grande (max 512 KB)' });
+                    return res.status(413).json({ error: 'Payload troppo grande (max 4 MB)' });
                 }
             } else {
                 return res.status(400).json({ error: 'Payload state mancante' });

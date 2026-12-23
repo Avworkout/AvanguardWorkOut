@@ -9,6 +9,7 @@ const {
     setSecurityHeaders,
     getSupabaseConfig,
     sbRequest,
+    sbRequestAll,
     todayIsoDate,
     addDaysIso,
     parseJsonBody,
@@ -111,9 +112,9 @@ module.exports = async (req, res) => {
     try {
         const tid = encodeURIComponent(trainer.id);
         const [clientsRes, plansRes, tasksRes, feedbackRes] = await Promise.all([
-            sbRequest(cfg, `clients?trainer_id=eq.${tid}&select=id,name,phone,client_code_hint,private_notes,created_at,updated_at&order=name.asc`),
-            sbRequest(cfg, `workout_plans?trainer_id=eq.${tid}&select=id,client_id,title,total_weeks,is_active,channel,price,is_paid,start_date,recontact_date,created_at,updated_at&order=created_at.desc`),
-            sbRequest(cfg, `trainer_tasks?trainer_id=eq.${tid}&select=id,title,status,priority,sort_order,created_at,updated_at&order=sort_order.asc,created_at.desc`),
+            sbRequestAll(cfg, `clients?trainer_id=eq.${tid}&select=id,name,phone,client_code_hint,private_notes,created_at,updated_at&order=name.asc,id.asc`),
+            sbRequestAll(cfg, `workout_plans?trainer_id=eq.${tid}&select=id,client_id,title,total_weeks,is_active,channel,price,is_paid,start_date,recontact_date,created_at,updated_at&order=created_at.desc,id.asc`),
+            sbRequestAll(cfg, `trainer_tasks?trainer_id=eq.${tid}&select=id,title,status,priority,sort_order,created_at,updated_at&order=sort_order.asc,created_at.desc,id.asc`),
             sbRequest(cfg, `exercise_feedback?trainer_id=eq.${tid}&is_resolved=eq.false&select=id,client_id,plan_id,day_id,exercise_id,exercise_name,day_name,reason,updated_at,created_at&order=updated_at.desc&limit=30`),
         ]);
 

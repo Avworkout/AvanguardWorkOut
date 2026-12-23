@@ -9,6 +9,7 @@ const {
     setSecurityHeaders,
     getSupabaseConfig,
     sbRequest,
+    sbRequestAll,
     parseJsonBody,
     isValidIsoDate,
     addDaysIso,
@@ -201,7 +202,7 @@ module.exports = async (req, res) => {
                 return res.status(200).json({ feedbacks: Array.isArray(fbRes.data) ? fbRes.data : [] });
             }
 
-            let q = `workout_plans?trainer_id=eq.${tid}&select=id,client_id,trainer_id,title,notes,client_notes,total_weeks,days_json,is_active,channel,price,is_paid,start_date,recontact_date,created_at,updated_at&order=created_at.desc`;
+            let q = `workout_plans?trainer_id=eq.${tid}&select=id,client_id,trainer_id,title,notes,client_notes,total_weeks,days_json,is_active,channel,price,is_paid,start_date,recontact_date,created_at,updated_at&order=created_at.desc,id.asc`;
             const clientIdParam = typeof req.query?.client_id === 'string' ? req.query.client_id.trim() : '';
             const planIdParam = typeof req.query?.id === 'string' ? req.query.id.trim() : '';
 
@@ -214,7 +215,7 @@ module.exports = async (req, res) => {
                 q += `&id=eq.${encodeURIComponent(planIdParam)}&limit=1`;
             }
 
-            const dbRes = await sbRequest(cfg, q);
+            const dbRes = planIdParam ? await sbRequest(cfg, q) : await sbRequestAll(cfg, q);
             if (!dbRes.ok) {
                 return res.status(502).json({ error: 'Errore caricamento schede.' });
             }
